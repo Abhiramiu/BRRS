@@ -65,6 +65,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationAdapter;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.ui.Model;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -137,17 +140,18 @@ public class BRRS_M_GMIRT_ReportService {
 				mv.addObject("reportsummary", T1Master);
 
 			}
+			
 			// ---------- CASE 2: RESUB ----------
 			else if ("RESUB".equalsIgnoreCase(type) && version != null) {
-				String sql = "SELECT * FROM BRRS_M_GMIRT_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+				String sql = "SELECT * FROM BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
 				List<M_GMIRT_RESUB_Summary_Entity> T1Master = jdbcTemplate.query(sql,
 						new BeanPropertyRowMapper<>(M_GMIRT_RESUB_Summary_Entity.class), d1, version);
 
 				mv.addObject("displaymode", "resubSummary");
 				mv.addObject("reportsummary", T1Master);
+				mv.addObject("allowdetail", getishighestversion(d1, version));
 			}
 			
-			// ---------- CASE 3: NORMAL ----------
 			// ---------- CASE 3: NORMAL ----------
 			else {
 
@@ -182,7 +186,7 @@ public class BRRS_M_GMIRT_ReportService {
 				// ---------- RESUB DETAIL ----------
 				else if ("RESUB".equalsIgnoreCase(type) && version != null) {
 
-					String sql = "SELECT * FROM BRRS_M_GMIRT_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+					String sql = "SELECT * FROM BRRS_M_GMIRT_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
 					List<M_GMIRT_RESUB_Detail_Entity> T1Master = jdbcTemplate.query(sql,
 							new BeanPropertyRowMapper<>(M_GMIRT_RESUB_Detail_Entity.class), d1, version);
 
@@ -545,24 +549,317 @@ public class BRRS_M_GMIRT_ReportService {
 		saveEntity(archSummary, "BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY");
 		saveEntity(archDetail, "BRRS_M_GMIRT_ARCHIVALTABLE_DETAIL");
 	}
+	
+	
+	// =====================================================================
+	// RESUBMISSION - All versions kept in the ARCHIVAL tables
+	// =====================================================================
+	private static final String GM_LIVE = "BRRS_M_GMIRT_SUMMARYTABLE";
+	private static final String GM_ARCH_SUM = "BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY";
+	private static final String GM_ARCH_DTL = "BRRS_M_GMIRT_ARCHIVALTABLE_DETAIL";
+	private static final String GM_MOD = "BRRS_M_GMIRT_MOD_SUMMARYTABLE";
+	private static final String[] GM_CCY = { "pula", "usd", "zar", "gbp", "euro", "jpy", "rupee", "renminbi",
+			"other" };
+	private static final String[] GM_COL_FIELDS = { "CURRENCY", "PULA", "USD", "ZAR", "GBP", "EURO", "JPY",
+			"RUPEE", "RENMINBI", "OTHER", "TOT_CAP_REQ" };
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	private static String gmirtDataColumns() {
+		StringBuilder sb = new StringBuilder();
+		for (int r = 9; r <= 12; r++) {
+			for (String f : GM_COL_FIELDS) {
+				sb.append("R").append(r).append("_").append(f).append(", ");
+			}
+		}
+		return sb.toString();
+	}
+
+	private static List<String> gmirtResubWriteProps() {
+		List<String> props = new ArrayList<>();
+		for (int r = 9; r <= 12; r++) {
+			for (String c : GM_CCY) {
+				props.add("R" + r + "_" + c);
+			}
+		}
+		props.add("R9_tot_cap_req");
+		props.add("R10_tot_cap_req");
+		props.add("R11_tot_cap_req");
+		props.add("R12_tot_cap_req");
+		return props;
+	}
+
+	private static BigDecimal gmNum(M_GMIRT_RESUB_Summary_Entity e, String prop) throws Exception {
+		Object v = M_GMIRT_RESUB_Summary_Entity.class.getMethod("get" + prop).invoke(e);
+		return v == null ? BigDecimal.ZERO : (BigDecimal) v;
+	}
+
+	private static void gmSet(M_GMIRT_RESUB_Summary_Entity e, String prop, BigDecimal v) throws Exception {
+		M_GMIRT_RESUB_Summary_Entity.class.getMethod("set" + prop, BigDecimal.class).invoke(e, v);
+	}
+
+	// Copies only the Maker-editable cells (R9-R11 per currency, R10/R11 totals); returns true if any changed
+	private boolean applyResubEdits(M_GMIRT_RESUB_Summary_Entity from, M_GMIRT_RESUB_Summary_Entity to)
+			throws Exception {
+		boolean changed = false;
+		List<String> editable = new ArrayList<>();
+		for (int r = 9; r <= 11; r++) {
+			for (String c : GM_CCY) {
+				editable.add("R" + r + "_" + c);
+			}
+		}
+		editable.add("R10_tot_cap_req");
+		editable.add("R11_tot_cap_req");
+		for (String prop : editable) {
+			Method g = M_GMIRT_RESUB_Summary_Entity.class.getMethod("get" + prop);
+			Object nv = g.invoke(from);
+			if (nv == null) {
+				continue;
+			}
+			Object cv = g.invoke(to);
+			BigDecimal n = (BigDecimal) nv;
+			if (cv == null || n.compareTo((BigDecimal) cv) != 0) {
+				gmSet(to, prop, n);
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	// R12 = R9 + R10 + R11 (per currency and for the capital total)
+	private void recomputeResubTotals(M_GMIRT_RESUB_Summary_Entity e, BigDecimal r9Tot) throws Exception {
+		for (String c : GM_CCY) {
+			BigDecimal sum = gmNum(e, "R9_" + c).add(gmNum(e, "R10_" + c)).add(gmNum(e, "R11_" + c));
+			gmSet(e, "R12_" + c, sum);
+		}
+		gmSet(e, "R9_tot_cap_req", r9Tot);
+		gmSet(e, "R12_tot_cap_req", r9Tot.add(gmNum(e, "R10_tot_cap_req")).add(gmNum(e, "R11_tot_cap_req")));
+	}
+
+	public String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+		String sql = "SELECT CASE WHEN ? = MAX(REPORT_VERSION) THEN 'YES' ELSE 'NO' END AS is_highest "
+				+ "FROM BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
+
+	// entry = "YES" -> Modify only (edit this version in place)
+	// entry = "NO"  -> Regenerate (new version = highest + 1, old version preserved)
+	@Transactional
+	public ResponseEntity<?> updateResubReport(M_GMIRT_RESUB_Summary_Entity updatedEntity, String version,
+			String entry) {
+		try {
+			boolean regenerate = "NO".equalsIgnoreCase(entry);
+			Date reportDate = updatedEntity.getReport_date();
+			if (reportDate == null) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report Date is required.");
+			}
+			java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+
+			// Maker-Checker protection: never resubmit while a Maker change is waiting for the Checker
+			Integer pending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + GM_MOD
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'", Integer.class, sqlDate);
+			if (pending != null && pending > 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
+			}
+
+			BigDecimal maxVer = jdbcTemplate.queryForObject(
+					"SELECT MAX(REPORT_VERSION) FROM " + GM_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+					BigDecimal.class, sqlDate);
+			if (maxVer == null) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No archived report found for " + reportDate);
+			}
+			BigDecimal ver = null;
+			if (version != null && !version.trim().isEmpty()) {
+				ver = new BigDecimal(version.trim());
+			} else if (updatedEntity.getReport_version() != null) {
+				ver = updatedEntity.getReport_version();
+			}
+			if (ver == null) {
+				ver = maxVer;
+			}
+			if (ver.compareTo(maxVer) != 0) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+						.body("Only the highest report version can be modified.");
+			}
+
+			List<M_GMIRT_RESUB_Summary_Entity> list = jdbcTemplate.query(
+					"SELECT * FROM " + GM_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+					new BeanPropertyRowMapper<>(M_GMIRT_RESUB_Summary_Entity.class), sqlDate, ver);
+			if (list.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Report version " + ver + " not found.");
+			}
+			M_GMIRT_RESUB_Summary_Entity existing = list.get(0);
+
+			// Stored R9 BEFORE the Maker's edits are applied (older rows can have R9 empty while R12 holds the total)
+			final BigDecimal storedR9 = derivedStoredR9(existing);
+			boolean isChanged = applyResubEdits(updatedEntity, existing);
+			List<String> props = gmirtResubWriteProps();
+
+			if (!regenerate) {
+				// ---------------- MODIFY ONLY: update this version in place ----------------
+				if (!isChanged) {
+					return ResponseEntity.ok("No changes detected");
+				}
+				recomputeResubTotals(existing, storedR9);
+
+				StringBuilder set = new StringBuilder();
+				List<Object> params = new ArrayList<>();
+				for (String p : props) {
+					if (set.length() > 0) {
+						set.append(", ");
+					}
+					set.append(p.toUpperCase()).append(" = ?");
+					params.add(gmNum(existing, p));
+				}
+				params.add(sqlDate);
+				params.add(ver);
+				String where = " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
+				jdbcTemplate.update("UPDATE " + GM_ARCH_SUM + " SET " + set + where, params.toArray());
+				jdbcTemplate.update("UPDATE " + GM_ARCH_DTL + " SET " + set + where, params.toArray());
+				return ResponseEntity.ok("Record updated successfully!");
+			}
+
+			// ---------------- REGENERATE: stage into live, run procedure after commit ----------------
+			// R9 is mapped from FXR. For an older date the FXR live row may no longer exist (it is
+			// archived), so keep the value already stored in this version instead of resetting it to 0.
+			final BigDecimal resolvedR9 = resolveR9ForResub(reportDate, storedR9);
+			recomputeResubTotals(existing, resolvedR9);
+
+			jdbcTemplate.update("DELETE FROM " + GM_LIVE + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			String cols = gmirtDataColumns();
+			jdbcTemplate.update("INSERT INTO " + GM_LIVE + " (" + cols
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
+					+ "SELECT " + cols
+					+ "TRUNC(REPORT_DATE), REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG "
+					+ "FROM " + GM_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", sqlDate,
+					ver);
+
+			StringBuilder set = new StringBuilder();
+			List<Object> params = new ArrayList<>();
+			for (String p : props) {
+				if (set.length() > 0) {
+					set.append(", ");
+				}
+				set.append(p.toUpperCase()).append(" = ?");
+				params.add(gmNum(existing, p));
+			}
+			params.add(sqlDate);
+			jdbcTemplate.update("UPDATE " + GM_LIVE + " SET " + set + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+					params.toArray());
+
+			final Date finalDate = reportDate;
+			if (TransactionSynchronizationManager.isSynchronizationActive()) {
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
+					@Override
+					public void afterCommit() {
+						executeGmirtResubRegen(finalDate, resolvedR9);
+					}
+				});
+			} else {
+				executeGmirtResubRegen(finalDate, resolvedR9);
+			}
+			return ResponseEntity.ok("Record updated and Report Regenerated successfully!");
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error updating M_GMIRT resubmission : " + e.getMessage());
+		}
+	}
+
+	// R9 as stored in a version. Some older archived rows have R9 empty but R12 filled, so derive
+	// R9 = R12 - R10 - R11 in that case (nothing is written back here).
+	private BigDecimal derivedStoredR9(M_GMIRT_RESUB_Summary_Entity e) throws Exception {
+		Object r9 = M_GMIRT_RESUB_Summary_Entity.class.getMethod("getR9_tot_cap_req").invoke(e);
+		if (r9 != null) {
+			return (BigDecimal) r9;
+		}
+		return gmNum(e, "R12_tot_cap_req").subtract(gmNum(e, "R10_tot_cap_req")).subtract(gmNum(e, "R11_tot_cap_req"));
+	}
+
+	// R9 = FXR capital charge when FXR still has a live row for that date, otherwise the value already
+	// stored in the version being resubmitted (the procedure would otherwise overwrite it with 0).
+	private BigDecimal resolveR9ForResub(Date reportDate, BigDecimal storedR9) {
+		Integer fxrRows = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM BRRS_M_FXR_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class,
+				reportDate);
+		if (fxrRows != null && fxrRows > 0) {
+			return getR9TotCapReq(reportDate);
+		}
+		return storedR9 == null ? BigDecimal.ZERO : storedR9;
+	}
+
+	// Runs after the staging commit: procedure -> archive as highest+1 -> remove temporary live row
+	private void executeGmirtResubRegen(Date reportDate, BigDecimal r9) {
+		try {
+			final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
+			final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+			final String cols = gmirtDataColumns();
+
+			TransactionTemplate tt = new TransactionTemplate(transactionManager);
+			tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			tt.execute(status -> {
+				jdbcTemplate.update("BEGIN BRRS_M_GMIRT_SUMMARY_PROCEDURE(?); END;", formattedDate);
+
+				// The procedure re-derives R9 from FXR (0 when FXR no longer has this date live).
+				// Restore the resolved R9 and keep R12 total = R9 + R10 + R11 before archiving.
+				jdbcTemplate.update("UPDATE " + GM_LIVE + " SET R9_TOT_CAP_REQ = ?, "
+						+ "R12_TOT_CAP_REQ = ? + NVL(R10_TOT_CAP_REQ, 0) + NVL(R11_TOT_CAP_REQ, 0) "
+						+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?)", r9, r9, sqlDate);
+
+				BigDecimal maxV = jdbcTemplate.queryForObject("SELECT MAX(REPORT_VERSION) FROM " + GM_ARCH_SUM
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", BigDecimal.class, sqlDate);
+				BigDecimal newV = (maxV == null ? BigDecimal.ZERO : maxV).add(BigDecimal.ONE);
+
+				int archived = jdbcTemplate.update("INSERT INTO " + GM_ARCH_SUM + " (" + cols
+						+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+						+ "SELECT " + cols
+						+ "TRUNC(REPORT_DATE), ?, NVL(REPORT_FREQUENCY, 'MONTHLY'), NVL(REPORT_CODE, 'M_GMIRT'), "
+						+ "NVL(REPORT_DESC, (SELECT MAX(REPORT_DESC) FROM " + GM_ARCH_SUM
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?))), "
+						+ "NVL(ENTITY_FLG, 'N'), NVL(MODIFY_FLG, 'N'), NVL(DEL_FLG, 'N'), SYSDATE " + "FROM "
+						+ GM_LIVE + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", newV, sqlDate, sqlDate);
+
+				if (archived > 0) {
+					jdbcTemplate.update("INSERT INTO " + GM_ARCH_DTL + " (" + cols
+							+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+							+ "SELECT " + cols
+							+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE "
+							+ "FROM " + GM_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+							sqlDate, newV);
+					jdbcTemplate.update("DELETE FROM " + GM_LIVE + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+					System.out.println("M_GMIRT resubmission archived as version " + newV);
+				} else {
+					logger.error("M_GMIRT regenerate: nothing archived for {} - live row kept", formattedDate);
+				}
+				return null;
+			});
+		} catch (Exception e) {
+			logger.error("M_GMIRT resubmission regenerate failed", e);
+		}
+	}
 
 	// ------------------------------
 	// Method to fetch resubmission versions list
 	// ------------------------------
+	// REPORT_RESUBDATE has no underscore before "DATE" in its name, so Spring's BeanPropertyRowMapper
+	// cannot map it to reportResubDate (it was always null). Read the three list columns explicitly.
+	private static final String GM_VERSION_LIST_SQL = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM "
+			+ "BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL "
+			+ "ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC";
+	private static final org.springframework.jdbc.core.RowMapper<Object[]> GM_VERSION_ROW_MAPPER = (rs, i) -> new Object[] {
+			rs.getTimestamp("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("REPORT_RESUBDATE") };
+
 	public List<Object[]> getM_GMIRTResub() {
 
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			String sql = "SELECT * FROM BRRS_M_GMIRT_RESUB_SUMMARYTABLE WHERE REPORT_VERSION IS NOT NULL";
-			List<M_GMIRT_RESUB_Summary_Entity> latestArchivalList = jdbcTemplate.query(sql,
-					new BeanPropertyRowMapper<>(M_GMIRT_RESUB_Summary_Entity.class));
+			List<Object[]> latestArchivalList = jdbcTemplate.query(GM_VERSION_LIST_SQL, GM_VERSION_ROW_MAPPER);
 
 			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_GMIRT_RESUB_Summary_Entity entity : latestArchivalList) {
-					Object[] row = new Object[] { entity.getReport_date(), entity.getReport_version(),
-							entity.getReportResubDate() };
-					resubList.add(row);
-				}
+				resubList.addAll(latestArchivalList);
 				System.out.println("Fetched " + resubList.size() + " record(s)");
 			} else {
 				System.out.println("No archival data found.");
@@ -581,20 +878,13 @@ public class BRRS_M_GMIRT_ReportService {
 		List<Object[]> archivalList = new ArrayList<>();
 
 		try {
-			String sql = "SELECT * FROM BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
-			List<M_GMIRT_Archival_Summary_Entity> repoData = jdbcTemplate.query(sql,
-					new BeanPropertyRowMapper<>(M_GMIRT_Archival_Summary_Entity.class));
+			List<Object[]> repoData = jdbcTemplate.query(GM_VERSION_LIST_SQL, GM_VERSION_ROW_MAPPER);
 
 			if (repoData != null && !repoData.isEmpty()) {
-				for (M_GMIRT_Archival_Summary_Entity entity : repoData) {
-					Object[] row = new Object[] { entity.getReport_date(), entity.getReport_version(),
-							entity.getReportResubDate() };
-					archivalList.add(row);
-				}
+				archivalList.addAll(repoData);
 
 				System.out.println("Fetched " + archivalList.size() + " archival records");
-				M_GMIRT_Archival_Summary_Entity first = repoData.get(0);
-				System.out.println("Latest archival version: " + first.getReport_version());
+				System.out.println("Latest archival version: " + repoData.get(0)[1]);
 			} else {
 				System.out.println("No archival data found.");
 			}
@@ -2691,7 +2981,7 @@ public class BRRS_M_GMIRT_ReportService {
 			}
 		}
 
-		String sql = "SELECT * FROM BRRS_M_GMIRT_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+		String sql = "SELECT * FROM BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
 		List<M_GMIRT_RESUB_Summary_Entity> dataList = jdbcTemplate.query(sql,
 				new BeanPropertyRowMapper<>(M_GMIRT_RESUB_Summary_Entity.class), dateformat.parse(todate), version);
 		if (dataList.isEmpty()) {
@@ -3160,7 +3450,7 @@ public class BRRS_M_GMIRT_ReportService {
 
 		logger.info("Service: Starting Excel generation process in memory.");
 
-		String sql = "SELECT * FROM BRRS_M_GMIRT_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+		String sql = "SELECT * FROM BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
 		List<M_GMIRT_RESUB_Summary_Entity> dataList = jdbcTemplate.query(sql,
 				new BeanPropertyRowMapper<>(M_GMIRT_RESUB_Summary_Entity.class), dateformat.parse(todate), version);
 

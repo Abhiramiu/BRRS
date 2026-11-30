@@ -911,6 +911,33 @@ PURPOSE		: BRRS REPORT
 
 				const asondate = btn.getAttribute("data-todate");
 				const type = btn.getAttribute("data-type");
+				const resubVersion = btn.getAttribute("data-version");
+
+				// ✅ RESUB only: ask Modify (entry=YES) or Regenerate (entry=NO) - same as M_CA2
+				const reqUrlType = new URLSearchParams(window.location.search).get("type");
+				const needsChoice = (type && type.toUpperCase() === 'RESUB') ||
+					(reqUrlType && reqUrlType.toUpperCase() === 'RESUB');
+
+				if (needsChoice && !$('#confirmModal').data('answered')) {
+					$('#confirmModal').modal('show');
+
+					$('#btnConfirmYes').off('click').on('click', function () {
+						$('#confirmModal').modal('hide');
+						$('#confirmModal').data('answered', 'YES');
+						fileuploads(btn);
+					});
+
+					$('#btnConfirmNo').off('click').on('click', function () {
+						$('#confirmModal').modal('hide');
+						$('#confirmModal').data('answered', 'NO');
+						fileuploads(btn);
+					});
+
+					return;
+				}
+
+				const entry = $('#confirmModal').data('answered');
+				$('#confirmModal').data('answered', null);
 
 				$('#loader').modal('show');
 
@@ -944,7 +971,8 @@ PURPOSE		: BRRS REPORT
 				const previousUrl = window.previousUrl || document.referrer || null;
 
 				const redirectUrl = isResub
-					? (previousUrl ? previousUrl : "/BRRS/Resubmission?rptcode=M_GMIRT")
+					? ((entry === 'NO') ? "/BRRS/Resubmission?rptcode=M_GMIRT"
+						: (previousUrl ? previousUrl : "/BRRS/Resubmission?rptcode=M_GMIRT"))
 					: null;
 
 				// ✅ Select API dynamically
@@ -957,6 +985,12 @@ PURPOSE		: BRRS REPORT
 				let formData =
 					"asondate=" + encodeURIComponent(asondate) +
 					"&type=" + encodeURIComponent(type || "");
+
+				// ✅ Resubmission: tell the server which version and whether to modify (YES) or regenerate (NO)
+				if (isResub) {
+					formData += "&version=" + encodeURIComponent(resubVersion || "") +
+						"&entry=" + encodeURIComponent(entry || "");
+				}
 
 				// ✅ Append row fields (9–12)
 				for (let i = 9; i <= 12; i++) {
@@ -1131,7 +1165,7 @@ PURPOSE		: BRRS REPORT
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and !(type == 'RESUB' and allowdetail == 'NO')}"
 							id="addRecord">Modify</button>
 
 
@@ -1688,7 +1722,7 @@ PURPOSE		: BRRS REPORT
 								<div style="text-align: center; margin-top: 10px;">
 
 									<button id="submitButton" type="button" class="custom-tab-btn" form="fileupload"
-										th:attr="data-todate=${asondate},data-reporttype=${type}"
+										th:attr="data-todate=${asondate},data-reporttype=${type},data-version=${version != null ? version : ''}"
 										onclick="fileuploads(this);" style="display: none;">
 										Submit
 									</button>
@@ -1775,6 +1809,26 @@ PURPOSE		: BRRS REPORT
 	</div>
 
 
+
+
+	<!-- ---------------FOR RESUB: Modify / Regenerate choice (same as M_CA2)---------------------- -->
+	<div class="modal fade" id="confirmModal">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="menu-title-header">
+					<div class="modal-title" id="confirmModalLabel" style="text-align: center; color: white;">
+						Confirmation</div>
+				</div>
+				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+					<p id="confirmModalBody">Would you like to make further modifications?</p>
+					<div style="display: flex; justify-content: center; gap: 15px; margin-top: 20px;">
+						<button type="button" id="btnConfirmYes" class="custom-tab-btn" data-dismiss="modal">Modify</button>
+						<button type="button" id="btnConfirmNo" class="custom-tab-btn" data-dismiss="modal">Regenerate</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
 
 </body>
 

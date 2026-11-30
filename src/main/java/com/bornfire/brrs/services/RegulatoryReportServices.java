@@ -3515,7 +3515,7 @@ public class RegulatoryReportServices {
 
 		case "M_GMIRT":
 			try {
-				List<Object[]> gmirtList = brrs_m_gmirt_reportservice.getM_GMIRTResub();
+				List<Object[]> gmirtList = brrs_m_gmirt_reportservice.getM_GMIRTArchival();
 				archivalData.addAll(gmirtList);
 				System.out.println("Fetched M_GMIRT archival data: " + gmirtList.size());
 			} catch (Exception e) {

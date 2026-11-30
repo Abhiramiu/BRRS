@@ -5546,22 +5546,27 @@ public class BRRS_ReportsController {
 	@ResponseBody
 	public ResponseEntity<String> updateGMIRTReSub(
 			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+			@RequestParam(value = "type", required = false) String type,
+			@RequestParam(value = "version", required = false) String version,
+			@RequestParam(value = "entry", required = false) String entry,
 			@ModelAttribute M_GMIRT_RESUB_Summary_Entity request1, HttpServletRequest req) {
 
 		try {
-			System.out.println("Came to Resub Controller");
+			System.out.println("Came to M_GMIRT Resub Controller: type=" + type + ", version=" + version + ", entry="
+					+ entry + ", asondate=" + asondate);
 
 			if (asondate != null) {
 				request1.setReport_date(asondate);
-				System.out.println("Set Report Date: " + asondate);
-			} else {
-				System.out.println("Asondate parameter is null; using entity value: " + request1.getReport_date());
+			}
+			if (request1.getReport_date() == null) {
+				return ResponseEntity.badRequest().body("asondate is required.");
 			}
 
-			// Call service to create a new versioned row
-			brrs_m_gmirt_reportservice.updateResubReport(request1);
+			// entry = YES -> modify the highest version in place
+			// entry = NO  -> regenerate as a new version (highest + 1), old versions preserved
+			ResponseEntity<?> response = brrs_m_gmirt_reportservice.updateResubReport(request1, version, entry);
 
-			return ResponseEntity.ok("Resubmission Updated Successfully");
+			return ResponseEntity.status(response.getStatusCode()).body(String.valueOf(response.getBody()));
 
 		} catch (Exception e) {
 			e.printStackTrace();
