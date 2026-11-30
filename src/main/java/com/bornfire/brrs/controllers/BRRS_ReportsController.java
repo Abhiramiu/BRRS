@@ -830,26 +830,30 @@ public class BRRS_ReportsController {
 	@ResponseBody
 	public ResponseEntity<String> updateAllReports(
 			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
-
+			@RequestParam(value = "type", required = false) String type,
+			@RequestParam(value = "version", required = false) String version,
+			@RequestParam(value = "entry", required = false) String entry,
 			@ModelAttribute BRRS_M_MRC_ReportService.M_MRC_Summary_Entity request1
-
 	) {
 		try {
 			System.out.println("Came to single controller");
-
 			// set date into entities
 			request1.setReportDate(asondate);
 
-			// call services
-			brrs_m_mrc_reportservice.updateReport(request1);
+			// Resubmission: entry YES = Modify only, NO = Regenerate (Maker-Checker is not used here)
+			if ("RESUB".equalsIgnoreCase(type)) {
+				ResponseEntity<?> result = brrs_m_mrc_reportservice.updateResubReport(request1, version, entry);
+				return ResponseEntity.status(result.getStatusCode()).body(String.valueOf(result.getBody()));
+			}
 
+			// Normal flow (unchanged): Maker saves into the MOD table for Checker approval
+			brrs_m_mrc_reportservice.updateReport(request1);
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 		} catch (Exception e) {
 			e.printStackTrace();
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
 		}
 	}
-
 	@Autowired
 	private BRRS_M_LIQGAP_ReportService brrs_m_liqgap_reportservice;
 

@@ -48,7 +48,11 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronizationAdapter;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.ui.Model;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -187,6 +191,16 @@ public class BRRS_M_MRC_ReportService {
 				e.printStackTrace();
 			}
 
+			mv.addObject("reportsummary1", T2Master);
+		} else if ("RESUB".equalsIgnoreCase(type) && version != null) {
+			List<M_MRC_Archival_Summary_Entity> T2Master = new ArrayList<M_MRC_Archival_Summary_Entity>();
+			try {
+				Date d1 = dateformat.parse(todate);
+				T2Master = getArchivalSummaryByDateAndVersion(d1, version);
+				mv.addObject("allowdetail", getishighestversion(d1, version));
+			} catch (ParseException e) {
+				e.printStackTrace();
+			}
 			mv.addObject("reportsummary1", T2Master);
 		} else {
 			List<M_MRC_Summary_Entity> T2Master = new ArrayList<M_MRC_Summary_Entity>();
@@ -536,6 +550,18 @@ public class BRRS_M_MRC_ReportService {
 				mv.addObject("reportmaster12", T1Dt1);
 
 				System.out.println("ARCHIVAL COUNT: " + (T1Dt1 != null ? T1Dt1.size() : 0));
+			} else if ("RESUB".equals(type) && version != null) {
+				// Detail rows are archived once per month (DATA_ENTRY_VERSION = '1') and are shared by all summary versions
+				List<M_MRC_Archival_Detail_Entity> T1Dt1;
+				if (reportLable != null && reportAddlCriteria_1 != null) {
+					T1Dt1 = getArchivalDetailByRowIdAndColumnId(reportLable, reportAddlCriteria_1, parsedDate, "1");
+				} else {
+					T1Dt1 = getArchivalDetailByDateAndVersion(parsedDate, "1");
+					totalPages = getArchivalDetailCount(parsedDate, "1");
+					mv.addObject("pagination", "YES");
+				}
+				mv.addObject("reportdetails", T1Dt1);
+				mv.addObject("reportmaster12", T1Dt1);
 			} else {
 				// 🔹 Current branch
 				List<M_MRC_Detail_Entity> T1Dt1;
@@ -578,9 +604,9 @@ public class BRRS_M_MRC_ReportService {
 			logger.info("Generating Excel for M_MRC Details...");
 			System.out.println("came to Detail download service");
 
-			if (type.equals("ARCHIVAL") & version != null) {
+			if ((type.equals("ARCHIVAL") || type.equals("RESUB")) & version != null) {
 				byte[] ARCHIVALreport = getDetailExcelARCHIVAL(filename, fromdate, todate, currency, dtltype, type,
-						version);
+						type.equals("RESUB") ? "1" : version);
 				return ARCHIVALreport;
 			}
 
@@ -811,7 +837,9 @@ public class BRRS_M_MRC_ReportService {
 	public List<Object[]> getM_MRCResub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			List<M_MRC_Archival_Summary_Entity> latestArchivalList = getArchivalSummaryWithVersion();
+			List<M_MRC_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(
+					"SELECT * FROM BRRS_M_MRC_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC",
+					new M_MRCArchivalSummaryRowMapper());
 
 			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
 				for (M_MRC_Archival_Summary_Entity entity : latestArchivalList) {
@@ -857,6 +885,210 @@ public class BRRS_M_MRC_ReportService {
 		}
 
 		return archivalList;
+	}
+
+	// =====================================================================
+	// RESUBMISSION (same approach as M_CA2)
+	// Every version lives in BRRS_M_MRC_ARCHIVALTABLE_SUMMARY.
+	// The Maker-Checker (MOD) table is never written from this flow.
+	// =====================================================================
+	private static final String MRC_LIVE_SUM = "BRRS_M_MRC_SUMMARYTABLE";
+	private static final String MRC_ARCH_SUM = "BRRS_M_MRC_ARCHIVALTABLE_SUMMARY";
+	private static final String MRC_LIVE_DTL = "BRRS_M_MRC_DETAILTABLE";
+	private static final String MRC_ARCH_DTL = "BRRS_M_MRC_ARCHIVALTABLE_DETAIL";
+	private static final String MRC_MOD_SUM = "BRRS_M_MRC_MOD_SUMMARYTABLE";
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	private static String mrcSummaryColumns() {
+		StringBuilder sb = new StringBuilder();
+		for (int r = 9; r <= 36; r++) {
+			sb.append("R").append(r).append("_LINE, R").append(r).append("_PRODUCT, R").append(r)
+					.append("_TOTAL, ");
+		}
+		return sb.toString();
+	}
+
+	public String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+		String sql = "SELECT CASE WHEN ? = MAX(REPORT_VERSION) THEN 'YES' ELSE 'NO' END AS is_highest "
+				+ "FROM BRRS_M_MRC_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
+
+	// entry = "YES" -> Modify only (edit R33 of this version in place)
+	// entry = "NO"  -> Regenerate (new version = highest + 1, previous versions preserved)
+	@Transactional
+	public ResponseEntity<?> updateResubReport(M_MRC_Summary_Entity updatedEntity, String version, String entry) {
+		try {
+			boolean regenerate = "NO".equalsIgnoreCase(entry);
+			Date reportDate = updatedEntity.getReportDate();
+			if (reportDate == null) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report Date is required.");
+			}
+			java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+
+			// Maker-Checker protection: never resubmit while a Maker change awaits the Checker
+			Integer pending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + MRC_MOD_SUM
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'", Integer.class, sqlDate);
+			if (pending != null && pending > 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
+			}
+
+			BigDecimal maxVer = jdbcTemplate.queryForObject(
+					"SELECT MAX(REPORT_VERSION) FROM " + MRC_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+					BigDecimal.class, sqlDate);
+			if (maxVer == null) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No archived report found for " + reportDate);
+			}
+			BigDecimal ver = (version != null && !version.trim().isEmpty() && !"null".equalsIgnoreCase(version.trim()))
+					? new BigDecimal(version.trim())
+					: maxVer;
+			if (ver.compareTo(maxVer) != 0) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+						.body("Only the highest report version can be modified.");
+			}
+
+			List<M_MRC_Archival_Summary_Entity> list = jdbcTemplate.query(
+					"SELECT * FROM " + MRC_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+					new M_MRCArchivalSummaryRowMapper(), sqlDate, ver);
+			if (list.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Report version " + ver + " not found.");
+			}
+			M_MRC_Archival_Summary_Entity existing = list.get(0);
+
+			BigDecimal newR33 = updatedEntity.getR33_TOTAL();
+			BigDecimal curR33 = existing.getR33_TOTAL();
+			boolean isChanged = newR33 != null && (curR33 == null || newR33.compareTo(curR33) != 0);
+			BigDecimal finalR33 = isChanged ? newR33 : curR33;
+
+			if (!regenerate) {
+				// ---------------- MODIFY ONLY: update this version in place ----------------
+				if (!isChanged) {
+					return ResponseEntity.ok("No changes detected");
+				}
+				BigDecimal r32 = existing.getR32_TOTAL() == null ? BigDecimal.ZERO : existing.getR32_TOTAL();
+				jdbcTemplate.update("UPDATE " + MRC_ARCH_SUM + " SET R33_TOTAL = ?, R34_TOTAL = ? "
+						+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", newR33, newR33.multiply(r32),
+						sqlDate, ver);
+				return ResponseEntity.ok("Record updated successfully!");
+			}
+
+			// ---------------- REGENERATE: stage into live tables, run procedure after commit ----------------
+			String cols = mrcSummaryColumns();
+			jdbcTemplate.update("DELETE FROM " + MRC_LIVE_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			jdbcTemplate.update("INSERT INTO " + MRC_LIVE_SUM + " (" + cols
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
+					+ "SELECT " + cols
+					+ "TRUNC(REPORT_DATE), REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG "
+					+ "FROM " + MRC_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", sqlDate,
+					ver);
+			jdbcTemplate.update(
+					"UPDATE " + MRC_LIVE_SUM + " SET R33_TOTAL = ? WHERE TRUNC(REPORT_DATE) = TRUNC(?)", finalR33,
+					sqlDate);
+
+			// The summary procedure rebuilds R9-R32 from the live detail table, so restore the archived detail rows
+			Integer dtlCount = jdbcTemplate.queryForObject(
+					"SELECT COUNT(*) FROM " + MRC_ARCH_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class,
+					sqlDate);
+			if (dtlCount != null && dtlCount > 0) {
+				String dcols = "ACCT_NUMBER, CUST_ID, ACCT_BALANCE_IN_PULA, REPORT_LABEL, REPORT_ADDL_CRITERIA_1, "
+						+ "REPORT_NAME, REPORT_REMARKS, ENTITY_FLG, MODIFY_FLG, DEL_FLG";
+				jdbcTemplate.update("DELETE FROM " + MRC_LIVE_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+				jdbcTemplate.update("INSERT INTO " + MRC_LIVE_DTL + " (" + dcols + ", REPORT_DATE) SELECT " + dcols
+						+ ", TRUNC(REPORT_DATE) FROM " + MRC_ARCH_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+						sqlDate);
+			}
+
+			final Date finalDate = reportDate;
+			if (TransactionSynchronizationManager.isSynchronizationActive()) {
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
+					@Override
+					public void afterCommit() {
+						executeMrcResubRegen(finalDate);
+					}
+				});
+			} else {
+				executeMrcResubRegen(finalDate);
+			}
+			return ResponseEntity.ok("Record updated and Report Regenerated successfully!");
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			try {
+				TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+			} catch (Exception ignore) {
+			}
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error updating M_MRC resubmission : " + e.getMessage());
+		}
+	}
+
+	// Regenerate triggered from the Details screen (no cell edits; same flow as "Regenerate" on the summary screen)
+	@Transactional
+	public ResponseEntity<?> callregenprocedure(HttpServletRequest request) {
+		try {
+			String dateStr = request.getParameter("reportDate");
+			if (dateStr == null || dateStr.trim().isEmpty()) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report Date is required.");
+			}
+			dateStr = dateStr.trim();
+			Date parsedDate = dateStr.matches("\\d{4}-\\d{2}-\\d{2}") ? new SimpleDateFormat("yyyy-MM-dd").parse(dateStr)
+					: new SimpleDateFormat("dd-MM-yyyy").parse(dateStr);
+
+			M_MRC_Summary_Entity entity = new M_MRC_Summary_Entity();
+			entity.setReportDate(parsedDate);
+
+			return updateResubReport(entity, request.getParameter("version"), "NO");
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error regenerating record: " + e.getMessage());
+		}
+	}
+
+	// Runs after the staging commit: procedure -> archive as highest+1 -> remove the temporary live summary row
+	private void executeMrcResubRegen(Date reportDate) {
+		try {
+			final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
+			final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+			final String cols = mrcSummaryColumns();
+
+			TransactionTemplate tt = new TransactionTemplate(transactionManager);
+			tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			tt.execute(status -> {
+				jdbcTemplate.update("BEGIN BRRS_M_MRC_SUMMARY_PROCEDURE(?); END;", formattedDate);
+
+				BigDecimal maxV = jdbcTemplate.queryForObject("SELECT MAX(REPORT_VERSION) FROM " + MRC_ARCH_SUM
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", BigDecimal.class, sqlDate);
+				BigDecimal newV = (maxV == null ? BigDecimal.ZERO : maxV).add(BigDecimal.ONE);
+
+				// carry the report meta data over from the version being replaced
+				java.util.Map<String, Object> meta = jdbcTemplate.queryForMap(
+						"SELECT REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG FROM "
+								+ MRC_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+						sqlDate, maxV);
+
+				int archived = jdbcTemplate.update("INSERT INTO " + MRC_ARCH_SUM + " (" + cols
+						+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+						+ "SELECT " + cols + "TRUNC(REPORT_DATE), ?, ?, ?, ?, ?, ?, ?, SYSDATE FROM " + MRC_LIVE_SUM
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", newV, meta.get("REPORT_FREQUENCY"),
+						meta.get("REPORT_CODE"), meta.get("REPORT_DESC"), meta.get("ENTITY_FLG"),
+						meta.get("MODIFY_FLG"), meta.get("DEL_FLG"), sqlDate);
+
+				if (archived > 0) {
+					jdbcTemplate.update("DELETE FROM " + MRC_LIVE_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+							sqlDate);
+					System.out.println("M_MRC resubmission archived as version " + newV);
+				} else {
+					logger.error("M_MRC regenerate: nothing archived for {} - live row kept", formattedDate);
+				}
+				return null;
+			});
+		} catch (Exception e) {
+			logger.error("M_MRC resubmission regenerate failed", e);
+		}
 	}
 
 	public byte[] getDetailExcelARCHIVAL(String filename, String fromdate, String todate, String currency,
@@ -1115,7 +1347,7 @@ public class BRRS_M_MRC_ReportService {
 		System.out.println("==========================");
 
 		// ARCHIVAL check
-		if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
+		if (("ARCHIVAL".equalsIgnoreCase(type) || "RESUB".equalsIgnoreCase(type)) && version != null) {
 			try {
 				// Redirecting to Archival
 				return getExcelM_MRCARCHIVAL(filename, reportId, fromdate, todate, currency, dtltype, type, format,
@@ -1457,7 +1689,7 @@ public class BRRS_M_MRC_ReportService {
 
 		logger.info("Service: Starting Email Excel generation process in memory.");
 
-		if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
+		if (("ARCHIVAL".equalsIgnoreCase(type) || "RESUB".equalsIgnoreCase(type)) && version != null) {
 			try {
 				// Redirecting to Archival
 				return BRRS_M_MRCEmailArchivalExcel(filename, reportId, fromdate, todate, currency, dtltype, type,

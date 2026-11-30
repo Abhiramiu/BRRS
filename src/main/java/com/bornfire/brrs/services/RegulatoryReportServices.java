@@ -4907,6 +4907,10 @@ public class RegulatoryReportServices {
 				response = BRRS_M_SP_reportservice.callregenprocedure(request);
 				break;
 
+			case "M_MRC":
+				response = BRRS_M_MRC_reportservice.callregenprocedure(request);
+				break;
+
 			default:
 				logger.warn("Unsupported report ID: {}", reportId);
 				response = ResponseEntity.badRequest()
