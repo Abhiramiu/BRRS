@@ -1,4 +1,3 @@
-
 package com.bornfire.brrs.services;
 
 import java.io.ByteArrayOutputStream;
@@ -15,6 +14,12 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.sql.ResultSetMetaData;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -117,7 +122,7 @@ public class BRRS_M_CA6_ReportService {
 	}
 
 	private <T> List<T> getAllWithVersion(String tableName, Class<T> type) {
-		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
+		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE, REPORT_VERSION ASC";
 		return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(type));
 	}
 
@@ -132,68 +137,140 @@ public class BRRS_M_CA6_ReportService {
 		return count != null && count > 0;
 	}
 
-	private void saveEntity(String tableName, Object entity, String... keyFields) {
-		List<Field> fields = getPersistentFields(entity.getClass());
-		List<Object> values = new ArrayList<>();
-		List<String> columns = new ArrayList<>();
+	// Cache of real DB column names per table (resolved once from JDBC metadata)
+	private final Map<String, Map<String, String>> tableColumnCache = new ConcurrentHashMap<>();
 
-		for (Field field : fields) {
+	/** REPORT_RESUB_DATE / REPORT_RESUBDATE -> REPORTRESUBDATE (underscore-insensitive key) */
+	private static String normalizeColumn(String name) {
+		return name == null ? "" : name.replace("_", "").toUpperCase();
+	}
+
+	/**
+	 * Reads the real column names of a table from the database. Keys: exact upper-case name and
+	 * "~" + underscore-stripped name (fallback). This makes the generic save independent of how the
+	 * column was spelled when the table was created (e.g. REPORT_RESUBDATE vs REPORT_RESUB_DATE).
+	 */
+	private Map<String, String> getTableColumns(String tableName) {
+		Map<String, String> cached = tableColumnCache.get(tableName);
+		if (cached != null) {
+			return cached;
+		}
+		Map<String, String> cols = jdbcTemplate.query("SELECT * FROM " + tableName + " WHERE 1 = 0",
+				(ResultSetExtractor<Map<String, String>>) rs -> {
+					Map<String, String> m = new HashMap<>();
+					ResultSetMetaData md = rs.getMetaData();
+					for (int i = 1; i <= md.getColumnCount(); i++) {
+						String c = md.getColumnName(i);
+						m.put(c.toUpperCase(), c);
+						m.putIfAbsent("~" + normalizeColumn(c), c);
+					}
+					return m;
+				});
+		if (cols == null || cols.isEmpty()) {
+			throw new IllegalStateException("Unable to read column metadata for table " + tableName);
+		}
+		tableColumnCache.put(tableName, cols);
+		return cols;
+	}
+
+	/** Returns the real DB column for a Java field, or null if the table has no such column. */
+	private String resolveColumn(String tableName, String fieldName) {
+		Map<String, String> cols = getTableColumns(tableName);
+		String col = cols.get(columnName(fieldName));
+		if (col == null) {
+			col = cols.get("~" + normalizeColumn(fieldName));
+		}
+		if (col != null && !col.matches("[A-Z][A-Z0-9_$#]*")) {
+			col = "\"" + col + "\"";
+		}
+		return col;
+	}
+
+	/** UPDATE by key columns; if no row was updated, INSERT. Columns are resolved against the real table. */
+	private void saveEntity(String tableName, Object entity, String... keyFields) {
+		List<String> keys = java.util.Arrays.asList(keyFields);
+		List<String> setCols = new ArrayList<>();
+		List<Object> setVals = new ArrayList<>();
+		List<String> whereCols = new ArrayList<>();
+		List<Object> whereVals = new ArrayList<>();
+		List<String> insCols = new ArrayList<>();
+		List<Object> insVals = new ArrayList<>();
+
+		for (Field field : getPersistentFields(entity.getClass())) {
 			field.setAccessible(true);
-			columns.add(columnName(field.getName()));
+			Object value;
 			try {
-				values.add(field.get(entity));
+				value = field.get(entity);
 			} catch (IllegalAccessException e) {
 				throw new IllegalStateException("Unable to read field " + field.getName(), e);
 			}
-		}
-
-		String updateSql = buildUpdateSql(tableName, fields, keyFields);
-		List<Object> updateArgs = buildUpdateArgs(entity, fields, keyFields);
-		int updated = jdbcTemplate.update(updateSql, updateArgs.toArray());
-		if (updated > 0) {
-			return;
-		}
-
-		String placeholders = String.join(", ", Collections.nCopies(columns.size(), "?"));
-		String insertSql = "INSERT INTO " + tableName + " (" + String.join(", ", columns) + ") VALUES (" + placeholders + ")";
-		jdbcTemplate.update(insertSql, values.toArray());
-	}
-
-	private String buildUpdateSql(String tableName, List<Field> fields, String... keyFields) {
-		List<String> keys = java.util.Arrays.asList(keyFields);
-		List<String> setColumns = new ArrayList<>();
-		List<String> whereColumns = new ArrayList<>();
-		for (Field field : fields) {
-			String column = columnName(field.getName());
-			if (keys.contains(field.getName())) {
-				whereColumns.add(column + " = ?");
-			} else {
-				setColumns.add(column + " = ?");
-			}
-		}
-		return "UPDATE " + tableName + " SET " + String.join(", ", setColumns) + " WHERE " + String.join(" AND ", whereColumns);
-	}
-
-	private List<Object> buildUpdateArgs(Object entity, List<Field> fields, String... keyFields) {
-		List<String> keys = java.util.Arrays.asList(keyFields);
-		List<Object> args = new ArrayList<>();
-		try {
-			for (Field field : fields) {
-				if (!keys.contains(field.getName())) {
-					field.setAccessible(true);
-					args.add(field.get(entity));
-				}
-			}
-			for (Field field : fields) {
+			String col = resolveColumn(tableName, field.getName());
+			if (col == null) {
 				if (keys.contains(field.getName())) {
-					field.setAccessible(true);
-					args.add(field.get(entity));
+					throw new IllegalStateException(
+							"Key column for field '" + field.getName() + "' not found in table " + tableName);
 				}
+				logger.warn("Table {} has no column for field '{}' - skipped", tableName, field.getName());
+				continue;
 			}
-		} catch (IllegalAccessException e) {
-			throw new IllegalStateException("Unable to build JDBC arguments", e);
+			insCols.add(col);
+			insVals.add(value);
+			if (keys.contains(field.getName())) {
+				whereCols.add(col + " = ?");
+				whereVals.add(value);
+			} else {
+				setCols.add(col + " = ?");
+				setVals.add(value);
+			}
 		}
-		return args;
+
+		if (!setCols.isEmpty() && !whereCols.isEmpty()) {
+			String updateSql = "UPDATE " + tableName + " SET " + String.join(", ", setCols) + " WHERE "
+					+ String.join(" AND ", whereCols);
+			List<Object> args = new ArrayList<>(setVals);
+			args.addAll(whereVals);
+			if (jdbcTemplate.update(updateSql, args.toArray()) > 0) {
+				return;
+			}
+		}
+
+		String placeholders = String.join(", ", Collections.nCopies(insCols.size(), "?"));
+		String insertSql = "INSERT INTO " + tableName + " (" + String.join(", ", insCols) + ") VALUES (" + placeholders + ")";
+		jdbcTemplate.update(insertSql, insVals.toArray());
+	}
+
+	/**
+	 * Copies every non-null (and non-blank String) field of src onto the same-named field of target.
+	 * Used so that values not posted by the screen (static / read-only cells, report metadata) are
+	 * retained from the previous version instead of being overwritten with NULL.
+	 */
+	private void overlayNonNull(Object src, Object target, String... excluded) {
+		List<String> skip = java.util.Arrays.asList(excluded);
+		for (Field sf : getPersistentFields(src.getClass())) {
+			if (skip.contains(sf.getName())) {
+				continue;
+			}
+			try {
+				sf.setAccessible(true);
+				Object value = sf.get(src);
+				if (value == null || (value instanceof String && ((String) value).trim().isEmpty())) {
+					continue;
+				}
+				Field tf;
+				try {
+					tf = target.getClass().getDeclaredField(sf.getName());
+				} catch (NoSuchFieldException nsf) {
+					continue;
+				}
+				if (Modifier.isStatic(tf.getModifiers()) || !tf.getType().isAssignableFrom(sf.getType())) {
+					continue;
+				}
+				tf.setAccessible(true);
+				tf.set(target, value);
+			} catch (IllegalAccessException e) {
+				throw new IllegalStateException("Unable to copy field " + sf.getName(), e);
+			}
+		}
 	}
 
 	private List<Field> getPersistentFields(Class<?> type) {
@@ -330,12 +407,15 @@ public class BRRS_M_CA6_ReportService {
 			M_CA6_RESUB_Summary_Entity2 updatedEntity2) {
 
 		Date reportDate1 = updatedEntity1.getReportDate();
-		Date reportDate2 = updatedEntity2.getReportDate();
+		Date reportDate2 = updatedEntity2.getReportDate() != null ? updatedEntity2.getReportDate() : reportDate1;
+
+		if (reportDate1 == null) {
+			throw new RuntimeException("Report date is required for M_CA6 resubmission");
+		}
 
 		// ----------------------------------------------------
-		// 1️⃣ GET CURRENT VERSION FROM RESUB TABLE
+		// 1. CURRENT (LATEST) VERSION FROM RESUB TABLES
 		// ----------------------------------------------------
-
 		BigDecimal maxResubVer = findMaxVersion(TBL_RESUB_SUMMARY1, reportDate1);
 		BigDecimal maxResubVer2 = findMaxVersion(TBL_RESUB_SUMMARY2, reportDate2);
 
@@ -344,90 +424,57 @@ public class BRRS_M_CA6_ReportService {
 		if (maxResubVer2 == null)
 			throw new RuntimeException("No record for: " + reportDate2);
 
-		BigDecimal newVersion = maxResubVer.add(BigDecimal.ONE);
+		List<M_CA6_RESUB_Summary_Entity1> prev1 = getByDateAndVersion(TBL_RESUB_SUMMARY1, reportDate1, maxResubVer,
+				M_CA6_RESUB_Summary_Entity1.class);
+		List<M_CA6_RESUB_Summary_Entity2> prev2 = getByDateAndVersion(TBL_RESUB_SUMMARY2, reportDate2, maxResubVer2,
+				M_CA6_RESUB_Summary_Entity2.class);
+		if (prev1.isEmpty() || prev2.isEmpty()) {
+			throw new RuntimeException("No resubmission record found for " + reportDate1 + " version " + maxResubVer);
+		}
 
+		BigDecimal newVersion = maxResubVer.max(maxResubVer2).add(BigDecimal.ONE);
 		Date now = new Date();
 
 		// ====================================================
-		// 2️⃣ RESUB SUMMARY – FROM UPDATED VALUES
+		// 2. RESUB SUMMARY = previous version + posted values
+		// (cells not posted by the screen keep their previous value)
 		// ====================================================
-
 		M_CA6_RESUB_Summary_Entity1 resubSummary = new M_CA6_RESUB_Summary_Entity1();
 		M_CA6_RESUB_Summary_Entity2 resubSummary2 = new M_CA6_RESUB_Summary_Entity2();
 
-		BeanUtils.copyProperties(updatedEntity1, resubSummary, "reportDate", "reportVersion", "reportResubDate");
-
+		overlayNonNull(prev1.get(0), resubSummary);
+		overlayNonNull(updatedEntity1, resubSummary, "reportDate", "reportVersion", "reportResubDate");
 		resubSummary.setReportDate(reportDate1);
 		resubSummary.setReportVersion(newVersion);
 		resubSummary.setReportResubDate(now);
 
-		BeanUtils.copyProperties(updatedEntity2, resubSummary2, "reportDate", "reportVersion", "reportResubDate");
-
+		overlayNonNull(prev2.get(0), resubSummary2);
+		overlayNonNull(updatedEntity2, resubSummary2, "reportDate", "reportVersion", "reportResubDate");
 		resubSummary2.setReportDate(reportDate2);
 		resubSummary2.setReportVersion(newVersion);
 		resubSummary2.setReportResubDate(now);
 
 		// ====================================================
-		// 3️⃣ RESUB DETAIL – SAME UPDATED VALUES
+		// 3. RESUB DETAIL / 4. ARCHIVAL SUMMARY / 5. ARCHIVAL DETAIL
+		// all carry the same merged values + same new version
 		// ====================================================
-
 		M_CA6_RESUB_Detail_Entity1 resubDetail = new M_CA6_RESUB_Detail_Entity1();
 		M_CA6_RESUB_Detail_Entity2 resubDetail2 = new M_CA6_RESUB_Detail_Entity2();
-
-		BeanUtils.copyProperties(updatedEntity1, resubDetail, "reportDate", "reportVersion", "reportResubDate");
-
-		resubDetail.setReportDate(reportDate1);
-		resubDetail.setReportVersion(newVersion);
-		resubDetail.setReportResubDate(now);
-
-		BeanUtils.copyProperties(updatedEntity2, resubDetail2, "reportDate", "reportVersion", "reportResubDate");
-
-		resubDetail2.setReportDate(reportDate2);
-		resubDetail2.setReportVersion(newVersion);
-		resubDetail2.setReportResubDate(now);
-
-		// ====================================================
-		// 4️⃣ ARCHIVAL SUMMARY – SAME VALUES + SAME VERSION
-		// ====================================================
-
 		M_CA6_Archival_Summary_Entity1 archSummary = new M_CA6_Archival_Summary_Entity1();
 		M_CA6_Archival_Summary_Entity2 archSummary2 = new M_CA6_Archival_Summary_Entity2();
-
-		BeanUtils.copyProperties(updatedEntity1, archSummary, "reportDate", "reportVersion", "reportResubDate");
-
-		archSummary.setReportDate(reportDate1);
-		archSummary.setReportVersion(newVersion); // SAME VERSION
-		archSummary.setReportResubDate(now);
-
-		BeanUtils.copyProperties(updatedEntity2, archSummary2, "reportDate", "reportVersion", "reportResubDate");
-
-		archSummary2.setReportDate(reportDate2);
-		archSummary2.setReportVersion(newVersion); // SAME VERSION
-		archSummary2.setReportResubDate(now);
-
-		// ====================================================
-		// 5️⃣ ARCHIVAL DETAIL – SAME VALUES + SAME VERSION
-		// ====================================================
-
 		M_CA6_Archival_Detail_Entity1 archDetail = new M_CA6_Archival_Detail_Entity1();
 		M_CA6_Archival_Detail_Entity2 archDetail2 = new M_CA6_Archival_Detail_Entity2();
 
-		BeanUtils.copyProperties(updatedEntity1, archDetail, "reportDate", "reportVersion", "reportResubDate");
-
-		archDetail.setReportDate(reportDate1);
-		archDetail.setReportVersion(newVersion); // SAME VERSION
-		archDetail.setReportResubDate(now);
-
-		BeanUtils.copyProperties(updatedEntity2, archDetail2, "reportDate", "reportVersion", "reportResubDate");
-
-		archDetail2.setReportDate(reportDate2);
-		archDetail2.setReportVersion(newVersion); // SAME VERSION
-		archDetail2.setReportResubDate(now);
+		overlayNonNull(resubSummary, resubDetail);
+		overlayNonNull(resubSummary, archSummary);
+		overlayNonNull(resubSummary, archDetail);
+		overlayNonNull(resubSummary2, resubDetail2);
+		overlayNonNull(resubSummary2, archSummary2);
+		overlayNonNull(resubSummary2, archDetail2);
 
 		// ====================================================
-		// 6️⃣ SAVE ALL WITH SAME DATA
+		// 6. SAVE ALL (UPDATE if exists, else INSERT the new version)
 		// ====================================================
-
 		saveEntity(TBL_RESUB_SUMMARY1, resubSummary, "reportDate", "reportVersion");
 		saveEntity(TBL_RESUB_SUMMARY2, resubSummary2, "reportDate", "reportVersion");
 
@@ -440,6 +487,7 @@ public class BRRS_M_CA6_ReportService {
 		saveEntity(TBL_ARCH_DETAIL1, archDetail, "reportDate", "reportVersion");
 		saveEntity(TBL_ARCH_DETAIL2, archDetail2, "reportDate", "reportVersion");
 
+		logger.info("M_CA6 resubmission saved: date={}, new version={}", reportDate1, newVersion);
 	}
 
 	// =========================================================================
@@ -937,50 +985,36 @@ public class BRRS_M_CA6_ReportService {
 /// RESUB VIEW
 
 	public List<Object[]> getM_CA6Resub() {
-		List<Object[]> resubList = new ArrayList<>();
-		try {
-			List<M_CA6_Archival_Summary_Entity1> latestArchivalList = getAllWithVersion(TBL_ARCH_SUMMARY1, M_CA6_Archival_Summary_Entity1.class);
-
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_CA6_Archival_Summary_Entity1 entity : latestArchivalList) {
-					resubList.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() });
-				}
-				System.out.println("Fetched " + resubList.size() + " record(s)");
-			} else {
-				System.out.println("No archival data found.");
-			}
-
-		} catch (Exception e) {
-			System.err.println("Error fetching M_CA6 Resub data: " + e.getMessage());
-			e.printStackTrace();
+		// Real column name of the resub date is resolved from the table (REPORT_RESUBDATE / REPORT_RESUB_DATE)
+		String resubCol = resolveColumn(TBL_ARCH_SUMMARY1, "reportResubDate");
+		if (resubCol == null) {
+			throw new IllegalStateException("Resub date column not found in " + TBL_ARCH_SUMMARY1);
 		}
-		return resubList;
+
+		String sql = "SELECT REPORT_DATE, REPORT_VERSION, " + resubCol + " " +
+				"FROM " + TBL_ARCH_SUMMARY1 + " " +
+				"WHERE REPORT_VERSION IS NOT NULL " +
+				"ORDER BY REPORT_DATE, REPORT_VERSION";
+
+		return jdbcTemplate.query(sql,
+				(rs, rowNum) -> new Object[] {
+						rs.getDate("REPORT_DATE"),
+						rs.getBigDecimal("REPORT_VERSION"),
+						rs.getTimestamp(3)
+				});
 	}
 
 	
 	public List<Object[]> getM_CA6Archival() {
-		List<Object[]> archivalList = new ArrayList<>();
-		try {
-			List<M_CA6_Archival_Summary_Entity1> latestArchivalList = getAllWithVersion(TBL_ARCH_SUMMARY1, M_CA6_Archival_Summary_Entity1.class);
+		String sql = "SELECT REPORT_DATE, REPORT_VERSION " +
+				"FROM " + TBL_ARCH_SUMMARY1 + " " +
+				"ORDER BY REPORT_DATE";
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_CA6_Archival_Summary_Entity1 entity : latestArchivalList) {
-					archivalList.add(new Object[] { 
-							entity.getReportDate(), 
-							entity.getReportVersion(),
-							entity.getReportResubDate()});
-				}
-				System.out.println("Fetched " + archivalList.size() + " record(s)");
-			} else {
-				System.out.println("No archival data found.");
-			}
-
-		} catch (Exception e) {
-			System.err.println("Error fetching M_CA6 Resub data: " + e.getMessage());
-			e.printStackTrace();
-		}
-		return archivalList;
+		return jdbcTemplate.query(sql,
+				(rs, rowNum) -> new Object[] {
+						rs.getDate("REPORT_DATE"),
+						rs.getBigDecimal("REPORT_VERSION")
+				});
 	}
 
 	public void updateReportReSub(M_CA6_Summary_Entity1 updatedEntity1, M_CA6_Summary_Entity2 updatedEntity2) {
