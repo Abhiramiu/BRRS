@@ -414,7 +414,7 @@ PURPOSE		: BRRS MANUAL REPORT
 	        type=${type},
 	        asondate=${asondate},
 	        version=${version}
-	    )}]]*/;
+	    )}]]*/
 			location.href = Callurl;
 
 		}
@@ -426,7 +426,8 @@ PURPOSE		: BRRS MANUAL REPORT
 					fromdate=${fromdate}, 
 					todate=${todate}, 
 					type=${type}, 
-					asondate=${asondate})}]]*/
+					asondate=${asondate},
+					version=${version})}]]*/
 				location.href = Callurl;
 		}
 
@@ -838,6 +839,13 @@ PURPOSE		: BRRS MANUAL REPORT
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
 
+			// After a successful RESUB modification -> go to Resubmission List instead of reloading
+			if (window.resubRedirectPending) {
+				window.resubRedirectPending = false;
+				window.location.href = "/BRRS/Resubmission?rptcode=M_CA5";
+				return;
+			}
+
 			// Only reload if not from Details modal
 			if (!isDetailsModal) {
 				setTimeout(function () {
@@ -960,6 +968,11 @@ PURPOSE		: BRRS MANUAL REPORT
 	   */
 		function fileuploads(btn) {
 
+			// Block double clicks while a submit is already in progress
+			if (window.submitInProgress) {
+				return;
+			}
+
 			try {
 
 				const asondate = btn.getAttribute("data-todate");
@@ -982,6 +995,9 @@ PURPOSE		: BRRS MANUAL REPORT
 					$('#loader').modal('hide');
 					return;
 				}
+
+				window.submitInProgress = true;
+				$(btn).prop('disabled', true);
 
 				// Get type from URL
 				const urlParams = new URLSearchParams(window.location.search);
@@ -1014,6 +1030,8 @@ PURPOSE		: BRRS MANUAL REPORT
 
 						$("#resultModalLabel").text("BRRS");
 						$("#resultModalBody").text(response);
+						// RESUB success: OK button must go to the Resubmission List (not reload)
+						window.resubRedirectPending = !!isResub;
 						$("#resultModal").modal("show");
 
 						// Properly bind modal hidden event
@@ -1041,6 +1059,10 @@ PURPOSE		: BRRS MANUAL REPORT
 							"Update failed: " +
 							(jqXHR.responseText || "Unknown error")
 						);
+						// failed -> allow the user to correct and submit again
+						window.submitInProgress = false;
+						window.resubRedirectPending = false;
+						$(btn).prop('disabled', false);
 						$("#resultModal").modal("show");
 					},
 
@@ -1050,6 +1072,8 @@ PURPOSE		: BRRS MANUAL REPORT
 				});
 
 			} catch (error) {
+				window.submitInProgress = false;
+				$(btn).prop('disabled', false);
 				$('#loader').modal('hide');
 				console.error("Error during file upload:", error);
 			}

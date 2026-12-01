@@ -1,4 +1,3 @@
-
 package com.bornfire.brrs.services;
 
 import java.io.ByteArrayOutputStream;
@@ -117,6 +116,12 @@ public class BRRS_M_CA5_ReportService {
 		return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
 	}
 
+	// Base (not yet resubmitted) rows of a reporting date: REPORT_VERSION is NULL
+	private <T> List<T> getBaseByDate(String tableName, Date reportDate, Class<T> type) {
+		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+		return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(type), reportDate);
+	}
+
 	private <T> List<T> getByDateAndVersion(String tableName, Date reportDate, BigDecimal reportVersion,
 			Class<T> type) {
 		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
@@ -131,7 +136,7 @@ public class BRRS_M_CA5_ReportService {
 	}
 
 	private <T> List<T> getAllWithVersion(String tableName, Class<T> type) {
-		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
+		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE, REPORT_VERSION ASC";
 		return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(type));
 	}
 
@@ -146,14 +151,58 @@ public class BRRS_M_CA5_ReportService {
 		return count != null && count > 0;
 	}
 
+	// The resub date column is REPORT_RESUBDATE in some tables and REPORT_RESUB_DATE in others,
+	// so the real column name is read from the table itself instead of being derived from the field name
+	private final java.util.Map<String, String> resubDateColumnCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private String resolveResubDateColumn(String tableName) {
+		String cached = resubDateColumnCache.get(tableName);
+		if (cached != null) {
+			return cached;
+		}
+		String resolved = jdbcTemplate.query("SELECT * FROM " + tableName + " WHERE 1 = 0",
+				(org.springframework.jdbc.core.ResultSetExtractor<String>) rs -> {
+					java.sql.ResultSetMetaData md = rs.getMetaData();
+					for (int i = 1; i <= md.getColumnCount(); i++) {
+						if ("REPORT_RESUB_DATE".equalsIgnoreCase(md.getColumnLabel(i))) {
+							return "REPORT_RESUB_DATE";
+						}
+					}
+					return "REPORT_RESUBDATE";
+				});
+		resubDateColumnCache.put(tableName, resolved);
+		return resolved;
+	}
+
+	// Explicit JDBC type per field. Without it Spring asks the Oracle driver for the parameter
+	// type of EVERY null value (ps.getParameterMetaData()), which is extremely slow for these
+	// wide tables (~780 columns, most of them null).
+	private int sqlTypeOf(Class<?> javaType) {
+		if (String.class.equals(javaType)) {
+			return java.sql.Types.VARCHAR;
+		}
+		if (Number.class.isAssignableFrom(javaType)) {
+			return java.sql.Types.NUMERIC;
+		}
+		if (java.util.Date.class.isAssignableFrom(javaType)) {
+			return java.sql.Types.TIMESTAMP;
+		}
+		return org.springframework.jdbc.core.SqlTypeValue.TYPE_UNKNOWN;
+	}
+
 	private void saveEntity(String tableName, Object entity, String... keyFields) {
+		long startTime = System.currentTimeMillis();
 		List<Field> fields = getPersistentFields(entity.getClass());
 		List<Object> values = new ArrayList<>();
 		List<String> columns = new ArrayList<>();
+		int[] insertTypes = new int[fields.size()];
+		String resubDateColumn = resolveResubDateColumn(tableName);
 
+		int idx = 0;
 		for (Field field : fields) {
 			field.setAccessible(true);
-			columns.add(columnName(field.getName()));
+			columns.add(columnName(field.getName(), resubDateColumn));
+			insertTypes[idx++] = sqlTypeOf(field.getType());
 			try {
 				values.add(field.get(entity));
 			} catch (IllegalAccessException e) {
@@ -161,25 +210,66 @@ public class BRRS_M_CA5_ReportService {
 			}
 		}
 
-		String updateSql = buildUpdateSql(tableName, fields, keyFields);
-		List<Object> updateArgs = buildUpdateArgs(entity, fields, keyFields);
-		int updated = jdbcTemplate.update(updateSql, updateArgs.toArray());
-		if (updated > 0) {
+		// Small COUNT(*) instead of sending a huge UPDATE (~780 columns) for a row that does not exist yet
+		List<String> keyConditions = new ArrayList<>();
+		List<Object> keyArgs = new ArrayList<>();
+		int[] keyTypes = new int[keyFields.length];
+		int k = 0;
+		for (String keyField : keyFields) {
+			for (Field field : fields) {
+				if (field.getName().equals(keyField)) {
+					keyConditions.add(columnName(field.getName(), resubDateColumn) + " = ?");
+					keyTypes[k++] = sqlTypeOf(field.getType());
+					try {
+						keyArgs.add(field.get(entity));
+					} catch (IllegalAccessException e) {
+						throw new IllegalStateException("Unable to read field " + field.getName(), e);
+					}
+				}
+			}
+		}
+		Integer existing = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM " + tableName + " WHERE " + String.join(" AND ", keyConditions),
+				keyArgs.toArray(), keyTypes, Integer.class);
+
+		if (existing != null && existing > 0) {
+			String updateSql = buildUpdateSql(tableName, fields, resubDateColumn, keyFields);
+			List<Object> updateArgs = buildUpdateArgs(entity, fields, keyFields);
+			jdbcTemplate.update(updateSql, updateArgs.toArray(), buildUpdateTypes(fields, keyFields));
+			System.out.println("saveEntity UPDATE " + tableName + " took " + (System.currentTimeMillis() - startTime) + " ms");
 			return;
 		}
 
 		String placeholders = String.join(", ", Collections.nCopies(columns.size(), "?"));
 		String insertSql = "INSERT INTO " + tableName + " (" + String.join(", ", columns) + ") VALUES (" + placeholders
 				+ ")";
-		jdbcTemplate.update(insertSql, values.toArray());
+		jdbcTemplate.update(insertSql, values.toArray(), insertTypes);
+		System.out.println("saveEntity INSERT " + tableName + " took " + (System.currentTimeMillis() - startTime) + " ms");
 	}
 
-	private String buildUpdateSql(String tableName, List<Field> fields, String... keyFields) {
+	private int[] buildUpdateTypes(List<Field> fields, String... keyFields) {
+		List<String> keys = java.util.Arrays.asList(keyFields);
+		int[] types = new int[fields.size()];
+		int i = 0;
+		for (Field field : fields) {
+			if (!keys.contains(field.getName())) {
+				types[i++] = sqlTypeOf(field.getType());
+			}
+		}
+		for (Field field : fields) {
+			if (keys.contains(field.getName())) {
+				types[i++] = sqlTypeOf(field.getType());
+			}
+		}
+		return types;
+	}
+
+	private String buildUpdateSql(String tableName, List<Field> fields, String resubDateColumn, String... keyFields) {
 		List<String> keys = java.util.Arrays.asList(keyFields);
 		List<String> setColumns = new ArrayList<>();
 		List<String> whereColumns = new ArrayList<>();
 		for (Field field : fields) {
-			String column = columnName(field.getName());
+			String column = columnName(field.getName(), resubDateColumn);
 			if (keys.contains(field.getName())) {
 				whereColumns.add(column + " = ?");
 			} else {
@@ -224,6 +314,13 @@ public class BRRS_M_CA5_ReportService {
 
 	private String columnName(String fieldName) {
 		return fieldName.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase();
+	}
+
+	private String columnName(String fieldName, String resubDateColumn) {
+		if ("reportResubDate".equals(fieldName)) {
+			return resubDateColumn;
+		}
+		return columnName(fieldName);
 	}
 
 	public ModelAndView getM_CA5View(String reportId, String fromdate, String todate, String currency, String dtltype,
@@ -283,6 +380,28 @@ public class BRRS_M_CA5_ReportService {
 				mv.addObject("displaymode", "resubSummary");
 			}
 
+			// ---------- CASE 2B: RESUB, reporting date not resubmitted yet (version NULL) ----------
+			else if ("RESUB".equalsIgnoreCase(type)) {
+
+				List<M_CA5_Summary_Entity1> liveData1 = getByDate(TBL_SUMMARY1, d1, M_CA5_Summary_Entity1.class);
+				List<M_CA5_Summary_Entity2> liveData2 = getByDate(TBL_SUMMARY2, d1, M_CA5_Summary_Entity2.class);
+
+				if (!liveData1.isEmpty() || !liveData2.isEmpty()) {
+					mv.addObject("reportsummary", liveData1);
+					mv.addObject("reportsummary1", liveData2);
+					mv.addObject("displaymode", "summary");
+				} else {
+					List<M_CA5_RESUB_Summary_Entity1> baseData1 = getBaseByDate(TBL_RESUB_SUMMARY1, d1,
+							M_CA5_RESUB_Summary_Entity1.class);
+					List<M_CA5_RESUB_Summary_Entity2> baseData2 = getBaseByDate(TBL_RESUB_SUMMARY2, d1,
+							M_CA5_RESUB_Summary_Entity2.class);
+					System.out.println("Resub base summary size : " + baseData1.size());
+					mv.addObject("reportsummary", baseData1);
+					mv.addObject("reportsummary1", baseData2);
+					mv.addObject("displaymode", "resubSummary");
+				}
+			}
+
 			// ---------- CASE 3: NORMAL ----------
 			else {
 
@@ -327,6 +446,27 @@ public class BRRS_M_CA5_ReportService {
 					mv.addObject("reportsummary1", T2Master);
 
 				}
+				// ---------- RESUB DETAIL, date not resubmitted yet (version NULL) ----------
+				else if ("RESUB".equalsIgnoreCase(type)) {
+
+					List<M_CA5_Detail_Entity1> liveDetail1 = getByDate(TBL_DETAIL1, d1, M_CA5_Detail_Entity1.class);
+					List<M_CA5_Detail_Entity2> liveDetail2 = getByDate(TBL_DETAIL2, d1, M_CA5_Detail_Entity2.class);
+
+					if (!liveDetail1.isEmpty() || !liveDetail2.isEmpty()) {
+						mv.addObject("displaymode", "Details");
+						mv.addObject("reportsummary", liveDetail1);
+						mv.addObject("reportsummary1", liveDetail2);
+					} else {
+						List<M_CA5_RESUB_Detail_Entity1> baseDetail1 = getBaseByDate(TBL_RESUB_DETAIL1, d1,
+								M_CA5_RESUB_Detail_Entity1.class);
+						List<M_CA5_RESUB_Detail_Entity2> baseDetail2 = getBaseByDate(TBL_RESUB_DETAIL2, d1,
+								M_CA5_RESUB_Detail_Entity2.class);
+						System.out.println("Resub base detail size : " + baseDetail1.size());
+						mv.addObject("displaymode", "resubDetail");
+						mv.addObject("reportsummary", baseDetail1);
+						mv.addObject("reportsummary1", baseDetail2);
+					}
+				}
 				// DETAIL + NORMAL
 				else {
 
@@ -370,6 +510,7 @@ public class BRRS_M_CA5_ReportService {
 		// 2️⃣ FETCH MAX VERSION FROM BOTH TABLES
 		// ====================================================
 
+		long resubStart = System.currentTimeMillis();
 		BigDecimal maxVer1 = findMaxVersion(TBL_RESUB_SUMMARY1, reportDate1);
 		BigDecimal maxVer2 = findMaxVersion(TBL_RESUB_SUMMARY2, reportDate2);
 
@@ -474,6 +615,8 @@ public class BRRS_M_CA5_ReportService {
 
 		saveEntity(TBL_ARCH_DETAIL1, archDetail1, "reportDate", "reportVersion");
 		saveEntity(TBL_ARCH_DETAIL2, archDetail2, "reportDate", "reportVersion");
+		System.out.println("M_CA5 resubmission saved (version " + newVersion + ") in "
+				+ (System.currentTimeMillis() - resubStart) + " ms");
 	}
 
 	@Transactional
@@ -1003,18 +1146,16 @@ public class BRRS_M_CA5_ReportService {
 	public List<Object[]> getM_CA5Resub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			List<M_CA5_Archival_Summary_Entity1> latestArchivalList = getAllWithVersion(TBL_ARCH_SUMMARY1,
-					M_CA5_Archival_Summary_Entity1.class);
+			// All reporting dates of the RESUB summary table with the latest version of each date
+			// (version / resub date stay NULL for dates that are not resubmitted yet)
+			String resubDateColumn = resolveResubDateColumn(TBL_RESUB_SUMMARY1);
+			String sql = "SELECT REPORT_DATE, MAX(REPORT_VERSION) AS REPORT_VERSION, MAX(" + resubDateColumn
+					+ ") AS RESUB_DATE FROM " + TBL_RESUB_SUMMARY1 + " GROUP BY REPORT_DATE ORDER BY REPORT_DATE";
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_CA5_Archival_Summary_Entity1 entity : latestArchivalList) {
-					resubList.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() });
-				}
-				System.out.println("Fetched " + resubList.size() + " record(s)");
-			} else {
-				System.out.println("No archival data found.");
-			}
+			resubList = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("RESUB_DATE") });
+
+			System.out.println("Fetched " + resubList.size() + " record(s)");
 
 		} catch (Exception e) {
 			System.err.println("Error fetching M_CA5 Resub data: " + e.getMessage());
