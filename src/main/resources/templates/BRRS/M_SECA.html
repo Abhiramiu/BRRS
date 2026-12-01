@@ -2744,6 +2744,13 @@ function closemodel() {
         $("#resultModal").modal("hide");
         $('#loader').modal('hide');
 
+        // After a successful RESUB modification -> go to Resubmission List instead of reloading
+        if (window.resubRedirectPending) {
+            window.resubRedirectPending = false;
+            window.location.href = "/BRRS/Resubmission?rptcode=M_SECA";
+            return;
+        }
+
         // Only reload if not from Details modal
         if (!isDetailsModal) {
             setTimeout(function () {
@@ -2892,6 +2899,8 @@ function fileuploads(btn) {
 
                 $("#resultModalLabel").text("BRRS");
                 $("#resultModalBody").text(response);
+                // RESUB success: OK button must go to the Resubmission List (not reload)
+                window.resubRedirectPending = !!isResub;
                 $("#resultModal").modal("show");
 
                 $("#resultModal")

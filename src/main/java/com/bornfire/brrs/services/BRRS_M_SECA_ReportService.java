@@ -126,6 +126,10 @@ public class BRRS_M_SECA_ReportService {
 						} else if (value instanceof java.sql.Timestamp
 								&& targetField.getType().equals(java.util.Date.class)) {
 							targetField.set(obj, new java.util.Date(((java.sql.Timestamp) value).getTime()));
+						} else if (targetField.getType().equals(java.util.Date.class)) {
+							// Any other Oracle date/timestamp representation -> read through the driver as Timestamp
+							java.sql.Timestamp ts = rs.getTimestamp(i);
+							targetField.set(obj, ts == null ? null : new java.util.Date(ts.getTime()));
 						} else if (value instanceof BigDecimal && targetField.getType().equals(String.class)) {
 							targetField.set(obj, value.toString());
 						} else if (value instanceof BigDecimal && targetField.getType().equals(Integer.class)) {
@@ -300,6 +304,21 @@ public class BRRS_M_SECA_ReportService {
 	}
 
 // ------------------------------
+// Base (not yet resubmitted) rows of a reporting date: REPORT_VERSION is NULL
+// ------------------------------
+	private java.util.List<M_SECA_Resub_Summary_Entity> getResubSummaryBaseByDate(Date reportDate) {
+		String sql = "SELECT * FROM BRRS_M_SECA_RESUB_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+		return jdbcTemplate.query(sql, new Object[] { reportDate },
+				new GenericRowMapper<>(M_SECA_Resub_Summary_Entity.class));
+	}
+
+	private java.util.List<M_SECA_Resub_Detail_Entity> getResubDetailBaseByDate(Date reportDate) {
+		String sql = "SELECT * FROM BRRS_M_SECA_RESUB_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+		return jdbcTemplate.query(sql, new Object[] { reportDate },
+				new GenericRowMapper<>(M_SECA_Resub_Detail_Entity.class));
+	}
+
+// ------------------------------
 // Fetch all resub summary records with a version
 // ------------------------------
 	private java.util.List<M_SECA_Resub_Summary_Entity> getResubSummaryListWithVersion() {
@@ -311,7 +330,7 @@ public class BRRS_M_SECA_ReportService {
 // Fetch list of all archival records (dates, versions, and resubmission dates)
 // ------------------------------
 	public java.util.List<Object> getM_SECAArchivalList() {
-		String sql = "select REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE from BRRS_M_SECA_ARCHIVAL_SUMMARY order by REPORT_VERSION";
+		String sql = "select REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE from BRRS_M_SECA_ARCHIVAL_SUMMARY order by REPORT_DATE, REPORT_VERSION";
 		return jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
 				rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("REPORT_RESUBDATE") });
 	}
@@ -446,6 +465,37 @@ public class BRRS_M_SECA_ReportService {
 				mv.addObject("reportsummary", T1Master);
 				mv.addObject("displaymode", "summary");
 			}
+		}
+		
+
+		// RESUB opened for a reporting date that is not resubmitted yet (version NULL)
+		else if (type.equals("RESUB")) {
+			try {
+				Date d1 = dateformat.parse(todate);
+				if (dtltype.equals("Details")) {
+					List<M_SECA_Detail_Entity> liveDetail = getDetailByDate(d1);
+					if (liveDetail != null && !liveDetail.isEmpty()) {
+						mv.addObject("reportsummary", liveDetail);
+					} else {
+						List<M_SECA_Resub_Detail_Entity> baseDetail = getResubDetailBaseByDate(d1);
+						System.out.println("Resub base detail size : " + baseDetail.size());
+						mv.addObject("reportsummary", baseDetail);
+					}
+					mv.addObject("displaymode", "Details");
+				} else {
+					List<M_SECA_Summary_Entity> liveData = getSummaryByDate(d1);
+					if (liveData != null && !liveData.isEmpty()) {
+						mv.addObject("reportsummary", liveData);
+					} else {
+						List<M_SECA_Resub_Summary_Entity> baseData = getResubSummaryBaseByDate(d1);
+						System.out.println("Resub base summary size : " + baseData.size());
+						mv.addObject("reportsummary", baseData);
+					}
+					mv.addObject("displaymode", "summary");
+				}
+			} catch (ParseException e) {
+				e.printStackTrace();
+			}
 
 		} else {
 
@@ -498,8 +548,11 @@ public class BRRS_M_SECA_ReportService {
 		Date reportDate = updatedEntity.getReportDate();
 		try {
 
+			// First resubmission of this date has no versioned row yet -> null -> starts from version 1
+			// M_SECA_Resub_Summary_Entity resub_Summary_Entity = getLatestResubSummaryVersionByDate(reportDate)
+			// 		.orElseThrow(() -> new RuntimeException("Record not found for REPORT_DATE: " + reportDate));
 			M_SECA_Resub_Summary_Entity resub_Summary_Entity = getLatestResubSummaryVersionByDate(reportDate)
-					.orElseThrow(() -> new RuntimeException("Record not found for REPORT_DATE: " + reportDate));
+					.orElse(null);
 
 			if (resub_Summary_Entity != null) {
 				try {
@@ -5289,16 +5342,18 @@ public class BRRS_M_SECA_ReportService {
 	public List<Object[]> getM_SECAResub() {
 		List<Object[]> M_SECAResub = new ArrayList<>();
 		try {
-			List<M_SECA_Resub_Summary_Entity> resub_Summary_Entities = getResubSummaryListWithVersion();
-			if (resub_Summary_Entities != null) {
-				for (M_SECA_Resub_Summary_Entity entity : resub_Summary_Entities) {
-					M_SECAResub.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() });
-				}
-				System.out.println("Fetched " + M_SECAResub.size() + " record(s)");
-			} else {
-				System.err.println("The Resub SECA Data Is Not Found In DB");
-			}
+			// All reporting dates of the RESUB summary table with the latest version of each date
+			// (version / resub date stay NULL for dates that are not resubmitted yet)
+			String sql = "SELECT REPORT_DATE, MAX(REPORT_VERSION) AS REPORT_VERSION, "
+					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE "
+					+ "FROM BRRS_M_SECA_RESUB_SUMMARY "
+					+ "GROUP BY REPORT_DATE "
+					+ "ORDER BY REPORT_DATE";
+
+			M_SECAResub = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("REPORT_RESUBDATE") });
+
+			System.out.println("Fetched " + M_SECAResub.size() + " record(s)");
 			System.out.println("M_SECAResub Length = " + M_SECAResub.size());
 
 		} catch (Exception e) {

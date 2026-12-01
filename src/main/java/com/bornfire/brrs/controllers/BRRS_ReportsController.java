@@ -4743,7 +4743,7 @@ public class BRRS_ReportsController {
 			System.out.println("came to M_SECA resub controller");
 			request.setReportDate(asondate);
 			BRRS_M_SECA_reportservice.updateReportResub(request);
-			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+			return ResponseEntity.ok("Resubmission Updated Successfully");
 		} catch (Exception e) {
 			e.printStackTrace();
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
@@ -5729,7 +5729,7 @@ public class BRRS_ReportsController {
 			BRRS_M_NOSVOS_ReportService.updateReport4Resub(request4);
 			BRRS_M_NOSVOS_ReportService.updateReport5Resub(request5);
 
-			return ResponseEntity.ok("All Reports Updated Successfully");
+			return ResponseEntity.ok("Resubmission Updated Successfully");
 		} catch (Exception e) {
 			e.printStackTrace();
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
@@ -8263,7 +8263,7 @@ public class BRRS_ReportsController {
 
 			BRRS_UFCE_CALCULATION_ReportService.updateUFCEReport(entityInstance, "RESUB");
 
-			return ResponseEntity.ok("UFCE_CALCULATION Resubmission Updated Successfully");
+			return ResponseEntity.ok("Resubmission Updated Successfully");
 
 		} catch (Exception e) {
 			logger.error("Error in UFCE_CALCULATION resubmission", e);

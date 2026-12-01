@@ -157,16 +157,32 @@ public class BRRS_M_SECL_ReportService {
 			else if ("RESUB".equalsIgnoreCase(type) && version != null) {
 				if (dtltype.equals("details")) {
 					System.out.println("RESUB");
-					List<M_SECL_Resub_Detail_Entity> T1Master = jdbcTemplate.query(
+					List<?> T1Master = jdbcTemplate.query(
 							"SELECT * FROM BRRS_M_SECL_RESUB_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
 							new M_SECL_Resub_Detail_Entity_RowMapper(), new java.sql.Date(d1.getTime()), version);
+					// The Resubmission List is built from the ARCHIVAL tables, so a listed
+					// date/version may exist only there. Fall back to the archival snapshot
+					// (same source the RESUB Excel download already uses).
+					if (T1Master.isEmpty()) {
+						System.out.println("RESUB Detail empty - falling back to ARCHIVAL Detail");
+						T1Master = jdbcTemplate.query(
+								"SELECT * FROM BRRS_M_SECL_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
+								new M_SECL_Archival_Detail_Entity_RowMapper(), new java.sql.Date(d1.getTime()), version);
+					}
 					mv.addObject("displaymode", "resubDetails");
 					mv.addObject("reportsummary", T1Master);
 				} else {
 					System.out.println("RESUB Summary");
-					List<M_SECL_Resub_Summary_Entity> T1Master = jdbcTemplate.query(
+					List<?> T1Master = jdbcTemplate.query(
 							"SELECT * FROM BRRS_M_SECL_RESUB_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
 							new M_SECL_Resub_Summary_Entity_RowMapper(), new java.sql.Date(d1.getTime()), version);
+					// Same archival fallback as the Detail view above.
+					if (T1Master.isEmpty()) {
+						System.out.println("RESUB Summary empty - falling back to ARCHIVAL Summary");
+						T1Master = jdbcTemplate.query(
+								"SELECT * FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
+								new M_SECL_Archival_Summary_Entity_RowMapper(), new java.sql.Date(d1.getTime()), version);
+					}
 					mv.addObject("displaymode", "resubSummary");
 					mv.addObject("reportsummary", T1Master);
 				}
@@ -181,8 +197,20 @@ public class BRRS_M_SECL_ReportService {
 							todate);
 					System.out.println("normal Detail");
 					System.out.println("T1Master Size " + T1Master.size());
-					mv.addObject("displaymode", "details");
-					mv.addObject("reportsummary", T1Master);
+					String detailMode = "details";
+					List<?> detailData = T1Master;
+					// Resubmission List date that has no version yet and no live row: use the
+					// un-versioned archival snapshot that the list itself was built from.
+					if (T1Master.isEmpty() && "RESUB".equalsIgnoreCase(type)) {
+						detailData = jdbcTemplate.query(
+								"SELECT * FROM BRRS_M_SECL_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL",
+								new M_SECL_Archival_Detail_Entity_RowMapper(), new java.sql.Date(d1.getTime()));
+						if (!detailData.isEmpty()) {
+							detailMode = "resubDetails";
+						}
+					}
+					mv.addObject("displaymode", detailMode);
+					mv.addObject("reportsummary", detailData);
 
 				} else {
 					List<M_SECL_Summary_Entity> T1Master = jdbcTemplate.query(
@@ -191,8 +219,19 @@ public class BRRS_M_SECL_ReportService {
 							todate);
 					System.out.println("SUmmary Normal");
 					System.out.println("T1Master Size " + T1Master.size());
-					mv.addObject("displaymode", "summary");
-					mv.addObject("reportsummary", T1Master);
+					String summaryMode = "summary";
+					List<?> summaryData = T1Master;
+					// Same fallback as the Detail view above.
+					if (T1Master.isEmpty() && "RESUB".equalsIgnoreCase(type)) {
+						summaryData = jdbcTemplate.query(
+								"SELECT * FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL",
+								new M_SECL_Archival_Summary_Entity_RowMapper(), new java.sql.Date(d1.getTime()));
+						if (!summaryData.isEmpty()) {
+							summaryMode = "resubSummary";
+						}
+					}
+					mv.addObject("displaymode", summaryMode);
+					mv.addObject("reportsummary", summaryData);
 				}
 			}
 
@@ -13618,21 +13657,20 @@ public class BRRS_M_SECL_ReportService {
 	public List<Object[]> getM_SECLResub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			List<M_SECL_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(
-					"SELECT * FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY TO_NUMBER(REPORT_VERSION) ASC",
-					new M_SECL_Archival_Summary_Entity_RowMapper());
+			// One row per reporting date with the latest version resubmitted for THAT date.
+			// Dates that have no version yet are kept (version = null) - the controller
+			// already treats a null/"null" version as "open the current report".
+			String sql = "SELECT REPORT_DATE, MAX(TO_NUMBER(REPORT_VERSION)) AS REPORT_VERSION, "
+					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE "
+					+ "FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY "
+					+ "GROUP BY REPORT_DATE "
+					+ "ORDER BY REPORT_DATE";
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_SECL_Archival_Summary_Entity entity : latestArchivalList) {
-					Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() };
-					resubList.add(row);
+			resubList = jdbcTemplate.query(sql,
+					(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"),
+							rs.getTimestamp("REPORT_RESUBDATE") });
 
-				}
-				System.out.println("Fetched " + resubList.size() + " record(s)");
-			} else {
-				System.out.println("No archival data found.");
-			}
+			System.out.println("Fetched " + resubList.size() + " record(s)");
 		} catch (Exception e) {
 			System.err.println("Error fetching M_SECL Resub data: " + e.getMessage());
 			e.printStackTrace();
@@ -13648,23 +13686,14 @@ public class BRRS_M_SECL_ReportService {
 		List<Object[]> archivalList = new ArrayList<>();
 
 		try {
-			List<M_SECL_Archival_Summary_Entity> repoData = jdbcTemplate.query(
-					"SELECT * FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY TO_NUMBER(REPORT_VERSION) ASC",
-					new M_SECL_Archival_Summary_Entity_RowMapper());
+			String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE "
+					+ "FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY " + "ORDER BY REPORT_DATE";
 
-			if (repoData != null && !repoData.isEmpty()) {
-				for (M_SECL_Archival_Summary_Entity entity : repoData) {
-					Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() };
-					archivalList.add(row);
-				}
+			archivalList = jdbcTemplate.query(sql,
+					(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"),
+							rs.getTimestamp("REPORT_RESUBDATE") });
 
-				System.out.println("Fetched " + archivalList.size() + " archival records");
-				M_SECL_Archival_Summary_Entity first = repoData.get(0);
-				System.out.println("Latest archival version: " + first.getReportVersion());
-			} else {
-				System.out.println("No archival data found.");
-			}
+			System.out.println("Fetched " + archivalList.size() + " archival records");
 
 		} catch (Exception e) {
 			System.err.println("Error fetching M_SECL Archival data: " + e.getMessage());
@@ -20319,10 +20348,22 @@ public class BRRS_M_SECL_ReportService {
 								val = new Date(((java.sql.Date) val).getTime());
 							} else if (targetField.getType() == Date.class && val instanceof java.sql.Timestamp) {
 								val = new Date(((java.sql.Timestamp) val).getTime());
+							} else if (targetField.getType() == Date.class && !(val instanceof Date)) {
+								// Driver specific temporal type (e.g. oracle.sql.TIMESTAMP): let the driver convert it
+								java.sql.Timestamp ts = rs.getTimestamp(i);
+								val = (ts == null) ? null : new Date(ts.getTime());
 							} else if (targetField.getType() == String.class) {
 								val = val.toString();
 							}
-							targetField.set(obj, val);
+							if (val != null) {
+								try {
+									targetField.set(obj, val);
+								} catch (IllegalArgumentException iae) {
+									// one unmappable column must not make the whole report unreadable
+									System.err.println("GenericRowMapper: skipped column " + columnName + " -> " + targetField.getName()
+										+ " : " + iae.getMessage());
+								}
+							}
 						}
 					}
 				}

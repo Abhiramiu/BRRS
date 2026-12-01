@@ -65,8 +65,8 @@ PURPOSE		: BWRBRREPORT
 			border-color: #0c0c0c;
 		}
 
-		.btn-primary:not (:disabled):not (.disabled).active,
-		.btn-primary:not (:disabled):not (.disabled):active,
+		.btn-primary:not(:disabled):not(.disabled).active,
+		.btn-primary:not(:disabled):not(.disabled):active,
 		.show>.btn-primary.dropdown-toggle {
 			color: #fff;
 			background-color: #cc000000;
@@ -203,7 +203,7 @@ PURPOSE		: BWRBRREPORT
 
 		/* When input or select is focused or has a value, move the label up */
 		.form-control:focus~.form-legend,
-		.form-control:not (:placeholder-shown)~.form-legend {
+		.form-control:not(:placeholder-shown)~.form-legend {
 			top: -8px;
 			font-size: 1rem;
 			color: #007bff;
@@ -216,7 +216,7 @@ PURPOSE		: BWRBRREPORT
 		}
 
 		/* Ensure the label returns to the normal color after focus or hover is removed */
-		.form-control:not (:focus)~.form-legend {
+		.form-control:not(:focus)~.form-legend {
 			color: #aaa;
 			/* Normal label color */
 		}
@@ -3978,16 +3978,48 @@ function fileuploads(btn) {
                 $("#resultModalBody").text(response);
                 $("#resultModal").modal("show");
 
+                // Resubmission List URL to return to after the user clicks OK.
+                // 1) window.previousUrl (if some page set it)
+                // 2) the page the user came from (the Resubmission List), when it is
+                //    a same-origin page other than a /Reports/ view
+                // 3) the default Resubmission List URL
+                let resubTarget = redirectUrl;
+                if (window.previousUrl) {
+                    resubTarget = window.previousUrl;
+                } else if (document.referrer) {
+                    try {
+                        const ref = new URL(document.referrer);
+                        if (ref.origin === window.location.origin
+                                && ref.pathname.indexOf("/Reports/") === -1) {
+                            resubTarget = ref.pathname + ref.search;
+                        }
+                    } catch (e) { /* keep default redirectUrl */ }
+                }
+
+                let resubRedirected = false;
+                const goToResubList = function () {
+                    if (resubRedirected) { return; }
+                    resubRedirected = true;
+                    $('#loader').modal('hide');
+                    window.location.href = resubTarget;
+                };
+
+                if (isResub) {
+                    // Redirect directly on the OK click. closemodel() is declared twice in
+                    // this page and the active one throws (isDetailsModal is scoped inside
+                    // $(document).ready), so the redirect must not depend on it.
+                    $("#resultModal .custom-tab-btn")
+                        .off("click.resubRedirect")
+                        .on("click.resubRedirect", goToResubList);
+                }
+
                 $("#resultModal")
                     .off("hidden.bs.modal")
                     .on("hidden.bs.modal", function () {
 
                         if (isResub) {
 
-                            window.location.href =
-                                window.previousUrl
-                                    ? window.previousUrl
-                                    : redirectUrl;
+                            goToResubList();
 
                         } else {
 
