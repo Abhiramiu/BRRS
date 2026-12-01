@@ -426,7 +426,8 @@ PURPOSE		: BRRS MANUAL REPORT
 					fromdate=${fromdate}, 
 					todate=${todate}, 
 					type=${type}, 
-					asondate=${asondate})}]]*/
+					asondate=${asondate},
+					version=${version})}]]*/
 				location.href = Callurl;
 		}
 
@@ -849,6 +850,13 @@ PURPOSE		: BRRS MANUAL REPORT
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
 
+			// After a successful RESUB modification -> go to Resubmission List instead of reloading
+			if (window.resubRedirectPending) {
+				window.resubRedirectPending = false;
+				window.location.href = "/BRRS/Resubmission?rptcode=M_CA3";
+				return;
+			}
+
 			// Only reload if not from Details modal
 			if (!isDetailsModal) {
 				setTimeout(function () {
@@ -919,6 +927,8 @@ PURPOSE		: BRRS MANUAL REPORT
 
 						$("#resultModalLabel").text("BRRS");
 						$("#resultModalBody").text(response);
+						// RESUB success: OK button must go to the Resubmission List (not reload)
+						window.resubRedirectPending = !!isResub;
 						$("#resultModal").modal("show");
 
 						// Properly bind modal hidden event

@@ -89,12 +89,6 @@ public class BRRS_M_CA3_ReportService {
 			new Object[]{reportDate, version}, new M_CA3ArchivalSummaryRowMapper());
 	}
 
-	public List<M_CA3_Archival_Summary_Entity> getArchivalSummaryWithVersionAll() {
-		return jdbcTemplate.query(
-			"SELECT * FROM BRRS_M_CA3_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC",
-			new M_CA3ArchivalSummaryRowMapper());
-	}
-
 	public List<M_CA3_Archival_Detail_Entity> getArchivalDetailByDateAndVersion(Date reportDate, BigDecimal version) {
 		return jdbcTemplate.query(
 			"SELECT * FROM BRRS_M_CA3_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
@@ -111,6 +105,19 @@ public class BRRS_M_CA3_ReportService {
 		return jdbcTemplate.query(
 			"SELECT * FROM BRRS_M_CA3_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
 			new Object[]{reportDate, version}, new M_CA3ResubDetailRowMapper());
+	}
+
+	// Base (not yet resubmitted) rows of a reporting date: REPORT_VERSION is NULL
+	public List<M_CA3_Resub_Summary_Entity> getResubSummaryBaseByDate(Date reportDate) {
+		return jdbcTemplate.query(
+			"SELECT * FROM BRRS_M_CA3_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL",
+			new Object[]{reportDate}, new M_CA3ResubSummaryRowMapper());
+	}
+
+	public List<M_CA3_Resub_Detail_Entity> getResubDetailBaseByDate(Date reportDate) {
+		return jdbcTemplate.query(
+			"SELECT * FROM BRRS_M_CA3_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL",
+			new Object[]{reportDate}, new M_CA3ResubDetailRowMapper());
 	}
 
 	public BigDecimal findMaxResubVersion(Date reportDate) {
@@ -152,10 +159,10 @@ public class BRRS_M_CA3_ReportService {
 		"R58_PRODUCT,R58_AMOUNT,R59_PRODUCT,R59_AMOUNT,R60_PRODUCT,R60_AMOUNT";
 
 	private static final String R_PLACEHOLDERS =
-		"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," +
-		"?,?,?,?,?,?,?,?,?,?,?,?," +
-		"?,?,?,?,?,?,?,?,?,?,?,?," +
-		"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?";
+		"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," +   // R10-R20 = 22
+		"?,?,?,?,?,?,?,?,?,?,?,?," +                         // R24-R29 = 12
+		"?,?,?,?,?,?,?,?,?,?,?,?," +                         // R36-R41 = 12
+		"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?";   // R44-R46, R50-R55, R58-R60 = 24
 
 	private Object[] rFieldValues(M_CA3_Summary_Entity e) {
 		return new Object[]{
@@ -471,6 +478,20 @@ public class BRRS_M_CA3_ReportService {
 				mv.addObject("reportsummary", T1Master);
 			}
 
+			// ---------- CASE 2B: RESUB, reporting date not resubmitted yet (version NULL) ----------
+			else if ("RESUB".equalsIgnoreCase(type)) {
+				List<M_CA3_Summary_Entity> liveData = getSummaryByDate(d1);
+				if (liveData != null && !liveData.isEmpty()) {
+					mv.addObject("displaymode", "summary");
+					mv.addObject("reportsummary", liveData);
+				} else {
+					List<M_CA3_Resub_Summary_Entity> baseData = getResubSummaryBaseByDate(d1);
+					System.out.println("Resub base summary size : " + baseData.size());
+					mv.addObject("displaymode", "resubSummary");
+					mv.addObject("reportsummary", baseData);
+				}
+			}
+
 			// ---------- CASE 3: NORMAL ----------
 			else {
 				List<M_CA3_Summary_Entity> T1Master = getSummaryByDate(dateformat.parse(todate));
@@ -498,6 +519,20 @@ public class BRRS_M_CA3_ReportService {
 
 					mv.addObject("displaymode", "resubDetail");
 					mv.addObject("reportsummary", T1Master);
+				}
+				// ---------- RESUB DETAIL, date not resubmitted yet (version NULL) ----------
+				else if ("RESUB".equalsIgnoreCase(type)) {
+
+					List<M_CA3_Detail_Entity> liveDetail = getDetailByDate(d1);
+					if (liveDetail != null && !liveDetail.isEmpty()) {
+						mv.addObject("displaymode", "Details");
+						mv.addObject("reportsummary", liveDetail);
+					} else {
+						List<M_CA3_Resub_Detail_Entity> baseDetail = getResubDetailBaseByDate(d1);
+						System.out.println("Resub base detail size : " + baseDetail.size());
+						mv.addObject("displaymode", "resubDetail");
+						mv.addObject("reportsummary", baseDetail);
+					}
 				}
 				// DETAIL + NORMAL
 				else {
@@ -819,8 +854,12 @@ public class BRRS_M_CA3_ReportService {
 		Date reportDate = updatedEntity.getReportDate();
 
 		BigDecimal maxResubVer = findMaxResubVersion(reportDate);
+		// First resubmission for this reporting date (only the base row with NULL version exists) -> start from version 1
+		// if (maxResubVer == null) {
+		// 	throw new RuntimeException("No record for report date: " + reportDate);
+		// }
 		if (maxResubVer == null) {
-			throw new RuntimeException("No record for report date: " + reportDate);
+			maxResubVer = BigDecimal.ZERO;
 		}
 
 		BigDecimal newVersion = maxResubVer.add(BigDecimal.ONE);
@@ -856,20 +895,37 @@ public class BRRS_M_CA3_ReportService {
 		insertArchivalDetail(archDetail);
 	}
 
+	public List<Object[]> get_M_CA3_archival() {
+
+		String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE "
+				+ "FROM BRRS_M_CA3_ARCHIVALTABLE_SUMMARY "
+				+ "WHERE REPORT_VERSION IS NOT NULL "
+				+ "ORDER BY REPORT_DATE, REPORT_VERSION";
+
+		return jdbcTemplate.query(sql,
+				(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+						rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
+	}
+
 	public List<Object[]> getM_CA3Resub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			List<M_CA3_Archival_Summary_Entity> latestArchivalList = getArchivalSummaryWithVersionAll();
+			// All reporting dates from the RESUB summary table with the latest version of each date
+			// (version / resub date stay NULL for dates not resubmitted yet)
+			String sql = "SELECT REPORT_DATE, MAX(REPORT_VERSION) AS REPORT_VERSION, "
+					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE "
+					+ "FROM BRRS_M_CA3_RESUB_SUMMARYTABLE "
+					+ "GROUP BY REPORT_DATE "
+					+ "ORDER BY REPORT_DATE";
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_CA3_Archival_Summary_Entity entity : latestArchivalList) {
-					Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() };
-					resubList.add(row);
-				}
+			resubList = jdbcTemplate.query(sql,
+					(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+							rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
+
+			if (resubList != null && !resubList.isEmpty()) {
 				System.out.println("Fetched " + resubList.size() + " record(s)");
 			} else {
-				System.out.println("No archival data found.");
+				System.out.println("No resubmission data found.");
 			}
 		} catch (Exception e) {
 			System.err.println("Error fetching M_CA3 Resub data: " + e.getMessage());
@@ -880,29 +936,17 @@ public class BRRS_M_CA3_ReportService {
 
 	public List<Object[]> getM_CA3Archival() {
 		List<Object[]> archivalList = new ArrayList<>();
-
 		try {
-			List<M_CA3_Archival_Summary_Entity> repoData = getArchivalSummaryWithVersionAll();
-
-			if (repoData != null && !repoData.isEmpty()) {
-				for (M_CA3_Archival_Summary_Entity entity : repoData) {
-					Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() };
-					archivalList.add(row);
-				}
-
+			archivalList = get_M_CA3_archival();
+			if (archivalList != null && !archivalList.isEmpty()) {
 				System.out.println("Fetched " + archivalList.size() + " archival records");
-				M_CA3_Archival_Summary_Entity first = repoData.get(0);
-				System.out.println("Latest archival version: " + first.getReportVersion());
 			} else {
 				System.out.println("No archival data found.");
 			}
-
 		} catch (Exception e) {
 			System.err.println("Error fetching M_CA3 Archival data: " + e.getMessage());
 			e.printStackTrace();
 		}
-
 		return archivalList;
 	}
 

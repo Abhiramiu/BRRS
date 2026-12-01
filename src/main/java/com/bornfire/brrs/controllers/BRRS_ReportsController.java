@@ -40,6 +40,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.ServletRequestDataBinder;
+import org.springframework.web.bind.WebDataBinder;
+import java.beans.PropertyEditorSupport;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -213,6 +216,24 @@ public class BRRS_ReportsController {
 	}
 
 	DateFormat dateFormat = new SimpleDateFormat("dd-MMM-yyyy");
+
+	// Resubmission List sends version as "null"/"undefined" text for reporting dates that are not
+	// resubmitted yet. Treat such values (and blank) as NULL instead of failing with HTTP 400.
+	@InitBinder
+	public void initBigDecimalBinder(WebDataBinder binder) {
+		binder.registerCustomEditor(BigDecimal.class, new PropertyEditorSupport() {
+			@Override
+			public void setAsText(String text) {
+				String v = (text == null) ? "" : text.trim();
+				if (v.isEmpty() || "null".equalsIgnoreCase(v) || "undefined".equalsIgnoreCase(v)
+						|| "NaN".equalsIgnoreCase(v)) {
+					setValue(null);
+				} else {
+					setValue(new BigDecimal(v));
+				}
+			}
+		});
+	}
 
 	// To show the required report at the first stage
 	@RequestMapping(value = "{reportid}", method = { RequestMethod.GET, RequestMethod.POST })
