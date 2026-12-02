@@ -145,7 +145,7 @@ public class BRRS_M_LA2_ReportService {
 
 	public List<M_LA2_Detail_Entity> getdatabydateListDetail1(Date REPORT_DATE, BigDecimal REPORT_VERSION) {
 
-		String sql = "SELECT * FROM BRRS_M_LA2_DETAILTABLE" + "WHERE REPORT_DATE = ? " + "AND REPORT_VERSION = ?";
+		String sql = "SELECT * FROM BRRS_M_LA2_DETAILTABLE " + "WHERE REPORT_DATE = ? " + "AND REPORT_VERSION = ?";
 
 		return jdbcTemplate.query(sql, new Object[] { REPORT_DATE, REPORT_VERSION }, new M_LA2RowMapper_Detail());
 	}
@@ -192,11 +192,42 @@ public class BRRS_M_LA2_ReportService {
 		return jdbcTemplate.query(sql, new M_LA2_RowMapper_Resub());
 	}
 
+	// GET ARCHIVAL SUMMARY / DETAIL ROWS OF A DATE THAT HAS NO VERSION YET (REPORT_VERSION IS NULL)
+	// "REPORT_VERSION = ?" can never match NULL, so these rows need their own query.
+
+	public List<M_LA2_Archival_Summary_Entity> getdatabydateListarchivalNoVersion1(Date REPORT_DATE) {
+
+		String sql = "SELECT * FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NULL";
+
+		return jdbcTemplate.query(sql, new Object[] { REPORT_DATE }, new M_LA2_RowMapper_Archival());
+	}
+
+	public List<M_LA2_Archival_Detail_Entity> getdatabydateListArchivalDetailNoVersion1(Date REPORT_DATE) {
+
+		String sql = "SELECT * FROM BRRS_M_LA2_ARCHIVALTABLE_DETAIL "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NULL";
+
+		return jdbcTemplate.query(sql, new Object[] { REPORT_DATE }, new M_LA2RowMapper_ArchivalDetail());
+	}
+
+	// HIGHEST VERSION FOR A DATE ACROSS ARCHIVAL + RESUB (NULL when the date has no version)
+
+	public BigDecimal getMaxVersionAcrossTables1(Date REPORT_DATE) {
+
+		String sql = "SELECT MAX(V) FROM ("
+				+ "SELECT REPORT_VERSION AS V FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION AS V FROM BRRS_M_LA2_RESUB_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?))";
+
+		return jdbcTemplate.queryForObject(sql, new Object[] { REPORT_DATE, REPORT_DATE }, BigDecimal.class);
+	}
+
 	// GET ARCHIVAL MAX VERSION BY DATE
 
 	public BigDecimal findMaxVersion1(Date REPORT_DATE) {
 
-		String sql = "SELECT MAX(REPORT_VERSION) " + "FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY" + "WHERE REPORT_DATE = ?";
+		String sql = "SELECT MAX(REPORT_VERSION) " + "FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY " + "WHERE REPORT_DATE = ?";
 
 		return jdbcTemplate.queryForObject(sql, new Object[] { REPORT_DATE }, BigDecimal.class);
 	}
@@ -3149,6 +3180,19 @@ public class BRRS_M_LA2_ReportService {
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
 
+//			// Modify is allowed only on the highest version of the report date.
+//			// Non-RESUB screens are not version-restricted.
+//			boolean isLatestVersion = true;
+//			if ("RESUB".equalsIgnoreCase(type)) {
+//				BigDecimal highestVersion = getMaxVersionAcrossTables1(dt);
+//				if (highestVersion == null) {
+//					isLatestVersion = (version == null);
+//				} else {
+//					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+//				}
+//			}
+//			mv.addObject("isLatestVersion", isLatestVersion);
+
 			// ===========================================================
 			// SUMMARY SECTION
 			// ===========================================================
@@ -3162,11 +3206,29 @@ public class BRRS_M_LA2_ReportService {
 			}
 
 			// ---------- CASE 2: RESUB ----------
-			else if ("RESUB".equalsIgnoreCase(type) && version != null) {
-				List<M_LA2_RESUB_Summary_Entity> T1Master = getdatabydateListresub1(dt, version);
+			else if ("RESUB".equalsIgnoreCase(type)) {
 
 				mv.addObject("displaymode", "resubSummary");
-				mv.addObject("reportsummary", T1Master);
+
+				if (version == null) {
+					// Date with no version yet: use its original archived row (version is NULL),
+					// and only if that does not exist fall back to the live summary table
+					List<M_LA2_Archival_Summary_Entity> baseRows = getdatabydateListarchivalNoVersion1(dt);
+					if (baseRows.isEmpty()) {
+						mv.addObject("reportsummary", getDataByDate1(dt));
+					} else {
+						mv.addObject("reportsummary", baseRows);
+					}
+				} else {
+					List<M_LA2_RESUB_Summary_Entity> T1Master = getdatabydateListresub1(dt, version);
+
+					if (T1Master.isEmpty()) {
+						// Version exists only in ARCHIVAL (not resubmitted yet): load it from there
+						mv.addObject("reportsummary", getdatabydateListarchival1(dt, version));
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
+				}
 			}
 
 			// ---------- CASE 3: NORMAL ----------
@@ -3195,7 +3257,25 @@ public class BRRS_M_LA2_ReportService {
 					System.out.println("Resub Detail Size : " + T1Master.size());
 
 					mv.addObject("displaymode", "resubDetail");
-					mv.addObject("reportsummary", T1Master);
+
+					if (T1Master.isEmpty()) {
+						mv.addObject("reportsummary", getdatabydateListArchivalDetail1(dt, version));
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
+				}
+				// ---------- RESUB DETAIL, DATE WITHOUT VERSION ----------
+				else if ("RESUB".equalsIgnoreCase(type)) {
+
+					List<M_LA2_Archival_Detail_Entity> baseRows = getdatabydateListArchivalDetailNoVersion1(dt);
+
+					mv.addObject("displaymode", "resubDetail");
+
+					if (baseRows.isEmpty()) {
+						mv.addObject("reportsummary", getDetaildatabydateList1(dt));
+					} else {
+						mv.addObject("reportsummary", baseRows);
+					}
 				}
 				// DETAIL + NORMAL
 				else {
@@ -3620,7 +3700,9 @@ public class BRRS_M_LA2_ReportService {
 	    // 2. FETCH MAX VERSION
 	    // ====================================================
 
-	    BigDecimal maxVersion = RESUBfindMaxVersion1(reportDate);
+	    // Continue from the latest version in ARCHIVAL or RESUB (the resubmission list is
+	    // driven by ARCHIVAL), not RESUB alone.
+	    BigDecimal maxVersion = getMaxVersionAcrossTables1(reportDate);
 
 	    if (maxVersion == null) {
 	        maxVersion = BigDecimal.ZERO;
@@ -3629,6 +3711,10 @@ public class BRRS_M_LA2_ReportService {
 	    BigDecimal newVersion = maxVersion.add(BigDecimal.ONE);
 
 	    Date now = new Date();
+
+	    // The form posts only the *_TOTAL values. Carry the industry labels and the
+	    // common header fields (code, frequency, flags) over from the existing row.
+	    carryOverFromBaseRow(updatedEntity, reportDate);
 
 	    // ====================================================
 	    // 3. RESUB SUMMARY
@@ -3689,243 +3775,150 @@ public class BRRS_M_LA2_ReportService {
 	
 	
 	private void insertResubSummary(M_LA2_RESUB_Summary_Entity entity) {
-
-	    try {
-
-	        StringBuilder columns = new StringBuilder(
-	                "INSERT INTO BRRS_M_LA2_RESUB_SUMMARY (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-	        StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
-
-	        List<Object> params = new ArrayList<>();
-
-	        params.add(entity.getREPORT_DATE());
-	        params.add(entity.getREPORT_VERSION());
-	        params.add(entity.getREPORT_RESUBDATE());
-
-	        // --- Loop (i = 11 to 25) ---
-	        for (int i = 11; i <= 25; i++) {
-
-	            columns.append("R").append(i).append("_INDUSTRY,")
-	                   .append("R").append(i).append("_TOTAL,");
-
-	            values.append("?,?,");
-
-	            params.add(getValue(entity, "getR" + i + "_INDUSTRY"));
-	            params.add(getValue(entity, "getR" + i + "_TOTAL"));
-	        }
-
-	        // Clean up trailing commas and close brackets
-	        columns.deleteCharAt(columns.length() - 1);
-	        values.deleteCharAt(values.length() - 1);
-
-	        columns.append(")");
-	        values.append(")");
-
-	        jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-	    } catch (Exception e) {
-
-	        e.printStackTrace();
-
-	        throw new RuntimeException("Error inserting LA2 RESUB SUMMARY", e);
-	    }
+		insertVersionedRow("BRRS_M_LA2_RESUB_SUMMARYTABLE", entity, "Error inserting LA2 RESUB SUMMARY");
 	}
-	
+
 	private void insertResubDetail(M_LA2_RESUB_Detail_Entity entity) {
-
-	    try {
-
-	        StringBuilder columns = new StringBuilder(
-	                "INSERT INTO BRRS_M_LA2_RESUB_DETAIL (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-	        StringBuilder values = new StringBuilder(
-	                " VALUES (?,?,?,");
-
-	        List<Object> params = new ArrayList<>();
-
-	        params.add(entity.getREPORT_DATE());
-	        params.add(entity.getREPORT_VERSION());
-	        params.add(entity.getREPORT_RESUBDATE());
-
-	        for (int i = 11; i <= 25; i++) {
-
-	            columns.append("R").append(i).append("_INDUSTRY,")
-	                   .append("R").append(i).append("_TOTAL,");
-
-	            values.append("?,?,");
-
-	            params.add(getValue(entity, "getR" + i + "_INDUSTRY"));
-	            params.add(getValue(entity, "getR" + i + "_TOTAL"));
-	        }
-
-	        columns.deleteCharAt(columns.length() - 1);
-	        values.deleteCharAt(values.length() - 1);
-
-	        columns.append(")");
-	        values.append(")");
-
-	        jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-	    } catch (Exception e) {
-	        e.printStackTrace();
-	        throw new RuntimeException("Error inserting RESUB DETAIL", e);
-	    }
+		insertVersionedRow("BRRS_M_LA2_RESUB_DETAILTABLE", entity, "Error inserting LA2 RESUB DETAIL");
 	}
+
 	private void insertArchivalSummary(M_LA2_Archival_Summary_Entity entity) {
-
-	    try {
-
-	        StringBuilder columns = new StringBuilder(
-	                "INSERT INTO BRRS_M_LA2_ARCHIVALTABLE_SUMMARY (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-	        StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
-
-	        List<Object> params = new ArrayList<>();
-
-	        params.add(entity.getREPORT_DATE());
-	        params.add(entity.getREPORT_VERSION());
-	        params.add(entity.getREPORT_RESUBDATE());
-
-	        // Add the LA2 report fields here using the same loop pattern
-	        // as your existing LA2 summary entity.
-
-	        // Clean up trailing commas and close brackets
-	        columns.deleteCharAt(columns.length() - 1);
-	        values.deleteCharAt(values.length() - 1);
-
-	        columns.append(")");
-	        values.append(")");
-
-	        jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-	    } catch (Exception e) {
-
-	        e.printStackTrace();
-
-	        throw new RuntimeException("Error inserting LA2 ARCHIVAL SUMMARY", e);
-	    }
+		insertVersionedRow("BRRS_M_LA2_ARCHIVALTABLE_SUMMARY", entity, "Error inserting LA2 ARCHIVAL SUMMARY");
 	}
-	
-	
-	/*
-	 * private void insertArchivalSummary(M_LA2_Archival_Summary_Entity entity) {
-	 * 
-	 * try {
-	 * 
-	 * StringBuilder columns = new StringBuilder(
-	 * "INSERT INTO BRRS_M_LA2_ARCHIVAL_SUMMARY (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,"
-	 * );
-	 * 
-	 * StringBuilder values = new StringBuilder( " VALUES (?,?,?,");
-	 * 
-	 * List<Object> params = new ArrayList<>();
-	 * 
-	 * params.add(entity.getREPORT_DATE()); params.add(entity.getREPORT_VERSION());
-	 * params.add(entity.getREPORT_RESUBDATE());
-	 * 
-	 * for (int i = 11; i <= 25; i++) {
-	 * 
-	 * columns.append("R").append(i).append("_INDUSTRY,")
-	 * .append("R").append(i).append("_TOTAL,");
-	 * 
-	 * values.append("?,?,");
-	 * 
-	 * params.add(getValue(entity, "getR" + i + "_INDUSTRY"));
-	 * params.add(getValue(entity, "getR" + i + "_TOTAL")); }
-	 * 
-	 * columns.deleteCharAt(columns.length() - 1);
-	 * values.deleteCharAt(values.length() - 1);
-	 * 
-	 * columns.append(")"); values.append(")");
-	 * 
-	 * jdbcTemplate.update(columns.toString() + values.toString(),
-	 * params.toArray());
-	 * 
-	 * } catch (Exception e) { e.printStackTrace(); throw new
-	 * RuntimeException("Error inserting ARCHIVAL SUMMARY", e); } }
-	 */
+
 	private void insertArchivalDetail(M_LA2_Archival_Detail_Entity entity) {
-
-	    try {
-
-	        StringBuilder columns = new StringBuilder(
-	                "INSERT INTO BRRS_M_LA2_ARCHIVAL_DETAIL (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-	        StringBuilder values = new StringBuilder(
-	                " VALUES (?,?,?,");
-
-	        List<Object> params = new ArrayList<>();
-
-	        params.add(entity.getREPORT_DATE());
-	        params.add(entity.getREPORT_VERSION());
-	        params.add(entity.getREPORT_RESUBDATE());
-
-	        for (int i = 11; i <= 25; i++) {
-
-	            columns.append("R").append(i).append("_INDUSTRY,")
-	                   .append("R").append(i).append("_TOTAL,");
-
-	            values.append("?,?,");
-
-	            params.add(getValue(entity, "getR" + i + "_INDUSTRY"));
-	            params.add(getValue(entity, "getR" + i + "_TOTAL"));
-	        }
-
-	        columns.deleteCharAt(columns.length() - 1);
-	        values.deleteCharAt(values.length() - 1);
-
-	        columns.append(")");
-	        values.append(")");
-
-	        jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-	    } catch (Exception e) {
-	        e.printStackTrace();
-	        throw new RuntimeException("Error inserting ARCHIVAL DETAIL", e);
-	    }
+		insertVersionedRow("BRRS_M_LA2_ARCHIVALTABLE_DETAIL", entity, "Error inserting LA2 ARCHIVAL DETAIL");
 	}
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
+
+	// Common insert for the four versioned tables (same column layout).
+	// M_LA2 data rows are R12 to R26 (INDUSTRY + TOTAL).
+	private void insertVersionedRow(String tableName, Object entity, String errorMessage) {
+
+		try {
+
+			StringBuilder columns = new StringBuilder("INSERT INTO " + tableName
+					+ " (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,"
+					+ "ENTITY_FLG,MODIFY_FLG,DEL_FLG,");
+
+			StringBuilder values = new StringBuilder(" VALUES (?,?,?,?,?,?,?,?,?,");
+
+			List<Object> params = new ArrayList<>();
+
+			params.add(getValue(entity, "getREPORT_DATE"));
+			params.add(getValue(entity, "getREPORT_VERSION"));
+			params.add(getValue(entity, "getREPORT_RESUBDATE"));
+			params.add(getValue(entity, "getREPORT_FREQUENCY"));
+			params.add(getValue(entity, "getREPORT_CODE"));
+			params.add(getValue(entity, "getREPORT_DESC"));
+			params.add(getValue(entity, "getENTITY_FLG"));
+			params.add(getValue(entity, "getMODIFY_FLG"));
+			params.add(getValue(entity, "getDEL_FLG"));
+
+			for (int i = 12; i <= 26; i++) {
+
+				columns.append("R").append(i).append("_INDUSTRY,").append("R").append(i).append("_TOTAL,");
+
+				values.append("?,?,");
+
+				params.add(getValue(entity, "getR" + i + "_INDUSTRY"));
+				params.add(getValue(entity, "getR" + i + "_TOTAL"));
+			}
+
+			columns.deleteCharAt(columns.length() - 1);
+			values.deleteCharAt(values.length() - 1);
+
+			columns.append(")");
+			values.append(")");
+
+			jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			throw new RuntimeException(errorMessage, e);
+		}
+	}
+
+	// Fill INDUSTRY labels and header fields that the form does not post.
+	// Source: latest ARCHIVAL row of the date, else the live summary row.
+	private void carryOverFromBaseRow(Object target, Date reportDate) {
+
+		Object base = null;
+
+		List<M_LA2_Archival_Summary_Entity> archivalRows = jdbcTemplate.query(
+				"SELECT * FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+						+ "ORDER BY REPORT_VERSION DESC NULLS LAST",
+				new Object[] { reportDate }, new M_LA2_RowMapper_Archival());
+
+		if (archivalRows != null && !archivalRows.isEmpty()) {
+			base = archivalRows.get(0);
+		} else {
+			List<M_LA2_Summary_Entity> liveRows = getDataByDate1(reportDate);
+			if (liveRows != null && !liveRows.isEmpty()) {
+				base = liveRows.get(0);
+			}
+		}
+
+		if (base == null) {
+			return;
+		}
+
+		String[] props = { "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG" };
+		for (String prop : props) {
+			copyStringIfNull(base, target, prop);
+		}
+		for (int i = 12; i <= 26; i++) {
+			copyStringIfNull(base, target, "R" + i + "_INDUSTRY");
+		}
+	}
+
+	private void copyStringIfNull(Object from, Object to, String prop) {
+		try {
+			if (to.getClass().getMethod("get" + prop).invoke(to) == null) {
+				Object v = from.getClass().getMethod("get" + prop).invoke(from);
+				to.getClass().getMethod("set" + prop, String.class).invoke(to, v);
+			}
+		} catch (Exception e) {
+			throw new RuntimeException("Error carrying over " + prop, e);
+		}
+	}
 
 	public List<Object[]> getM_LA2Resub() {
-	    List<Object[]> resubList = new ArrayList<>();
-	    try {
 
-	        List<M_LA2_Archival_Summary_Entity> latestArchivalList = getdatabydateListWithVersion1();
+		List<Object[]> resubList = new ArrayList<>();
 
-	        if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-	            for (M_LA2_Archival_Summary_Entity entity : latestArchivalList) {
-	                resubList.add(new Object[] {
-	                        entity.getREPORT_DATE(),
-	                        entity.getREPORT_VERSION(),
-	                        entity.getREPORT_RESUBDATE()
-	                });
-	            }
-	            System.out.println("Fetched " + resubList.size() + " record(s)");
-	        } else {
-	            System.out.println("No archival data found.");
-	        }
+		try {
 
-	    } catch (Exception e) {
-	        System.err.println("Error fetching M_LA2 Resub data: " + e.getMessage());
-	        e.printStackTrace();
-	    }
-	    return resubList;
+			// Every report date in ARCHIVAL is listed. Dates that already have versions
+			// show each version; dates without any version show once with a blank version.
+			String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM ("
+					+ "SELECT DISTINCT A.REPORT_DATE, A.REPORT_VERSION, A.REPORT_RESUBDATE "
+					+ "FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY A "
+					+ "WHERE A.REPORT_VERSION IS NOT NULL "
+					+ "OR NOT EXISTS (SELECT 1 FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY B "
+					+ "WHERE B.REPORT_DATE = A.REPORT_DATE AND B.REPORT_VERSION IS NOT NULL)) "
+					+ "ORDER BY REPORT_DATE, REPORT_VERSION";
+
+			resubList = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
+
+			if (resubList != null && !resubList.isEmpty()) {
+				System.out.println("Fetched " + resubList.size() + " record(s)");
+			} else {
+				System.out.println("No archival data found.");
+			}
+
+		} catch (Exception e) {
+			System.err.println("Error fetching M_LA2 Resub data: " + e.getMessage());
+			e.printStackTrace();
+		}
+
+		return resubList;
 	}
-	
+
 	public List<Object[]> getM_LA2Archival() {
 
 		String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE " + "FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY "
-				+ "ORDER BY REPORT_VERSION";
+				+ "ORDER BY REPORT_DATE, REPORT_VERSION";
 
 		return jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
 				rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });

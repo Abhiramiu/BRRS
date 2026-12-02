@@ -814,7 +814,8 @@ PURPOSE		: BRRSREPORT
 			const message = document.getElementById("resultModalBody").innerText.toLowerCase();
 
 			if (message.includes("resubmission")) {
-				window.history.back();
+				// window.history.back();
+				window.location.href = "/BRRS/Resubmission?rptcode=M_FXR";
 			} else {
 				location.reload();
 			}

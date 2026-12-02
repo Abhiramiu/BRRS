@@ -702,6 +702,12 @@ function showdetails() {
     $("#resultModal").modal("hide");
     $('#loader').modal('hide');
 
+    // After a successful resubmission go to the Resubmission List instead of reloading
+    if (window.resubRedirectUrl) {
+        window.location.href = window.resubRedirectUrl;
+        return;
+    }
+
     // Only reload if not from Details modal
     if (!isDetailsModal) {
         setTimeout(function () {
@@ -875,6 +881,12 @@ function fileuploads(btn) {
                 $("#resultModalLabel").text("BRRS");
                 $("#resultModalBody").text(response);
                 $("#resultModal").modal("show");
+
+                if (isResub) {
+                    window.resubRedirectUrl = window.previousUrl
+                        ? window.previousUrl
+                        : "/BRRS/Resubmission?rptcode=M_LA2";
+                }
 
                 $("#resultModal")
                     .off("hidden.bs.modal")

@@ -147,7 +147,7 @@ public class BRRS_M_OPTR_ReportService {
 
 	public List<M_OPTR_Detail_Entity> getdatabydateListDetail1(Date REPORT_DATE, BigDecimal REPORT_VERSION) {
 
-		String sql = "SELECT * FROM BRRS_M_OPTR_DETAILTABLE" + "WHERE REPORT_DATE = ? " + "AND REPORT_VERSION = ?";
+		String sql = "SELECT * FROM BRRS_M_OPTR_DETAILTABLE " + "WHERE REPORT_DATE = ? " + "AND REPORT_VERSION = ?";
 
 		return jdbcTemplate.query(sql, new Object[] { REPORT_DATE, REPORT_VERSION }, new M_OPTRRowMapper_Detail());
 	}
@@ -198,7 +198,7 @@ public class BRRS_M_OPTR_ReportService {
 
 	public BigDecimal findMaxVersion1(Date REPORT_DATE) {
 
-		String sql = "SELECT MAX(REPORT_VERSION) " + "FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY" + "WHERE REPORT_DATE = ?";
+		String sql = "SELECT MAX(REPORT_VERSION) " + "FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY " + "WHERE REPORT_DATE = ?";
 
 		return jdbcTemplate.queryForObject(sql, new Object[] { REPORT_DATE }, BigDecimal.class);
 	}
@@ -210,6 +210,36 @@ public class BRRS_M_OPTR_ReportService {
 		String sql = "SELECT MAX(REPORT_VERSION) " + "FROM BRRS_M_OPTR_RESUB_SUMMARYTABLE " + "WHERE REPORT_DATE = ?";
 
 		return jdbcTemplate.queryForObject(sql, new Object[] { REPORT_DATE }, BigDecimal.class);
+	}
+
+	// GET ARCHIVAL SUMMARY ROW(S) OF A DATE THAT HAS NO VERSION YET (REPORT_VERSION IS NULL)
+	// "REPORT_VERSION = ?" can never match NULL, so these rows need their own query.
+
+	public List<M_OPTR_Archival_Summary_Entity> getdatabydateListarchivalNoVersion1(Date REPORT_DATE) {
+
+		String sql = "SELECT * FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NULL";
+
+		return jdbcTemplate.query(sql, new Object[] { REPORT_DATE }, new M_OPTR_RowMapper_Archival());
+	}
+
+	public List<M_OPTR_Archival_Detail_Entity> getdatabydateListArchivalDetailNoVersion1(Date REPORT_DATE) {
+
+		String sql = "SELECT * FROM BRRS_M_OPTR_ARCHIVALTABLE_DETAIL "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NULL";
+
+		return jdbcTemplate.query(sql, new Object[] { REPORT_DATE }, new M_OPTRRowMapper_ArchivalDetail());
+	}
+
+	// GET NEXT RESUB VERSION (highest version in ARCHIVAL + RESUB for the date)
+	public BigDecimal getMaxVersionAcrossTables1(Date REPORT_DATE) {
+
+		String sql = "SELECT MAX(V) FROM ("
+				+ "SELECT REPORT_VERSION AS V FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION AS V FROM BRRS_M_OPTR_RESUB_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?))";
+
+		return jdbcTemplate.queryForObject(sql, new Object[] { REPORT_DATE, REPORT_DATE }, BigDecimal.class);
 	}
 
 	// DETAIL TABLE 1
@@ -2815,6 +2845,19 @@ public class BRRS_M_OPTR_ReportService {
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
 
+//			// Modify is allowed only on the highest version of the report date.
+//			// Non-RESUB screens are not version-restricted.
+//			boolean isLatestVersion = true;
+//			if ("RESUB".equalsIgnoreCase(type)) {
+//				BigDecimal highestVersion = getMaxVersionAcrossTables1(dt);
+//				if (highestVersion == null) {
+//					isLatestVersion = (version == null);
+//				} else {
+//					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+//				}
+//			}
+//			mv.addObject("isLatestVersion", isLatestVersion);
+
 			// ===========================================================
 			// SUMMARY SECTION
 			// ===========================================================
@@ -2828,11 +2871,29 @@ public class BRRS_M_OPTR_ReportService {
 			}
 
 			// ---------- CASE 2: RESUB ----------
-			else if ("RESUB".equalsIgnoreCase(type) && version != null) {
-				List<M_OPTR_RESUB_Summary_Entity> T1Master = getdatabydateListresub1(dt, version);
+			else if ("RESUB".equalsIgnoreCase(type)) {
 
 				mv.addObject("displaymode", "resubSummary");
-				mv.addObject("reportsummary", T1Master);
+
+				if (version == null) {
+					// Date with no version yet: use its original archived row (version is NULL),
+					// and only if that does not exist fall back to the live summary table
+					List<M_OPTR_Archival_Summary_Entity> baseRows = getdatabydateListarchivalNoVersion1(dt);
+					if (baseRows.isEmpty()) {
+						mv.addObject("reportsummary", getDataByDate1(dt));
+					} else {
+						mv.addObject("reportsummary", baseRows);
+					}
+				} else {
+					List<M_OPTR_RESUB_Summary_Entity> T1Master = getdatabydateListresub1(dt, version);
+
+					if (T1Master.isEmpty()) {
+						// Version exists only in ARCHIVAL (not resubmitted yet): load it from there
+						mv.addObject("reportsummary", getdatabydateListarchival1(dt, version));
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
+				}
 			}
 
 			// ---------- CASE 3: NORMAL ----------
@@ -2861,7 +2922,25 @@ public class BRRS_M_OPTR_ReportService {
 					System.out.println("Resub Detail Size : " + T1Master.size());
 
 					mv.addObject("displaymode", "resubDetail");
-					mv.addObject("reportsummary", T1Master);
+
+					if (T1Master.isEmpty()) {
+						mv.addObject("reportsummary", getdatabydateListArchivalDetail1(dt, version));
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
+				}
+				// ---------- RESUB DETAIL, DATE WITHOUT VERSION ----------
+				else if ("RESUB".equalsIgnoreCase(type)) {
+
+					List<M_OPTR_Archival_Detail_Entity> baseRows = getdatabydateListArchivalDetailNoVersion1(dt);
+
+					mv.addObject("displaymode", "resubDetail");
+
+					if (baseRows.isEmpty()) {
+						mv.addObject("reportsummary", getDetaildatabydateList1(dt));
+					} else {
+						mv.addObject("reportsummary", baseRows);
+					}
 				}
 				// DETAIL + NORMAL
 				else {
@@ -3210,7 +3289,9 @@ public class BRRS_M_OPTR_ReportService {
 		// 2. FETCH MAX VERSION
 		// ====================================================
 
-		BigDecimal maxVersion = RESUBfindMaxVersion1(reportDate);
+		// Version must continue from the latest version already present in ARCHIVAL
+		// or RESUB (the resubmission list is driven by ARCHIVAL), not RESUB alone.
+		BigDecimal maxVersion = getMaxVersionAcrossTables1(reportDate);
 
 		if (maxVersion == null) {
 			maxVersion = BigDecimal.ZERO;
@@ -3219,6 +3300,25 @@ public class BRRS_M_OPTR_ReportService {
 		BigDecimal newVersion = maxVersion.add(BigDecimal.ONE);
 
 		Date now = new Date();
+
+		// Carry the common header fields (code, frequency, flags) from the live row,
+		// because the resubmission form does not post them.
+		List<M_OPTR_Summary_Entity> liveRows = getDataByDate1(reportDate);
+		if (liveRows != null && !liveRows.isEmpty()) {
+			M_OPTR_Summary_Entity live = liveRows.get(0);
+			if (updatedEntity.getREPORT_FREQUENCY() == null)
+				updatedEntity.setREPORT_FREQUENCY(live.getREPORT_FREQUENCY());
+			if (updatedEntity.getREPORT_CODE() == null)
+				updatedEntity.setREPORT_CODE(live.getREPORT_CODE());
+			if (updatedEntity.getREPORT_DESC() == null)
+				updatedEntity.setREPORT_DESC(live.getREPORT_DESC());
+			if (updatedEntity.getENTITY_FLG() == null)
+				updatedEntity.setENTITY_FLG(live.getENTITY_FLG());
+			if (updatedEntity.getMODIFY_FLG() == null)
+				updatedEntity.setMODIFY_FLG(live.getMODIFY_FLG());
+			if (updatedEntity.getDEL_FLG() == null)
+				updatedEntity.setDEL_FLG(live.getDEL_FLG());
+		}
 
 		// ====================================================
 		// 3. RESUB SUMMARY
@@ -3275,151 +3375,43 @@ public class BRRS_M_OPTR_ReportService {
 	}
 
 	private void insertResubSummary(M_OPTR_RESUB_Summary_Entity entity) {
-
-		try {
-
-			StringBuilder columns = new StringBuilder(
-					"INSERT INTO BRRS_M_OPTR_RESUB_SUMMARY (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-			StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
-
-			List<Object> params = new ArrayList<>();
-
-			params.add(entity.getREPORT_DATE());
-			params.add(entity.getREPORT_VERSION());
-			params.add(entity.getREPORT_RESUBDATE());
-
-			for (int i = 10; i <= 14; i++) {
-
-				columns.append("R").append(i).append("_INTEREST_RATES,").append("R").append(i).append("_EQUITIES,")
-						.append("R").append(i).append("_FOREIGN_EXC_GOLD,").append("R").append(i)
-						.append("_COMMODITIES,").append("R").append(i).append("_TOTAL,");
-
-				values.append("?,?,?,?,?,");
-
-				params.add(getValue(entity, "getR" + i + "_INTEREST_RATES"));
-				params.add(getValue(entity, "getR" + i + "_EQUITIES"));
-				params.add(getValue(entity, "getR" + i + "_FOREIGN_EXC_GOLD"));
-				params.add(getValue(entity, "getR" + i + "_COMMODITIES"));
-				params.add(getValue(entity, "getR" + i + "_TOTAL"));
-			}
-
-			columns.deleteCharAt(columns.length() - 1);
-			values.deleteCharAt(values.length() - 1);
-
-			columns.append(")");
-			values.append(")");
-
-			jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-		} catch (Exception e) {
-			e.printStackTrace();
-			throw new RuntimeException("Error inserting RESUB SUMMARY", e);
-		}
+		insertVersionedRow("BRRS_M_OPTR_RESUB_SUMMARYTABLE", entity, "Error inserting RESUB SUMMARY");
 	}
 
 	private void insertResubDetail(M_OPTR_RESUB_Detail_Entity entity) {
-
-		try {
-
-			StringBuilder columns = new StringBuilder(
-					"INSERT INTO BRRS_M_OPTR_RESUB_DETAIL (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-			StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
-
-			List<Object> params = new ArrayList<>();
-
-			params.add(entity.getREPORT_DATE());
-			params.add(entity.getREPORT_VERSION());
-			params.add(entity.getREPORT_RESUBDATE());
-
-			for (int i = 10; i <= 14; i++) {
-
-				columns.append("R").append(i).append("_INTEREST_RATES,").append("R").append(i).append("_EQUITIES,")
-						.append("R").append(i).append("_FOREIGN_EXC_GOLD,").append("R").append(i)
-						.append("_COMMODITIES,").append("R").append(i).append("_TOTAL,");
-
-				values.append("?,?,?,?,?,");
-
-				params.add(getValue(entity, "getR" + i + "_INTEREST_RATES"));
-				params.add(getValue(entity, "getR" + i + "_EQUITIES"));
-				params.add(getValue(entity, "getR" + i + "_FOREIGN_EXC_GOLD"));
-				params.add(getValue(entity, "getR" + i + "_COMMODITIES"));
-				params.add(getValue(entity, "getR" + i + "_TOTAL"));
-			}
-
-			columns.deleteCharAt(columns.length() - 1);
-			values.deleteCharAt(values.length() - 1);
-
-			columns.append(")");
-			values.append(")");
-
-			jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-		} catch (Exception e) {
-			e.printStackTrace();
-			throw new RuntimeException("Error inserting RESUB DETAIL", e);
-		}
+		insertVersionedRow("BRRS_M_OPTR_RESUB_DETAILTABLE", entity, "Error inserting RESUB DETAIL");
 	}
 
 	private void insertArchivalSummary(M_OPTR_Archival_Summary_Entity entity) {
-
-		try {
-
-			StringBuilder columns = new StringBuilder(
-					"INSERT INTO BRRS_M_OPTR_ARCHIVAL_SUMMARY (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
-
-			StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
-
-			List<Object> params = new ArrayList<>();
-
-			params.add(entity.getREPORT_DATE());
-			params.add(entity.getREPORT_VERSION());
-			params.add(entity.getREPORT_RESUBDATE());
-
-			for (int i = 10; i <= 14; i++) {
-
-				columns.append("R").append(i).append("_INTEREST_RATES,").append("R").append(i).append("_EQUITIES,")
-						.append("R").append(i).append("_FOREIGN_EXC_GOLD,").append("R").append(i)
-						.append("_COMMODITIES,").append("R").append(i).append("_TOTAL,");
-
-				values.append("?,?,?,?,?,");
-
-				params.add(getValue(entity, "getR" + i + "_INTEREST_RATES"));
-				params.add(getValue(entity, "getR" + i + "_EQUITIES"));
-				params.add(getValue(entity, "getR" + i + "_FOREIGN_EXC_GOLD"));
-				params.add(getValue(entity, "getR" + i + "_COMMODITIES"));
-				params.add(getValue(entity, "getR" + i + "_TOTAL"));
-			}
-
-			columns.deleteCharAt(columns.length() - 1);
-			values.deleteCharAt(values.length() - 1);
-
-			columns.append(")");
-			values.append(")");
-
-			jdbcTemplate.update(columns.toString() + values.toString(), params.toArray());
-
-		} catch (Exception e) {
-			e.printStackTrace();
-			throw new RuntimeException("Error inserting ARCHIVAL SUMMARY", e);
-		}
+		insertVersionedRow("BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY", entity, "Error inserting ARCHIVAL SUMMARY");
 	}
 
 	private void insertArchivalDetail(M_OPTR_Archival_Detail_Entity entity) {
+		insertVersionedRow("BRRS_M_OPTR_ARCHIVALTABLE_DETAIL", entity, "Error inserting ARCHIVAL DETAIL");
+	}
+
+	// Common insert for the four versioned tables (same column layout)
+	private void insertVersionedRow(String tableName, Object entity, String errorMessage) {
 
 		try {
 
-			StringBuilder columns = new StringBuilder(
-					"INSERT INTO BRRS_M_OPTR_ARCHIVAL_DETAIL (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
+			StringBuilder columns = new StringBuilder("INSERT INTO " + tableName
+					+ " (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,"
+					+ "ENTITY_FLG,MODIFY_FLG,DEL_FLG,");
 
-			StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
+			StringBuilder values = new StringBuilder(" VALUES (?,?,?,?,?,?,?,?,?,");
 
 			List<Object> params = new ArrayList<>();
 
-			params.add(entity.getREPORT_DATE());
-			params.add(entity.getREPORT_VERSION());
-			params.add(entity.getREPORT_RESUBDATE());
+			params.add(getValue(entity, "getREPORT_DATE"));
+			params.add(getValue(entity, "getREPORT_VERSION"));
+			params.add(getValue(entity, "getREPORT_RESUBDATE"));
+			params.add(getValue(entity, "getREPORT_FREQUENCY"));
+			params.add(getValue(entity, "getREPORT_CODE"));
+			params.add(getValue(entity, "getREPORT_DESC"));
+			params.add(getValue(entity, "getENTITY_FLG"));
+			params.add(getValue(entity, "getMODIFY_FLG"));
+			params.add(getValue(entity, "getDEL_FLG"));
 
 			for (int i = 10; i <= 14; i++) {
 
@@ -3446,7 +3438,7 @@ public class BRRS_M_OPTR_ReportService {
 
 		} catch (Exception e) {
 			e.printStackTrace();
-			throw new RuntimeException("Error inserting ARCHIVAL DETAIL", e);
+			throw new RuntimeException(errorMessage, e);
 		}
 	}
 
@@ -3456,15 +3448,20 @@ public class BRRS_M_OPTR_ReportService {
 
 		try {
 
-			List<M_OPTR_Archival_Summary_Entity> latestArchivalList = getdatabydateListWithVersion1();
+			// Every report date in ARCHIVAL is listed. Dates that already have versions
+			// show each version; dates without any version show once with a blank version.
+			String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM ("
+					+ "SELECT DISTINCT A.REPORT_DATE, A.REPORT_VERSION, A.REPORT_RESUBDATE "
+					+ "FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY A "
+					+ "WHERE A.REPORT_VERSION IS NOT NULL "
+					+ "OR NOT EXISTS (SELECT 1 FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY B "
+					+ "WHERE B.REPORT_DATE = A.REPORT_DATE AND B.REPORT_VERSION IS NOT NULL)) "
+					+ "ORDER BY REPORT_DATE, REPORT_VERSION";
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
+			resubList = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
 
-				for (M_OPTR_Archival_Summary_Entity entity : latestArchivalList) {
-
-					resubList.add(new Object[] { entity.getREPORT_DATE(), entity.getREPORT_VERSION(),
-							entity.getREPORT_RESUBDATE() });
-				}
+			if (resubList != null && !resubList.isEmpty()) {
 
 				System.out.println("Fetched " + resubList.size() + " record(s)");
 
@@ -3484,8 +3481,8 @@ public class BRRS_M_OPTR_ReportService {
 
 	public List<Object[]> getM_OPTRArchival() {
 
-		String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE " + "FROM BRRS_M_OPTR_ARCHIVAL_SUMMARY "
-				+ "ORDER BY REPORT_VERSION";
+		String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE " + "FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY "
+				+ "ORDER BY REPORT_DATE, REPORT_VERSION";
 
 		return jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
 				rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });

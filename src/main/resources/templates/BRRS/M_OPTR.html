@@ -871,6 +871,12 @@ PURPOSE		: BRRS MANUAL REPORT
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
 
+			// After a successful resubmission go to the Resubmission List instead of reloading
+			if (window.resubRedirectUrl) {
+				window.location.href = window.resubRedirectUrl;
+				return;
+			}
+
 			// Only reload if not from Details modal
 			if (!isDetailsModal) {
 				setTimeout(function () {
@@ -1048,6 +1054,12 @@ PURPOSE		: BRRS MANUAL REPORT
 						$("#resultModalBody").text(response);
 						$("#resultModal").modal("show");
 
+						if (isResub) {
+							window.resubRedirectUrl = window.previousUrl
+								? window.previousUrl
+								: "/BRRS/Resubmission?rptcode=M_OPTR";
+						}
+
 						$("#resultModal")
 							.off("hidden.bs.modal")
 							.on("hidden.bs.modal", function () {
@@ -1055,7 +1067,7 @@ PURPOSE		: BRRS MANUAL REPORT
 									window.location.href =
 										window.previousUrl
 											? window.previousUrl
-											: "/BRRS/Resubmission?rptcode= M_OPTR";
+											: "/BRRS/Resubmission?rptcode=M_OPTR";
 								}
 							});
 					},

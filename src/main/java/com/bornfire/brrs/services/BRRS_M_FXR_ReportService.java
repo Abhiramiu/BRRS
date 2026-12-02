@@ -137,6 +137,24 @@ public class BRRS_M_FXR_ReportService {
 				mv.addObject("reportsummary", T1Master);
 			}
 
+			// ---------- CASE 2B: RESUB, reporting date not resubmitted yet (version NULL) ----------
+			else if ("RESUB".equalsIgnoreCase(type)) {
+				String sql = "SELECT * FROM BRRS_M_FXR_SUMMARYTABLE WHERE REPORT_DATE = ?";
+				List<M_FXR_Summary_Entity> liveData = jdbcTemplate.query(sql,
+						new BeanPropertyRowMapper<>(M_FXR_Summary_Entity.class), d1);
+				if (liveData != null && !liveData.isEmpty()) {
+					mv.addObject("displaymode", "summary");
+					mv.addObject("reportsummary", liveData);
+				} else {
+					String baseSql = "SELECT * FROM BRRS_M_FXR_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+					List<M_FXR_Resub_Summary_Entity> baseData = jdbcTemplate.query(baseSql,
+							new BeanPropertyRowMapper<>(M_FXR_Resub_Summary_Entity.class), d1);
+					System.out.println("Resub base summary size : " + baseData.size());
+					mv.addObject("displaymode", "resubSummary");
+					mv.addObject("reportsummary", baseData);
+				}
+			}
+
 			// ---------- CASE 3: NORMAL ----------
 			else {
 				String sql = "SELECT * FROM BRRS_M_FXR_SUMMARYTABLE WHERE REPORT_DATE = ?";
@@ -168,6 +186,23 @@ public class BRRS_M_FXR_ReportService {
 
 					mv.addObject("displaymode", "resubDetail");
 					mv.addObject("reportsummary", T1Master);
+				}
+				// ---------- RESUB DETAIL, date not resubmitted yet (version NULL) ----------
+				else if ("RESUB".equalsIgnoreCase(type)) {
+					String sql = "SELECT * FROM BRRS_M_FXR_DETAILTABLE WHERE REPORT_DATE = ?";
+					List<M_FXR_Detail_Entity> liveDetail = jdbcTemplate.query(sql,
+							new BeanPropertyRowMapper<>(M_FXR_Detail_Entity.class), d1);
+					if (liveDetail != null && !liveDetail.isEmpty()) {
+						mv.addObject("displaymode", "detail");
+						mv.addObject("reportsummary", liveDetail);
+					} else {
+						String baseSql = "SELECT * FROM BRRS_M_FXR_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+						List<M_FXR_Resub_Detail_Entity> baseDetail = jdbcTemplate.query(baseSql,
+								new BeanPropertyRowMapper<>(M_FXR_Resub_Detail_Entity.class), d1);
+						System.out.println("Resub base detail size : " + baseDetail.size());
+						mv.addObject("displaymode", "resubDetail");
+						mv.addObject("reportsummary", baseDetail);
+					}
 				}
 				// DETAIL + NORMAL
 				else {
@@ -1093,8 +1128,12 @@ public class BRRS_M_FXR_ReportService {
 			maxResubVer = null;
 		}
 
-		if (maxResubVer == null)
-			throw new RuntimeException("No record for: " + reportDate);
+		// First resubmission of this reporting date (only the base row with NULL version exists) -> start from version 1
+		// if (maxResubVer == null)
+		// 	throw new RuntimeException("No record for: " + reportDate);
+		if (maxResubVer == null) {
+			maxResubVer = BigDecimal.ZERO;
+		}
 
 		BigDecimal newVersion = maxResubVer.add(BigDecimal.ONE);
 
@@ -1165,15 +1204,16 @@ public class BRRS_M_FXR_ReportService {
 	public List<Object[]> getM_FXRResub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			String sql = "SELECT * FROM BRRS_M_FXR_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
-			List<M_FXR_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(sql,
-					new BeanPropertyRowMapper<>(M_FXR_Archival_Summary_Entity.class));
+			// All reporting dates with the latest version of each date (version / resub date stay NULL
+			// for dates that are not resubmitted yet). Columns are read directly: BeanPropertyRowMapper
+			// cannot map REPORT_RESUBDATE to the property reportResubDate (it ignores @Column)
+			String sql = "SELECT REPORT_DATE, MAX(REPORT_VERSION) AS REPORT_VERSION, "
+					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE FROM BRRS_M_FXR_ARCHIVALTABLE_SUMMARY "
+					+ "GROUP BY REPORT_DATE ORDER BY REPORT_DATE";
+			resubList = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("REPORT_RESUBDATE") });
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_FXR_Archival_Summary_Entity entity : latestArchivalList) {
-					resubList.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() });
-				}
+			if (resubList != null && !resubList.isEmpty()) {
 				System.out.println("Fetched " + resubList.size() + " record(s)");
 			} else {
 				System.out.println("No archival data found.");
@@ -1194,20 +1234,13 @@ public class BRRS_M_FXR_ReportService {
 		List<Object[]> archivalList = new ArrayList<>();
 
 		try {
-			String sql = "SELECT * FROM BRRS_M_FXR_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
-			List<M_FXR_Archival_Summary_Entity> repoData = jdbcTemplate.query(sql,
-					new BeanPropertyRowMapper<>(M_FXR_Archival_Summary_Entity.class));
+			String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_FXR_ARCHIVALTABLE_SUMMARY "
+					+ "WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE, REPORT_VERSION ASC";
+			archivalList = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("REPORT_RESUBDATE") });
 
-			if (repoData != null && !repoData.isEmpty()) {
-				for (M_FXR_Archival_Summary_Entity entity : repoData) {
-					Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
-							entity.getReportResubDate() };
-					archivalList.add(row);
-				}
-
+			if (archivalList != null && !archivalList.isEmpty()) {
 				System.out.println("Fetched " + archivalList.size() + " archival records");
-				M_FXR_Archival_Summary_Entity first = repoData.get(0);
-				System.out.println("Latest archival version: " + first.getReportVersion());
 			} else {
 				System.out.println("No archival data found.");
 			}

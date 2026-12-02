@@ -15,6 +15,10 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.sql.ResultSetMetaData;
+import org.springframework.jdbc.core.ResultSetExtractor;
 
 
 import javax.servlet.http.HttpServletRequest;
@@ -38,6 +42,9 @@ import org.hibernate.SessionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
+import java.beans.PropertyDescriptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Pageable;
@@ -136,7 +143,16 @@ public class BRRS_M_SIR_ReportService {
 				List<M_SIR_Resub_Summary_Entity> T1Master = jdbcTemplate.query(sql, new Object[]{d1, version}, new BeanPropertyRowMapper<>(M_SIR_Resub_Summary_Entity.class));
 
 				mv.addObject("displaymode", "resubSummary");
-				mv.addObject("reportsummary", T1Master);
+
+				if (T1Master.isEmpty()) {
+					// Version not present in the resub table yet -> show it from the archival table
+					String archSql = "SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+					List<M_SIR_Archival_Summary_Entity> archMaster = jdbcTemplate.query(archSql, new Object[]{d1, version}, new BeanPropertyRowMapper<>(M_SIR_Archival_Summary_Entity.class));
+					System.out.println("Resub Summary empty - Archival Summary Size = " + archMaster.size());
+					mv.addObject("reportsummary", archMaster);
+				} else {
+					mv.addObject("reportsummary", T1Master);
+				}
 			}
 
 			// ---------- CASE 3: NORMAL ----------
@@ -145,7 +161,17 @@ public class BRRS_M_SIR_ReportService {
 				List<M_SIR_Summary_Entity> T1Master = jdbcTemplate.query(sql, new Object[]{d1}, new BeanPropertyRowMapper<>(M_SIR_Summary_Entity.class));
 				System.out.println("T1Master Size " + T1Master.size());
 				mv.addObject("displaymode", "summary");
-				mv.addObject("reportsummary", T1Master);
+
+				if (T1Master.isEmpty() && version == null
+						&& ("RESUB".equalsIgnoreCase(type) || "ARCHIVAL".equalsIgnoreCase(type))) {
+					// Un-versioned report date: data is held in the archival table with NULL version
+					String archSql = "SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+					List<M_SIR_Archival_Summary_Entity> noVer = jdbcTemplate.query(archSql, new Object[]{d1}, new BeanPropertyRowMapper<>(M_SIR_Archival_Summary_Entity.class));
+					System.out.println("Un-versioned Archival Summary Size = " + noVer.size());
+					mv.addObject("reportsummary", noVer);
+				} else {
+					mv.addObject("reportsummary", T1Master);
+				}
 			}
 
 			// ---------- CASE 4: DETAIL (NEW, ONLY ADDITION) ----------
@@ -168,7 +194,15 @@ public class BRRS_M_SIR_ReportService {
 					System.out.println("Resub Detail Size : " + T1Master.size());
 
 					mv.addObject("displaymode", "resubDetail");
-					mv.addObject("reportsummary", T1Master);
+
+					if (T1Master.isEmpty()) {
+						String archSql = "SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+						List<M_SIR_Archival_Detail_Entity> archMaster = jdbcTemplate.query(archSql, new Object[]{d1, version}, new BeanPropertyRowMapper<>(M_SIR_Archival_Detail_Entity.class));
+						System.out.println("Resub Detail empty - Archival Detail Size = " + archMaster.size());
+						mv.addObject("reportsummary", archMaster);
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
 				}
 				// DETAIL + NORMAL
 				else {
@@ -177,7 +211,16 @@ public class BRRS_M_SIR_ReportService {
 					List<M_SIR_Detail_Entity> T1Master = jdbcTemplate.query(sql, new Object[]{dateformat.parse(todate)}, new BeanPropertyRowMapper<>(M_SIR_Detail_Entity.class));
 					System.out.println("Details......T1Master Size " + T1Master.size());
 					mv.addObject("displaymode", "detail");
-					mv.addObject("reportsummary", T1Master);
+
+					if (T1Master.isEmpty() && version == null
+							&& ("RESUB".equalsIgnoreCase(type) || "ARCHIVAL".equalsIgnoreCase(type))) {
+						String archSql = "SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+						List<M_SIR_Archival_Detail_Entity> noVer = jdbcTemplate.query(archSql, new Object[]{d1}, new BeanPropertyRowMapper<>(M_SIR_Archival_Detail_Entity.class));
+						System.out.println("Un-versioned Archival Detail Size = " + noVer.size());
+						mv.addObject("reportsummary", noVer);
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
 				}
 			}
 
@@ -481,6 +524,51 @@ copyField(updatedEntity, targetEntity,
 	}
 
 @Transactional
+// Copies every non-null (and non-blank String) property of src onto the same property of target
+private void overlayNonNull(Object src, Object target, String... excluded) {
+	List<String> skip = java.util.Arrays.asList(excluded);
+	BeanWrapper srcW = new BeanWrapperImpl(src);
+	BeanWrapper tgtW = new BeanWrapperImpl(target);
+	for (PropertyDescriptor pd : srcW.getPropertyDescriptors()) {
+		String prop = pd.getName();
+		if ("class".equals(prop) || skip.contains(prop) || !srcW.isReadableProperty(prop)
+				|| !tgtW.isWritableProperty(prop)) {
+			continue;
+		}
+		Object value = srcW.getPropertyValue(prop);
+		if (value == null || (value instanceof String && ((String) value).trim().isEmpty())) {
+			continue;
+		}
+		tgtW.setPropertyValue(prop, value);
+	}
+}
+
+private M_SIR_Resub_Summary_Entity findResubBaseRecord(Date reportDate, BigDecimal version) {
+
+	List<M_SIR_Resub_Summary_Entity> resubList = jdbcTemplate.query(
+			"SELECT * FROM BRRS_M_SIR_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
+			new Object[]{reportDate, version}, new BeanPropertyRowMapper<>(M_SIR_Resub_Summary_Entity.class));
+	if (!resubList.isEmpty()) {
+		return resubList.get(0);
+	}
+
+	List<M_SIR_Archival_Summary_Entity> archList = jdbcTemplate.query(
+			"SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
+			new Object[]{reportDate, version}, new BeanPropertyRowMapper<>(M_SIR_Archival_Summary_Entity.class));
+	if (archList.isEmpty()) {
+		archList = jdbcTemplate.query(
+				"SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL",
+				new Object[]{reportDate}, new BeanPropertyRowMapper<>(M_SIR_Archival_Summary_Entity.class));
+	}
+	if (archList.isEmpty()) {
+		return null;
+	}
+
+	M_SIR_Resub_Summary_Entity copy = new M_SIR_Resub_Summary_Entity();
+	BeanUtils.copyProperties(archList.get(0), copy);
+	return copy;
+}
+
 public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 
 	Date reportDate = updatedEntity.getReportDate();
@@ -488,26 +576,56 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 	// ----------------------------------------------------
 	// 1️⃣ GET CURRENT VERSION FROM RESUB TABLE
 	// ----------------------------------------------------
-	String sqlMax = "SELECT MAX(REPORT_VERSION) FROM BRRS_M_SIR_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ?";
+	if (reportDate == null) {
+		throw new RuntimeException("Report date is required for M_SIR resubmission");
+	}
+
+	// Highest version of this date across the resub and archival tables
 	BigDecimal maxResubVer = null;
 	try {
-		maxResubVer = jdbcTemplate.queryForObject(sqlMax, new Object[]{reportDate}, BigDecimal.class);
+		maxResubVer = jdbcTemplate.queryForObject(
+				"SELECT MAX(REPORT_VERSION) FROM BRRS_M_SIR_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ?",
+				new Object[]{reportDate}, BigDecimal.class);
 	} catch (Exception e) {
 		// ignore or handle if null
 	}
+	BigDecimal maxArchVer = null;
+	try {
+		maxArchVer = jdbcTemplate.queryForObject(
+				"SELECT MAX(REPORT_VERSION) FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ?",
+				new Object[]{reportDate}, BigDecimal.class);
+	} catch (Exception e) {
+		// ignore or handle if null
+	}
+	if (maxResubVer == null || (maxArchVer != null && maxArchVer.compareTo(maxResubVer) > 0)) {
+		maxResubVer = maxArchVer;
+	}
 
 	if (maxResubVer == null) {
-		throw new RuntimeException("No record for: " + reportDate);
+		// Report date that was never versioned: the original un-versioned row is treated as
+		// version 1, so the first resubmission becomes version 2
+		Integer cnt = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ?",
+				new Object[]{reportDate}, Integer.class);
+		if (cnt != null && cnt > 0) {
+			maxResubVer = BigDecimal.ONE;
+		} else {
+			throw new RuntimeException("No record for: " + reportDate);
+		}
 	}
 
 	// 🔹 Fetch the existing active record for auditing before incrementing the
-	// version
-	String sqlOld = "SELECT * FROM BRRS_M_SIR_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-	List<M_SIR_Resub_Summary_Entity> oldList = jdbcTemplate.query(sqlOld, new Object[]{reportDate, maxResubVer}, new BeanPropertyRowMapper<>(M_SIR_Resub_Summary_Entity.class));
-	if (oldList.isEmpty()) {
+	// version (resub table first, then the archival table)
+	M_SIR_Resub_Summary_Entity oldcopy = findResubBaseRecord(reportDate, maxResubVer);
+	if (oldcopy == null) {
 		throw new RuntimeException("Could not fetch current maximum version record for auditing.");
 	}
-	M_SIR_Resub_Summary_Entity oldcopy = oldList.get(0);
+
+	// New version = previous version + posted values. Fields that the screen does not post
+	// (report code / description / flags ...) keep their previous value instead of becoming NULL.
+	M_SIR_Resub_Summary_Entity merged = new M_SIR_Resub_Summary_Entity();
+	BeanUtils.copyProperties(oldcopy, merged);
+	overlayNonNull(updatedEntity, merged, "reportDate", "reportVersion", "reportResubDate");
 
 	BigDecimal newVersion = maxResubVer.add(BigDecimal.ONE);
 	Date now = new Date();
@@ -516,7 +634,7 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 	// 2️⃣ RESUB SUMMARY – FROM UPDATED VALUES
 	// ====================================================
 	M_SIR_Resub_Summary_Entity resubSummary = new M_SIR_Resub_Summary_Entity();
-	BeanUtils.copyProperties(updatedEntity, resubSummary, "reportDate", "reportVersion", "reportResubDate");
+	BeanUtils.copyProperties(merged, resubSummary, "reportDate", "reportVersion", "reportResubDate");
 
 	resubSummary.setReportDate(reportDate);
 	resubSummary.setReportVersion(newVersion);
@@ -526,7 +644,7 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 	// 3️⃣ RESUB DETAIL – SAME UPDATED VALUES
 	// ====================================================
 	M_SIR_Resub_Detail_Entity resubDetail = new M_SIR_Resub_Detail_Entity();
-	BeanUtils.copyProperties(updatedEntity, resubDetail, "reportDate", "reportVersion", "reportResubDate");
+	BeanUtils.copyProperties(merged, resubDetail, "reportDate", "reportVersion", "reportResubDate");
 
 	resubDetail.setReportDate(reportDate);
 	resubDetail.setReportVersion(newVersion);
@@ -536,7 +654,7 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 	// 4️⃣ ARCHIVAL SUMMARY – SAME VALUES + SAME VERSION
 	// ====================================================
 	M_SIR_Archival_Summary_Entity archSummary = new M_SIR_Archival_Summary_Entity();
-	BeanUtils.copyProperties(updatedEntity, archSummary, "reportDate", "reportVersion", "reportResubDate");
+	BeanUtils.copyProperties(merged, archSummary, "reportDate", "reportVersion", "reportResubDate");
 
 	archSummary.setReportDate(reportDate);
 	archSummary.setReportVersion(newVersion); // SAME VERSION
@@ -546,7 +664,7 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 	// 5️⃣ ARCHIVAL DETAIL – SAME VALUES + SAME VERSION
 	// ====================================================
 	M_SIR_Archival_Detail_Entity archDetail = new M_SIR_Archival_Detail_Entity();
-	BeanUtils.copyProperties(updatedEntity, archDetail, "reportDate", "reportVersion", "reportResubDate");
+	BeanUtils.copyProperties(merged, archDetail, "reportDate", "reportVersion", "reportResubDate");
 
 	archDetail.setReportDate(reportDate);
 	archDetail.setReportVersion(newVersion); // SAME VERSION
@@ -556,7 +674,7 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 	// 6️⃣ AUDIT EVALUATION (EXCLUDE ADMIN ATTRIBUTE DELTAS)
 	// ====================================================
 	M_SIR_Resub_Summary_Entity populatedSummaryForAudit = new M_SIR_Resub_Summary_Entity();
-	BeanUtils.copyProperties(updatedEntity, populatedSummaryForAudit, "reportDate", "reportVersion",
+	BeanUtils.copyProperties(merged, populatedSummaryForAudit, "reportDate", "reportVersion",
 			"reportResubDate");
 
 	// Align administrative keys with oldcopy so they do not trigger false audit
@@ -590,25 +708,11 @@ public void updateResubReport(M_SIR_Resub_Summary_Entity updatedEntity) {
 // Retrieves a list of report dates, versions, and resubmission dates
 // ------------------------------
 public List<Object[]> getM_SIRResub() {
-	List<Object[]> resubList = new ArrayList<>();
-	try {
-		String sql = "SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
-		List<M_SIR_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(M_SIR_Archival_Summary_Entity.class));
 
-		if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-			for (M_SIR_Archival_Summary_Entity entity : latestArchivalList) {
-				resubList.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
-						entity.getReportResubDate() });
-			}
-			System.out.println("Fetched " + resubList.size() + " record(s)");
-		} else {
-			System.out.println("No archival data found.");
-		}
+	List<Object[]> resubList = getArchivalDateVersionList();
 
-	} catch (Exception e) {
-		System.err.println("Error fetching M_SIR Resub data: " + e.getMessage());
-		e.printStackTrace();
-	}
+	System.out.println("Fetched " + resubList.size() + " record(s)");
+
 	return resubList;
 }
 
@@ -616,32 +720,33 @@ public List<Object[]> getM_SIRResub() {
 // Retrieves a list of report dates, versions, and archival dates
 // ------------------------------
 public List<Object[]> getM_SIRArchival() {
-	List<Object[]> archivalList = new ArrayList<>();
 
-	try {
-		String sql = "SELECT * FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
-		List<M_SIR_Archival_Summary_Entity> repoData = jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(M_SIR_Archival_Summary_Entity.class));
+	List<Object[]> archivalList = getArchivalDateVersionList();
 
-		if (repoData != null && !repoData.isEmpty()) {
-			for (M_SIR_Archival_Summary_Entity entity : repoData) {
-				Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
-						entity.getReportResubDate() };
-				archivalList.add(row);
-			}
-
-			System.out.println("Fetched " + archivalList.size() + " archival records");
-			M_SIR_Archival_Summary_Entity first = repoData.get(0);
-			System.out.println("Latest archival version: " + first.getReportVersion());
-		} else {
-			System.out.println("No archival data found.");
-		}
-
-	} catch (Exception e) {
-		System.err.println("Error fetching M_SIR Archival data: " + e.getMessage());
-		e.printStackTrace();
-	}
+	System.out.println("Fetched " + archivalList.size() + " archival records");
 
 	return archivalList;
+}
+
+// Every report date of the archival summary table (also dates that have not been versioned yet)
+private List<Object[]> getArchivalDateVersionList() {
+
+	// real column name of the resub date (REPORT_RESUBDATE / REPORT_RESUB_DATE)
+	String resubCol = resolveColumn("BRRS_M_SIR_ARCHIVALTABLE_SUMMARY", "reportResubDate");
+	if (resubCol == null) {
+		throw new IllegalStateException("Resub date column not found in BRRS_M_SIR_ARCHIVALTABLE_SUMMARY");
+	}
+
+	String sql = "SELECT REPORT_DATE, REPORT_VERSION, " + resubCol + " " +
+			"FROM BRRS_M_SIR_ARCHIVALTABLE_SUMMARY " +
+			"ORDER BY REPORT_DATE, REPORT_VERSION NULLS FIRST";
+
+	return jdbcTemplate.query(sql,
+			(rs, rowNum) -> new Object[] {
+					rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"),
+					rs.getTimestamp(3)
+			});
 }
 
 	// ------------------------------
@@ -9643,6 +9748,49 @@ public List<Object[]> getM_SIRArchival() {
 	// ------------------------------
 	// Inserts the entity fields dynamically into the database table
 	// ------------------------------
+	// Cache of real DB column names per table (resolved once from JDBC metadata)
+	private final Map<String, Map<String, String>> tableColumnCache = new ConcurrentHashMap<>();
+
+	private static String normalizeColumn(String name) {
+		return name == null ? "" : name.replace("_", "").toUpperCase();
+	}
+
+	private Map<String, String> getTableColumns(String tableName) {
+		Map<String, String> cached = tableColumnCache.get(tableName);
+		if (cached != null) {
+			return cached;
+		}
+		Map<String, String> cols = jdbcTemplate.query("SELECT * FROM " + tableName + " WHERE 1 = 0",
+				(ResultSetExtractor<Map<String, String>>) rs -> {
+					Map<String, String> m = new HashMap<>();
+					ResultSetMetaData md = rs.getMetaData();
+					for (int i = 1; i <= md.getColumnCount(); i++) {
+						String c = md.getColumnName(i);
+						m.put(c.toUpperCase(), c);
+						m.putIfAbsent("~" + normalizeColumn(c), c);
+					}
+					return m;
+				});
+		if (cols == null || cols.isEmpty()) {
+			throw new IllegalStateException("Unable to read column metadata for table " + tableName);
+		}
+		tableColumnCache.put(tableName, cols);
+		return cols;
+	}
+
+	/** Real DB column for a Java property, or null if the table has no such column. */
+	private String resolveColumn(String tableName, String propertyName) {
+		Map<String, String> cols = getTableColumns(tableName);
+		String col = cols.get(camelToSnake(propertyName));
+		if (col == null) {
+			col = cols.get("~" + normalizeColumn(propertyName));
+		}
+		if (col != null && !col.matches("[A-Z][A-Z0-9_$#]*")) {
+			col = "\"" + col + "\"";
+		}
+		return col;
+	}
+
 	private void insertEntityToTable(Object entity, String tableName) {
 		StringBuilder sql = new StringBuilder("INSERT INTO " + tableName + " (");
 		StringBuilder values = new StringBuilder(" VALUES (");
@@ -9655,7 +9803,12 @@ public List<Object[]> getM_SIRArchival() {
 			if (name.startsWith("get") && !name.equals("getClass")) {
 				String fieldName = name.substring(3);
 				String propertyName = Character.toLowerCase(fieldName.charAt(0)) + fieldName.substring(1);
-				String columnName = camelToSnake(propertyName);
+				String columnName = resolveColumn(tableName, propertyName);
+
+				if (columnName == null) {
+					logger.warn("Table {} has no column for property '{}' - skipped", tableName, propertyName);
+					continue;
+				}
 				
 				try {
 					Object val = method.invoke(entity);

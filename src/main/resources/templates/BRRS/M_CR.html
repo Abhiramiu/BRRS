@@ -420,7 +420,7 @@ PURPOSE		: BRRS MANUAL REPORT
 
 		function showsummary() {
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate})}]]*/
+			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 				location.href = Callurl;
 		}
 
@@ -785,6 +785,13 @@ PURPOSE		: BRRS MANUAL REPORT
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
 
+			// After a successful RESUB modification -> go to Resubmission List instead of reloading
+			if (window.resubRedirectPending) {
+				window.resubRedirectPending = false;
+				window.location.href = "/BRRS/Resubmission?rptcode=M_CR";
+				return;
+			}
+
 			// Only reload if not from Details modal
 			if (!isDetailsModal) {
 				setTimeout(function () {
@@ -964,6 +971,8 @@ PURPOSE		: BRRS MANUAL REPORT
 					success: function (response) {
 						$("#resultModalLabel").text("BRRS");
 						$("#resultModalBody").text(response);
+						// RESUB success: OK button must go to the Resubmission List (not reload)
+						window.resubRedirectPending = !!isResub;
 						$("#resultModal").modal("show");
 
 						$("#resultModal")
@@ -2037,8 +2046,8 @@ PURPOSE		: BRRS MANUAL REPORT
 								<div style="text-align: center; margin-top: 10px; background-color: #f1f1f1;">
 
 									<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-										form="fileupload" th:attr="data-todate=${asondate}" onclick="fileuploads(this);"
-										>
+										form="fileupload" th:attr="data-todate=${asondate}"
+										onclick="fileuploads(this);">
 										Submit
 									</button>
 
