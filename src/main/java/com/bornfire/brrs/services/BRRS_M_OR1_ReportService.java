@@ -109,7 +109,7 @@ public class BRRS_M_OR1_ReportService {
 	public List<Object[]> get_M_OR1_archival() {
 
 		String sql = "SELECT REPORT_DATE, REPORT_VERSION " + "FROM BRRS_M_OR1_ARCHIVALTABLE_SUMMARY "
-				+ "ORDER BY REPORT_VERSION";
+				+ "ORDER BY REPORT_DATE";
 
 		return jdbcTemplate.query(sql,
 				(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION") });
@@ -125,10 +125,28 @@ public class BRRS_M_OR1_ReportService {
 
 	public List<M_OR1_Archival_Summary_Entity> getarchivaldatabydateListWithVersion() {
 
-		String sql = "SELECT * FROM BRRS_M_OR1_ARCHIVALTABLE_SUMMARY " + "WHERE REPORT_VERSION IS NOT NULL "
-				+ "ORDER BY REPORT_VERSION ASC";
+		// All report dates must be listed (dates not yet resubmitted have a NULL version)
+		String sql = "SELECT * FROM BRRS_M_OR1_ARCHIVALTABLE_SUMMARY " + "ORDER BY REPORT_DATE, REPORT_VERSION NULLS FIRST";
 
 		return jdbcTemplate.query(sql, new M_OR1_Archival_Summary_RowMapper());
+	}
+
+	// Rows of a report date that has not been versioned yet (REPORT_VERSION IS NULL)
+	public List<M_OR1_Archival_Summary_Entity> getDataByDateListArchivalNoVersion(Date reportDate) {
+
+		String sql = "SELECT * FROM BRRS_M_OR1_ARCHIVALTABLE_SUMMARY "
+				+ "WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+
+		return jdbcTemplate.query(sql, new Object[] { reportDate }, new M_OR1_Archival_Summary_RowMapper());
+	}
+
+	public int countArchivalRows(Date reportDate) {
+
+		String sql = "SELECT COUNT(*) FROM BRRS_M_OR1_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ?";
+
+		Integer cnt = jdbcTemplate.queryForObject(sql, new Object[] { reportDate }, Integer.class);
+
+		return cnt == null ? 0 : cnt;
 	}
 
 	public BigDecimal findMaxVersion(Date reportDate) {
@@ -156,7 +174,7 @@ public class BRRS_M_OR1_ReportService {
 	public List<Map<String, Object>> getM_OR1_archival() {
 
 		String sql = "SELECT REPORT_DATE, REPORT_VERSION " + "FROM BRRS_M_OR1_ARCHIVALTABLE_DETAIL "
-				+ "ORDER BY REPORT_VERSION";
+				+ "ORDER BY REPORT_DATE";
 
 		return jdbcTemplate.queryForList(sql);
 	}
@@ -169,6 +187,15 @@ public class BRRS_M_OR1_ReportService {
 
 		return jdbcTemplate.query(sql, new Object[] { reportDate, reportVersion },
 				new M_OR1_Archival_Detail_RowMapper());
+	}
+
+	// Detail rows of a report date that has not been versioned yet (REPORT_VERSION IS NULL)
+	public List<M_OR1_Archival_Detail_Entity> getDetaildatabydateListarchivalNoVersion(Date reportDate) {
+
+		String sql = "SELECT * FROM BRRS_M_OR1_ARCHIVALTABLE_DETAIL "
+				+ "WHERE REPORT_DATE = ? AND REPORT_VERSION IS NULL";
+
+		return jdbcTemplate.query(sql, new Object[] { reportDate }, new M_OR1_Archival_Detail_RowMapper());
 	}
 
 	public BigDecimal findDETAILMaxVersion(Date reportDate) {
@@ -15121,7 +15148,18 @@ public class BRRS_M_OR1_ReportService {
 
 					System.out.println("Normal Detail Size = " + T1Master.size());
 
-					mv.addObject("reportsummary", T1Master);
+					if (T1Master.isEmpty() && version == null
+							&& ("RESUB".equalsIgnoreCase(type) || "ARCHIVAL".equalsIgnoreCase(type))) {
+
+						// Un-versioned report date: data is held in the archival table with NULL version
+						List<M_OR1_Archival_Detail_Entity> noVer = getDetaildatabydateListarchivalNoVersion(dt);
+
+						System.out.println("Un-versioned Archival Detail Size = " + noVer.size());
+
+						mv.addObject("reportsummary", noVer);
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
 					mv.addObject("displaymode", "detail");
 				}
 			} else {
@@ -15153,7 +15191,18 @@ public class BRRS_M_OR1_ReportService {
 
 					System.out.println("Normal Summary Size = " + T1Master.size());
 
-					mv.addObject("reportsummary", T1Master);
+					if (T1Master.isEmpty() && version == null
+							&& ("RESUB".equalsIgnoreCase(type) || "ARCHIVAL".equalsIgnoreCase(type))) {
+
+						// Un-versioned report date: data is held in the archival table with NULL version
+						List<M_OR1_Archival_Summary_Entity> noVer = getDataByDateListArchivalNoVersion(dt);
+
+						System.out.println("Un-versioned Archival Summary Size = " + noVer.size());
+
+						mv.addObject("reportsummary", noVer);
+					} else {
+						mv.addObject("reportsummary", T1Master);
+					}
 				}
 
 				mv.addObject("displaymode", "summary");
@@ -15193,9 +15242,9 @@ public class BRRS_M_OR1_ReportService {
 
 				System.out.println("Fetched " + archivalList.size() + " archival records");
 
-				M_OR1_Archival_Summary_Entity first = repoData.get(0);
+				M_OR1_Archival_Summary_Entity last = repoData.get(repoData.size() - 1);
 
-				System.out.println("Latest archival version: " + first.getReport_version());
+				System.out.println("Latest archival version: " + last.getReport_version());
 
 			} else {
 
@@ -15453,9 +15502,9 @@ public class BRRS_M_OR1_ReportService {
 
 				System.out.println("Fetched " + resubList.size() + " resub records");
 
-				M_OR1_Archival_Summary_Entity first = repoData.get(0);
+				M_OR1_Archival_Summary_Entity last = repoData.get(repoData.size() - 1);
 
-				System.out.println("Latest resub version : " + first.getReport_version());
+				System.out.println("Latest resub version : " + last.getReport_version());
 
 			} else {
 
@@ -15490,7 +15539,15 @@ public class BRRS_M_OR1_ReportService {
 		BigDecimal maxVersion = findMaxVersion(reportDate);
 
 		if (maxVersion == null) {
-			throw new RuntimeException("No record found for REPORT_DATE : " + reportDate);
+
+			// Report date that has never been versioned: the original un-versioned row is
+			// treated as version 1, so the first resubmission becomes version 2
+			// (same numbering as the existing dates: v1 = original, v2.. = resubmissions)
+			if (countArchivalRows(reportDate) > 0) {
+				maxVersion = BigDecimal.ONE;
+			} else {
+				throw new RuntimeException("No record found for REPORT_DATE : " + reportDate);
+			}
 		}
 
 		BigDecimal newVersion = maxVersion.add(BigDecimal.ONE);
