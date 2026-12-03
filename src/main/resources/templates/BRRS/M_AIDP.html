@@ -386,7 +386,10 @@ PURPOSE		: BWRBRREPORT
 
 
 		$(document).ready(function () {
-			Maker_Checker_Function();
+			const reportType = /*[[${type}]]*/ '';
+			if (!reportType || reportType.toUpperCase() !== 'RESUB') {
+				Maker_Checker_Function();
+			}
 		});
 
 		// if logged user is a Checker, checker cannot modify, if user is maker , then maker cant download
@@ -1060,6 +1063,16 @@ PURPOSE		: BWRBRREPORT
 	<script>
 
 
+		let resubRedirectUrl = null;
+		let resubNavigated = false;
+
+		function navigateResub() {
+			if (resubRedirectUrl && !resubNavigated) {
+				resubNavigated = true;
+				window.location.href = resubRedirectUrl;
+			}
+		}
+
 		// This function is for closing the modal after an action is complete.
 		// It hides the result and loader modals and reloads the page.
 		function closemodel() {
@@ -1077,7 +1090,11 @@ PURPOSE		: BWRBRREPORT
 			// Only reload if not from Details modal
 			if (!isDetailsModal) {
 				setTimeout(function () {
-					location.reload();
+					if (resubRedirectUrl) {
+						navigateResub();
+					} else {
+						location.reload();
+					}
 				}, 300);
 			} else {
 				// reset flag for next modal usage
@@ -1153,7 +1170,7 @@ PURPOSE		: BWRBRREPORT
 					data: formData,
 					dataType: 'text',
 
-					success: function (response) {
+					success: function (response, textStatus, jqXHR) {
 
 						$("#resultModalLabel").text("BRRS");
 
@@ -1161,25 +1178,39 @@ PURPOSE		: BWRBRREPORT
 							response || "Updated successfully."
 						);
 
+						if (isResub) {
+							resubNavigated = false;
+							const newVersion = jqXHR.getResponseHeader("X-New-Version");
+							const nextUrl = new URL(window.location.href);
+							if (newVersion && newVersion.trim() !== "") {
+								nextUrl.searchParams.set("version", newVersion.trim());
+							} else {
+								const curVer = parseInt(nextUrl.searchParams.get("version"), 10);
+								if (!isNaN(curVer)) {
+									nextUrl.searchParams.set("version", String(curVer + 1));
+								}
+							}
+							resubRedirectUrl = nextUrl.toString();
+						} else {
+							resubRedirectUrl = null;
+						}
+
 						$("#resultModal").modal("show");
 
-						// ✅ Redirect after modal close for RESUB
+						// ✅ Redirect after modal close for RESUB to the newer version
 						$("#resultModal")
 							.off("hidden.bs.modal")
 							.on("hidden.bs.modal", function () {
 
-								if (isResub) {
-
-									window.location.href =
-										window.previousUrl
-											? window.previousUrl
-											: "/BRRS/Resubmission?rptcode=AIDP";
+								if (isResub && resubRedirectUrl) {
+									navigateResub();
 								}
 							});
 					},
 
 					error: function (jqXHR) {
 
+						resubRedirectUrl = null;
 						console.error("Error response:", jqXHR.responseText);
 
 						$("#resultModalLabel").text("Error");
@@ -1396,8 +1427,9 @@ PURPOSE		: BWRBRREPORT
 
 						<!-- Modify button -->
 						<button type="button" class="custom-tab-btn addedit" onclick="showmodify(this);"
-							title="Click to EDIT Records" id="addRecord" th:if="${(role == 'M' or role == 'MAN') and displaymode == 'summary' 
+							title="Click to EDIT Records" id="addRecord" th:if="${(type == 'RESUB' or role == 'M' or role == 'MAN') and displaymode == 'summary' 
 						                and type != 'ARCHIVAL' 
+						                and (type != 'RESUB' or allowdetail == 'YES')
 						                and session.PERMISSIONS == 'W'}">
 							Modify
 						</button>
@@ -1408,7 +1440,7 @@ PURPOSE		: BWRBRREPORT
 
 
 						<button type="button" class="custom-tab-btn" id="custom-tab-btnAdd" style="white-space: nowrap;"
-							th:if="${(displaymode == 'summary' or displaymode == 'detail') and role != 'M'}" th:attr="data-reportid=${reportid},
+							th:if="${(displaymode == 'summary' or displaymode == 'detail') and (type == 'RESUB' or role != 'M')}" th:attr="data-reportid=${reportid},
                    				 data-asondate=${asondate},
                    				 data-fromdate=${fromdate},
                     				 data-todate=${todate},
@@ -1421,7 +1453,7 @@ PURPOSE		: BWRBRREPORT
 						</button>
 
 						<button type="button" class="custom-tab-btn" id="custom-tab-btnAdd" style="white-space: nowrap;"
-							th:if="${(displaymode == 'summary' or displaymode == 'detail') and role != 'M'}" th:attr="data-reportid=${reportid},
+							th:if="${(displaymode == 'summary' or displaymode == 'detail') and (type == 'RESUB' or role != 'M')}" th:attr="data-reportid=${reportid},
 						                   				 data-asondate=${asondate},
 						                   				 data-fromdate=${fromdate},
 						                    				 data-todate=${todate},
@@ -1435,7 +1467,7 @@ PURPOSE		: BWRBRREPORT
 
 						<div class="nav-item dropdown PDF-download-menu"
 							style="list-style: none; display: inline-block;"
-							th:if="${(displaymode == 'summary' or displaymode == 'resubSummary') and role != 'M'}">
+							th:if="${(displaymode == 'summary' or displaymode == 'resubSummary') and (type == 'RESUB' or role != 'M')}">
 							<button type="button" class="custom-tab-btn dropdown-toggle" data-toggle="dropdown">
 								<i class="fa fa-download"></i> PDF
 							</button>
@@ -1472,7 +1504,7 @@ PURPOSE		: BWRBRREPORT
 
 
 						<button type="button" class="custom-tab-btn" id="custom-tab-btnAdd"
-							th:if="${displaymode == 'Details' and role != 'M'}" onclick="startReport(this);" th:attr="
+							th:if="${displaymode == 'Details' and (type == 'RESUB' or role != 'M')}" onclick="startReport(this);" th:attr="
 								    data-fromdate=${fromdate},
 								    data-todate=${todate},
 									data-currency=${currency},  

@@ -23,6 +23,7 @@ import org.springframework.beans.BeanUtils;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -157,34 +158,35 @@ public class BRRS_M_AIDP_ReportService {
 
 			else if ("RESUB".equalsIgnoreCase(type)) {
 
-				// 🔹 ARCHIVAL → DETAIL
+				// 🔹 RESUB → DETAIL (uses Archival Detail tables)
 				if ("detail".equalsIgnoreCase(dtltype)) {
 
-					mv.addObject("reportsummary", getAIDPResubDetail1ByDateVersion(d1, version));
-					mv.addObject("reportsummary2", getAIDPResubDetail2ByDateVersion(d1, version));
-					mv.addObject("reportsummary3", getAIDPResubDetail3ByDateVersion(d1, version));
-					mv.addObject("reportsummary4", getAIDPResubDetail4ByDateVersion(d1, version));
+					mv.addObject("reportsummary", getAIDPArchivalDetail1ByDateVersion(d1, version));
+					mv.addObject("reportsummary2", getAIDPArchivalDetail2ByDateVersion(d1, version));
+					mv.addObject("reportsummary3", getAIDPArchivalDetail3ByDateVersion(d1, version));
+					mv.addObject("reportsummary4", getAIDPArchivalDetail4ByDateVersion(d1, version));
 
 					mv.addObject("displaymode", "detail");
 				} else if ("report".equalsIgnoreCase(dtltype)) {
 
-					mv.addObject("reportsummary", getAIDPResubSummary1ByDateVersion(d1, version));
-					mv.addObject("reportsummary2", getAIDPResubSummary2ByDateVersion(d1, version));
-					mv.addObject("reportsummary3", getAIDPResubSummary3ByDateVersion(d1, version));
-					mv.addObject("reportsummary4", getAIDPResubSummary4ByDateVersion(d1, version));
+					mv.addObject("reportsummary", getAIDPArchivalSummary1ByDateVersion(d1, version));
+					mv.addObject("reportsummary2", getAIDPArchivalSummary2ByDateVersion(d1, version));
+					mv.addObject("reportsummary3", getAIDPArchivalSummary3ByDateVersion(d1, version));
+					mv.addObject("reportsummary4", getAIDPArchivalSummary4ByDateVersion(d1, version));
 
 					mv.addObject("displaymode", "summary");
 				}
-				// 🔹 ARCHIVAL → SUMMARY
+				// 🔹 RESUB → SUMMARY (uses Archival Summary tables)
 				else {
 
-					mv.addObject("reportsummary", getAIDPResubSummary1ByDateVersion(d1, version));
-					mv.addObject("reportsummary2", getAIDPResubSummary2ByDateVersion(d1, version));
-					mv.addObject("reportsummary3", getAIDPResubSummary3ByDateVersion(d1, version));
-					mv.addObject("reportsummary4", getAIDPResubSummary4ByDateVersion(d1, version));
+					mv.addObject("reportsummary", getAIDPArchivalSummary1ByDateVersion(d1, version));
+					mv.addObject("reportsummary2", getAIDPArchivalSummary2ByDateVersion(d1, version));
+					mv.addObject("reportsummary3", getAIDPArchivalSummary3ByDateVersion(d1, version));
+					mv.addObject("reportsummary4", getAIDPArchivalSummary4ByDateVersion(d1, version));
 
 					mv.addObject("displaymode", "summary");
 				}
+				mv.addObject("allowdetail", getishighestversion(d1, version));
 			}
 
 			/* ===================== NORMAL ===================== */
@@ -950,13 +952,13 @@ public class BRRS_M_AIDP_ReportService {
 
 		byte[] result = null;
 
-		if (type != null && type.equalsIgnoreCase("ARCHIVAL")) {
+		if (type != null && (type.equalsIgnoreCase("ARCHIVAL") || type.equalsIgnoreCase("RESUB"))) {
 
-			System.out.println("Frontend Excel Download : ARCHIVAL Page " + type);
+			System.out.println("Frontend Excel Download : " + type + " Page");
 
-			System.out.println("Frontend Excel Download todate : ARCHIVAL Page " + todate);
-			System.out.println("Frontend Excel Download fromdate: ARCHIVAL Page " + fromdate);
-			System.out.println("Frontend Excel Download version: ARCHIVAL Page " + version);
+			System.out.println("Frontend Excel Download todate : " + type + " Page " + todate);
+			System.out.println("Frontend Excel Download fromdate: " + type + " Page " + fromdate);
+			System.out.println("Frontend Excel Download version: " + type + " Page " + version);
 
 			/* ================= DATE ================= */
 			Date parsedDate = new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH).parse(todate);
@@ -1168,237 +1170,6 @@ public class BRRS_M_AIDP_ReportService {
 
 					if (dataList4 != null)
 						writeRowData12(sheet, dataList4, rowCodesPart4, fieldSuffixes3, 146, numberStyle, textStyle);
-
-					applyBlackBorder(sheet, blackBorderStyle, 10, rowCodesPart1.length, totalColumns);
-					applyBlackBorder(sheet, blackBorderStyle, 55, rowCodesPart2.length, totalColumns);
-					applyBlackBorder(sheet, blackBorderStyle, 100, rowCodesPart3.length, totalColumns);
-					applyBlackBorder(sheet, blackBorderStyle, 146, rowCodesPart4.length, totalColumns);
-				}
-
-				workbook.write(out);
-				result = out.toByteArray();
-			}
-
-		} else if (type != null && type.equalsIgnoreCase("RESUB")) {
-
-			System.out.println("Frontend Excel Download : RESUB Page " + type);
-
-			System.out.println("Frontend Excel Download todate : RESUB Page " + todate);
-			System.out.println("Frontend Excel Download fromdate: RESUB Page " + fromdate);
-			System.out.println("Frontend Excel Download version: RESUB Page " + version);
-
-			/* ================= DATE ================= */
-			Date parsedDate = new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH).parse(todate);
-
-			/* ================= DATA ================= */
-
-			List<M_AIDP_Resub_Summary_Entity1> dataList1 = null;
-			List<M_AIDP_Resub_Summary_Entity2> dataList2 = null;
-			List<M_AIDP_Resub_Summary_Entity3> dataList3 = null;
-			List<M_AIDP_Resub_Summary_Entity4> dataList4 = null;
-
-			List<M_AIDP_Resub_Detail_Entity1> dataList5 = null;
-			List<M_AIDP_Resub_Detail_Entity2> dataList6 = null;
-			List<M_AIDP_Resub_Detail_Entity3> dataList7 = null;
-			List<M_AIDP_Resub_Detail_Entity4> dataList8 = null;
-
-			try {
-				dataList1 = getAIDPResubSummary1ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList2 = getAIDPResubSummary2ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList3 = getAIDPResubSummary3ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList4 = getAIDPResubSummary4ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList5 = getAIDPResubDetail1ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList6 = getAIDPResubDetail2ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList7 = getAIDPResubDetail3ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			try {
-				dataList8 = getAIDPResubDetail4ByDateVersion(dateformat.parse(todate), version);
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-
-			boolean isDetail = "email".equalsIgnoreCase(dtltype);
-
-			Path templatePath = Paths.get(env.getProperty("output.exportpathtemp"), filename);
-			if (!Files.exists(templatePath)) {
-				throw new FileNotFoundException("Template NOT FOUND: " + templatePath);
-			}
-
-			try (InputStream in = Files.newInputStream(templatePath);
-					Workbook workbook = WorkbookFactory.create(in);
-					ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-
-				Sheet sheet = workbook.getSheetAt(0);
-
-				/* ================= DATE STYLE ================= */
-				CellStyle dateStyle = workbook.createCellStyle();
-				CreationHelper createHelper = workbook.getCreationHelper();
-
-				dateStyle.setDataFormat(createHelper.createDataFormat().getFormat("dd-MMM-yyyy"));
-
-				dateStyle.setBorderBottom(BorderStyle.THIN);
-				dateStyle.setBorderTop(BorderStyle.THIN);
-				dateStyle.setBorderLeft(BorderStyle.THIN);
-				dateStyle.setBorderRight(BorderStyle.THIN);
-
-				/* ================= TEXT STYLE ================= */
-				CellStyle textStyle = workbook.createCellStyle();
-
-				/* ================= NUMBER STYLE ================= */
-				CellStyle numberStyle = workbook.createCellStyle();
-				numberStyle.cloneStyleFrom(textStyle);
-
-				/* ================= BLACK BORDER STYLE ================= */
-				CellStyle blackBorderStyle = workbook.createCellStyle();
-
-				blackBorderStyle.setBorderTop(BorderStyle.THIN);
-				blackBorderStyle.setBorderBottom(BorderStyle.THIN);
-				blackBorderStyle.setBorderLeft(BorderStyle.THIN);
-				blackBorderStyle.setBorderRight(BorderStyle.THIN);
-
-				blackBorderStyle.setTopBorderColor(IndexedColors.BLACK.getIndex());
-				blackBorderStyle.setBottomBorderColor(IndexedColors.BLACK.getIndex());
-				blackBorderStyle.setLeftBorderColor(IndexedColors.BLACK.getIndex());
-				blackBorderStyle.setRightBorderColor(IndexedColors.BLACK.getIndex());
-
-				/*
-				 * ========================================================= ADD REPORT DATE IN
-				 * ROW 6 / COLUMN B =========================================================
-				 */
-
-				Row row = sheet.getRow(6); // Row 6 (0-based index)
-
-				if (row == null) {
-					row = sheet.createRow(6);
-				}
-
-				Cell cell = row.getCell(1); // Column B
-
-				if (cell == null) {
-					cell = row.createCell(1);
-				}
-
-				if (parsedDate != null) {
-					cell.setCellValue(parsedDate);
-					cell.setCellStyle(dateStyle);
-				} else {
-					cell.setCellValue("");
-					cell.setCellStyle(textStyle);
-				}
-
-				/* ================= ARRAYS ================= */
-
-				String[] rowCodesPart1 = { "R11", "R12", "R13", "R14", "R15", "R16", "R17", "R18", "R19", "R20", "R21",
-						"R22", "R23", "R24", "R25", "R26", "R27", "R28", "R29", "R30", "R31", "R32", "R33", "R34",
-						"R35", "R36", "R37", "R38", "R39", "R40", "R41", "R42", "R43", "R44", "R45", "R46", "R47",
-						"R48", "R49", "R50" };
-
-				String[] rowCodesPart2 = { "R56", "R57", "R58", "R59", "R60", "R61", "R62", "R63", "R64", "R65", "R66",
-						"R67", "R68", "R69", "R70", "R71", "R72", "R73", "R74", "R75", "R76", "R77", "R78", "R79",
-						"R80", "R81", "R82", "R83", "R84", "R85", "R86", "R87", "R88", "R89", "R90", "R91", "R92",
-						"R93", "R94", "R95" };
-
-				String[] rowCodesPart3 = { "R101", "R102", "R103", "R104", "R105", "R106", "R107", "R108", "R109",
-						"R110", "R111", "R112", "R113", "R114", "R115", "R116", "R117", "R118", "R119", "R120", "R121",
-						"R122", "R123", "R124", "R125", "R126", "R127", "R128", "R129", "R130", "R131", "R132", "R133",
-						"R134", "R135", "R136", "R137", "R138", "R139", "R140", "R141" };
-
-				String[] rowCodesPart4 = { "R147", "R148", "R149", "R150", "R151", "R152", "R153", "R154", "R155",
-						"R156", "R157", "R158", "R159", "R160", "R161", "R162", "R163", "R164", "R165", "R166", "R167",
-						"R168", "R169", "R170", "R171", "R172", "R173", "R174", "R175", "R176", "R177", "R178", "R179",
-						"R180", "R181", "R182", "R183", "R184", "R185", "R186", "R187", "R188", "R189", "R190", "R191",
-						"R192", "R193" };
-
-				String[] fieldSuffixes = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
-						"AMT_LESS_184_DAYS", "AMT_MORE_184_DAYS" };
-
-				String[] fieldSuffixes2 = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
-						"AMT_DEMAND", "AMT_TIME" };
-
-				String[] fieldSuffixes3 = { "NAME_OF_BANK", "COUNTRY", "TYPE_OF_ACC", "PURPOSE", "CURRENCY",
-						"BANK_RATE", "AMT_DEMAND", "AMT_TIME" };
-
-				String[] rowCodesPart5 = { "R11", "R12", "R13", "R14", "R15", "R16", "R17", "R18", "R19", "R20" };
-				String[] rowCodesPart6 = { "R26", "R27", "R28", "R29", "R30", "R31" };
-				String[] rowCodesPart7 = { "R37", "R38", "R39", "R40", "R41", "R42", "R43" };
-				String[] rowCodesPart8 = { "R49", "R50", "R51", "R52", "R53", "R54", "R55" };
-
-				String[] fieldSuffixes5 = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
-						"Amount" };
-
-				if (isDetail) {
-
-					System.out.println("Frontend Excel Download todate : RESUB detailPage " + todate);
-					System.out.println("Frontend Excel Download fromdate: RESUB detailPage " + fromdate);
-					System.out.println("Frontend Excel Download version: RESUB detailPage " + version);
-
-					int totalColumns = 6;
-
-					if (dataList5 != null && !dataList5.isEmpty())
-						writeRowData21(sheet, dataList5, rowCodesPart5, fieldSuffixes5, 10, numberStyle, textStyle);
-
-					if (dataList6 != null && !dataList6.isEmpty())
-						writeRowData22(sheet, dataList6, rowCodesPart6, fieldSuffixes5, 25, numberStyle, textStyle);
-
-					if (dataList7 != null && !dataList7.isEmpty())
-						writeRowData23(sheet, dataList7, rowCodesPart7, fieldSuffixes5, 36, numberStyle, textStyle);
-
-					if (dataList8 != null && !dataList8.isEmpty())
-						writeRowData24(sheet, dataList8, rowCodesPart8, fieldSuffixes5, 48, numberStyle, textStyle);
-
-					applyBlackBorder(sheet, blackBorderStyle, 10, rowCodesPart5.length, totalColumns);
-					applyBlackBorder(sheet, blackBorderStyle, 25, rowCodesPart6.length, totalColumns);
-					applyBlackBorder(sheet, blackBorderStyle, 36, rowCodesPart7.length, totalColumns);
-					applyBlackBorder(sheet, blackBorderStyle, 48, rowCodesPart8.length, totalColumns);
-
-				} else {
-
-					int totalColumns = 8;
-
-					if (dataList1 != null)
-						writeRowData17(sheet, dataList1, rowCodesPart1, fieldSuffixes, 10, numberStyle, textStyle);
-
-					if (dataList2 != null)
-						writeRowData18(sheet, dataList2, rowCodesPart2, fieldSuffixes, 55, numberStyle, textStyle);
-
-					if (dataList3 != null)
-						writeRowData19(sheet, dataList3, rowCodesPart3, fieldSuffixes2, 100, numberStyle, textStyle);
-
-					if (dataList4 != null)
-						writeRowData20(sheet, dataList4, rowCodesPart4, fieldSuffixes3, 146, numberStyle, textStyle);
 
 					applyBlackBorder(sheet, blackBorderStyle, 10, rowCodesPart1.length, totalColumns);
 					applyBlackBorder(sheet, blackBorderStyle, 55, rowCodesPart2.length, totalColumns);
@@ -3174,21 +2945,15 @@ public class BRRS_M_AIDP_ReportService {
 	}
 
 	public List<Object[]> getM_AIDPArchival() {
-	    List<Object[]> M_AIDPArchivallist = new ArrayList<>();
-	    try {
-	        M_AIDPArchivallist.addAll(getAIDPArchivalRows(1));
-	        M_AIDPArchivallist.addAll(getAIDPArchivalRows(2));
-	        M_AIDPArchivallist.addAll(getAIDPArchivalRows(3));
-	        M_AIDPArchivallist.addAll(getAIDPArchivalRows(4));
-	        System.out.println("countser" + M_AIDPArchivallist.size());
-	    } catch (Exception e) {
-	        // Log the exception
-	        System.err.println("Error fetching M_LA1 Archival data: " + e.getMessage());
-	        e.printStackTrace();
-	        // Optionally, you can rethrow it or return empty list
-	        // throw new RuntimeException("Failed to fetch data", e);
-	    }
-	    return M_AIDPArchivallist;
+		List<Object[]> M_AIDPArchivallist = new ArrayList<>();
+		try {
+			M_AIDPArchivallist = getMergedUniqueArchivalRows(false);
+			System.out.println("countser" + M_AIDPArchivallist.size());
+		} catch (Exception e) {
+			System.err.println("Error fetching M_AIDP Archival data: " + e.getMessage());
+			e.printStackTrace();
+		}
+		return M_AIDPArchivallist;
 	}
 
 	private void applyBlackBorder(Sheet sheet, CellStyle borderStyle, int startRow, int rowCount, int totalColumns) {
@@ -3211,435 +2976,233 @@ public class BRRS_M_AIDP_ReportService {
 	}
 
 	public List<Object[]> getM_AIDPResub() {
-
-		List<Object[]> mergedList = new ArrayList<>();
-
 		try {
-			List<Object[]> list5 = getAIDPResubRows(1);
-
-			for (Object[] e : list5) {
-				Date reportDate = e[0] != null ? (Date) e[0] : null;
-				BigDecimal reportVersion = e[1] != null ? (BigDecimal) e[1] : null;
-				Date reportResubDate = e[2] != null ? (Date) e[2] : null;
-
-				mergedList.add(new Object[] { reportDate, reportVersion, reportResubDate });
-			}
-
-			List<Object[]> list6 = getAIDPResubRows(2);
-
-			for (Object[] e : list6) {
-				Date reportDate = e[0] != null ? (Date) e[0] : null;
-				BigDecimal reportVersion = e[1] != null ? (BigDecimal) e[1] : null;
-				Date reportResubDate = e[2] != null ? (Date) e[2] : null;
-
-				mergedList.add(new Object[] { reportDate, reportVersion, reportResubDate });
-			}
-
-			List<Object[]> list7 = getAIDPResubRows(3);
-
-			for (Object[] e : list7) {
-				Date reportDate = e[0] != null ? (Date) e[0] : null;
-				BigDecimal reportVersion = e[1] != null ? (BigDecimal) e[1] : null;
-				Date reportResubDate = e[2] != null ? (Date) e[2] : null;
-
-				mergedList.add(new Object[] { reportDate, reportVersion, reportResubDate });
-			}
-
-			List<Object[]> list8 = getAIDPResubRows(4);
-
-			for (Object[] e : list8) {
-				Date reportDate = e[0] != null ? (Date) e[0] : null;
-				BigDecimal reportVersion = e[1] != null ? (BigDecimal) e[1] : null;
-				Date reportResubDate = e[2] != null ? (Date) e[2] : null;
-
-				mergedList.add(new Object[] { reportDate, reportVersion, reportResubDate });
-			}
-
-			Map<String, Object[]> uniqueMap = new LinkedHashMap<>();
-
-			for (Object[] row : mergedList) {
-				Date reportDate = (Date) row[0];
-				Object reportVersion = row[1];
-
-				String key = reportDate + "_" + reportVersion;
-				uniqueMap.putIfAbsent(key, row);
-			}
-
-			List<Object[]> result = new ArrayList<>(uniqueMap.values());
-
-			return result;
-
+			return getMergedUniqueArchivalRows(true);
 		} catch (Exception ex) {
 			ex.printStackTrace();
 			return Collections.emptyList();
 		}
 	}
 
+	private static final Map<Class<?>, Map<String, Method>> METHOD_CACHE = new ConcurrentHashMap<>();
+	private static final Map<Class<?>, Map<String, Field>> ENTITY_FIELD_CACHE = new ConcurrentHashMap<>();
+
+	private static Map<String, Method> getMethodMap(Class<?> clazz) {
+		return METHOD_CACHE.computeIfAbsent(clazz, c -> {
+			Map<String, Method> map = new ConcurrentHashMap<>();
+			for (Method m : c.getMethods()) {
+				if (m.getParameterCount() == 0 && m.getName().startsWith("get")) {
+					map.putIfAbsent(m.getName(), m);
+				} else if (m.getParameterCount() == 1 && m.getName().startsWith("set")) {
+					map.putIfAbsent(m.getName(), m);
+				}
+			}
+			return map;
+		});
+	}
+
+	private Map<String, Field> getColumnFieldMap(Class<?> clazz) {
+		return ENTITY_FIELD_CACHE.computeIfAbsent(clazz, c -> {
+			Map<String, Field> map = new LinkedHashMap<>();
+			Class<?> current = c;
+			while (current != null && current != Object.class) {
+				for (Field field : current.getDeclaredFields()) {
+					if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+						continue;
+					}
+					field.setAccessible(true);
+					map.putIfAbsent(toColumnName(field.getName()), field);
+				}
+				current = current.getSuperclass();
+			}
+			return Collections.unmodifiableMap(map);
+		});
+	}
+
+	private List<Object[]> getMergedUniqueArchivalRows(boolean requireVersion) {
+		String sql = "SELECT REPORT_DATE, REPORT_VERSION, MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE FROM ("
+				+ "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY1 "
+				+ "UNION ALL "
+				+ "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY2 "
+				+ "UNION ALL "
+				+ "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY3 "
+				+ "UNION ALL "
+				+ "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY4"
+				+ ") "
+				+ (requireVersion ? "WHERE REPORT_VERSION IS NOT NULL " : "")
+				+ "GROUP BY REPORT_DATE, REPORT_VERSION "
+				+ "ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC";
+		return jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] {
+				rs.getDate("REPORT_DATE"),
+				rs.getBigDecimal("REPORT_VERSION"),
+				rs.getDate("REPORT_RESUBDATE")
+		});
+	}
+
+	private void copyArchivalSectionFields(Object source, Object summaryTarget, Object detailTarget,
+			int startRow, int endRow, String[] fields, int totalRow, String[] totalFields) {
+		Map<String, Method> sourceMethods = getMethodMap(source.getClass());
+		Map<String, Method> summaryMethods = getMethodMap(summaryTarget.getClass());
+		Map<String, Method> detailMethods = getMethodMap(detailTarget.getClass());
+		try {
+			for (int i = startRow; i <= endRow; i++) {
+				String prefix = "R" + i + "_";
+				for (String field : fields) {
+					String getterName = "get" + prefix + field;
+					Method getter = sourceMethods.get(getterName);
+					if (getter == null) {
+						continue;
+					}
+					Object value = getter.invoke(source);
+					String setterName = "set" + prefix + field;
+					Method summarySetter = summaryMethods.get(setterName);
+					if (summarySetter != null) {
+						summarySetter.invoke(summaryTarget, value);
+					}
+					Method detailSetter = detailMethods.get(setterName);
+					if (detailSetter != null) {
+						detailSetter.invoke(detailTarget, value);
+					}
+				}
+			}
+			for (String field : totalFields) {
+				String getterName = "getR" + totalRow + "_" + field;
+				Method getter = sourceMethods.get(getterName);
+				if (getter == null) {
+					continue;
+				}
+				Object value = getter.invoke(source);
+				String setterName = "setR" + totalRow + "_" + field;
+				Method summarySetter = summaryMethods.get(setterName);
+				if (summarySetter != null) {
+					summarySetter.invoke(summaryTarget, value);
+				}
+				Method detailSetter = detailMethods.get(setterName);
+				if (detailSetter != null) {
+					detailSetter.invoke(detailTarget, value);
+				}
+			}
+		} catch (Exception e) {
+			throw new RuntimeException("Error while updating report fields", e);
+		}
+	}
+
 	@Transactional
-	public void updateReport5(M_AIDP_Resub_Summary_Entity1 request5) {
+	public BigDecimal updateResubReports(
+			M_AIDP_Archival_Summary_Entity1 request1,
+			M_AIDP_Archival_Summary_Entity2 request2,
+			M_AIDP_Archival_Summary_Entity3 request3,
+			M_AIDP_Archival_Summary_Entity4 request4) {
+		BigDecimal newVersion = updateReport5(request1);
+		updateReport6(request2);
+		updateReport7(request3);
+		updateReport8(request4);
+		return newVersion;
+	}
 
-		BigDecimal maxVersion = findAIDPResubMaxVersion(1);
+	@Transactional
+	public BigDecimal updateReport5(M_AIDP_Archival_Summary_Entity1 request5) {
+
+		BigDecimal maxVersion = findAIDPResubMaxVersion(1, request5.getReport_date());
 		BigDecimal nextVersion = (maxVersion == null) ? BigDecimal.ONE : maxVersion.add(BigDecimal.ONE);
-
-		M_AIDP_Resub_Summary_Entity1 summaryVal = new M_AIDP_Resub_Summary_Entity1();
-		summaryVal.setReport_date(request5.getReport_date());
-		summaryVal.setReport_version(nextVersion);
-		summaryVal.setReportResubDate(new Date());
-
-		M_AIDP_Resub_Detail_Entity1 detailVal = new M_AIDP_Resub_Detail_Entity1();
-		detailVal.setReport_date(request5.getReport_date());
-		detailVal.setReport_version(nextVersion);
-		detailVal.setReport_resubDate(new Date());
+		Date resubDate = new Date();
 
 		M_AIDP_Archival_Summary_Entity1 summaryValArc = new M_AIDP_Archival_Summary_Entity1();
 		summaryValArc.setReport_date(request5.getReport_date());
 		summaryValArc.setReport_version(nextVersion);
-		summaryValArc.setReport_resubdate(new Date());
+		summaryValArc.setReport_resubdate(resubDate);
 
 		M_AIDP_Archival_Detail_Entity1 detailValArc = new M_AIDP_Archival_Detail_Entity1();
 		detailValArc.setReport_date(request5.getReport_date());
 		detailValArc.setReport_version(nextVersion);
-		detailValArc.setReport_resubdate(new Date());
+		detailValArc.setReport_resubdate(resubDate);
 
-		try {
-
-			String[] fields = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE", "AMT_LESS_184_DAYS",
-					"AMT_MORE_184_DAYS" };
-
-			for (int i = 11; i <= 50; i++) {
-
-				String prefix = "R" + i + "_";
-
-				for (String field : fields) {
-
-					String getterName = "get" + prefix + field;
-					String setterName = "set" + prefix + field;
-
-					try {
-						Method getter = M_AIDP_Resub_Summary_Entity1.class.getMethod(getterName);
-						Object value = getter.invoke(request5);
-						Class<?> type = getter.getReturnType();
-
-						M_AIDP_Resub_Summary_Entity1.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-						M_AIDP_Resub_Detail_Entity1.class.getMethod(setterName, type).invoke(detailVal, value);
-
-						M_AIDP_Archival_Summary_Entity1.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-						M_AIDP_Archival_Detail_Entity1.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-					} catch (NoSuchMethodException ignored) {
-					}
-				}
-			}
-
-			String[] totalFields = { "TOT_AMT_LESS_184_DAYS", "TOT_AMT_MORE_184_DAYS" };
-
-			for (String field : totalFields) {
-
-				String getterName = "getR51_" + field;
-				String setterName = "setR51_" + field;
-
-				try {
-					Method getter = M_AIDP_Resub_Summary_Entity1.class.getMethod(getterName);
-					Object value = getter.invoke(request5);
-					Class<?> type = getter.getReturnType();
-
-					M_AIDP_Resub_Summary_Entity1.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-					M_AIDP_Resub_Detail_Entity1.class.getMethod(setterName, type).invoke(detailVal, value);
-
-					M_AIDP_Archival_Summary_Entity1.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-					M_AIDP_Archival_Detail_Entity1.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-				} catch (NoSuchMethodException ignored) {
-				}
-			}
-
-		} catch (Exception e) {
-			throw new RuntimeException("Error while updating report fields", e);
-		}
+		copyArchivalSectionFields(request5, summaryValArc, detailValArc, 11, 50,
+				new String[] { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
+						"AMT_LESS_184_DAYS", "AMT_MORE_184_DAYS" },
+				51, new String[] { "TOT_AMT_LESS_184_DAYS", "TOT_AMT_MORE_184_DAYS" });
 
 		saveAIDPArchivalSummary1(summaryValArc);
 		saveAIDPArchivalDetail1(detailValArc);
-		saveAIDPResubSummary1(summaryVal);
-		saveAIDPResubDetail1(detailVal);
+		return nextVersion;
 	}
 
 	@Transactional
-	public void updateReport6(M_AIDP_Resub_Summary_Entity2 request6) {
+	public void updateReport6(M_AIDP_Archival_Summary_Entity2 request6) {
 
-		BigDecimal maxVersion = findAIDPResubMaxVersion(2);
+		BigDecimal maxVersion = findAIDPResubMaxVersion(2, request6.getReport_date());
 		BigDecimal nextVersion = (maxVersion == null) ? BigDecimal.ONE : maxVersion.add(BigDecimal.ONE);
-
-		M_AIDP_Resub_Summary_Entity2 summaryVal = new M_AIDP_Resub_Summary_Entity2();
-		summaryVal.setReport_date(request6.getReport_date());
-		summaryVal.setReport_version(nextVersion);
-		summaryVal.setReportResubDate(new Date());
-
-		M_AIDP_Resub_Detail_Entity2 detailVal = new M_AIDP_Resub_Detail_Entity2();
-		detailVal.setReport_date(request6.getReport_date());
-		detailVal.setReport_version(nextVersion);
-		detailVal.setReport_resubdate(new Date());
+		Date resubDate = new Date();
 
 		M_AIDP_Archival_Summary_Entity2 summaryValArc = new M_AIDP_Archival_Summary_Entity2();
 		summaryValArc.setReport_date(request6.getReport_date());
 		summaryValArc.setReport_version(nextVersion);
-		summaryValArc.setReport_resubdate(new Date());
+		summaryValArc.setReport_resubdate(resubDate);
 
 		M_AIDP_Archival_Detail_Entity2 detailValArc = new M_AIDP_Archival_Detail_Entity2();
 		detailValArc.setReport_date(request6.getReport_date());
 		detailValArc.setReport_version(nextVersion);
-		detailValArc.setReport_resubdate(new Date());
+		detailValArc.setReport_resubdate(resubDate);
 
-		try {
-
-			String[] fields = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE", "AMT_LESS_184_DAYS",
-					"AMT_MORE_184_DAYS" };
-
-			for (int i = 56; i <= 95; i++) {
-
-				String prefix = "R" + i + "_";
-
-				for (String field : fields) {
-
-					String getterName = "get" + prefix + field;
-					String setterName = "set" + prefix + field;
-
-					try {
-						Method getter = M_AIDP_Resub_Summary_Entity2.class.getMethod(getterName);
-						Object value = getter.invoke(request6);
-						Class<?> type = getter.getReturnType();
-
-						M_AIDP_Resub_Summary_Entity2.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-						M_AIDP_Resub_Detail_Entity2.class.getMethod(setterName, type).invoke(detailVal, value);
-
-						M_AIDP_Archival_Summary_Entity2.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-						M_AIDP_Archival_Detail_Entity2.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-					} catch (NoSuchMethodException ignored) {
-					}
-				}
-			}
-
-			String[] totalFields = { "TOT_AMT_LESS_184_DAYS", "TOT_AMT_MORE_184_DAYS" };
-
-			for (String field : totalFields) {
-
-				String getterName = "getR96_" + field;
-				String setterName = "setR96_" + field;
-
-				try {
-					Method getter = M_AIDP_Resub_Summary_Entity2.class.getMethod(getterName);
-					Object value = getter.invoke(request6);
-					Class<?> type = getter.getReturnType();
-
-					M_AIDP_Resub_Summary_Entity2.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-					M_AIDP_Resub_Detail_Entity2.class.getMethod(setterName, type).invoke(detailVal, value);
-
-					M_AIDP_Archival_Summary_Entity2.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-					M_AIDP_Archival_Detail_Entity2.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-				} catch (NoSuchMethodException ignored) {
-				}
-			}
-
-		} catch (Exception e) {
-			throw new RuntimeException("Error while updating report fields", e);
-		}
+		copyArchivalSectionFields(request6, summaryValArc, detailValArc, 56, 95,
+				new String[] { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
+						"AMT_LESS_184_DAYS", "AMT_MORE_184_DAYS" },
+				96, new String[] { "TOT_AMT_LESS_184_DAYS", "TOT_AMT_MORE_184_DAYS" });
 
 		saveAIDPArchivalSummary2(summaryValArc);
 		saveAIDPArchivalDetail2(detailValArc);
-		saveAIDPResubSummary2(summaryVal);
-		saveAIDPResubDetail2(detailVal);
 	}
 
 	@Transactional
-	public void updateReport7(M_AIDP_Resub_Summary_Entity3 request7) {
+	public void updateReport7(M_AIDP_Archival_Summary_Entity3 request7) {
 
-		BigDecimal maxVersion = findAIDPResubMaxVersion(3);
+		BigDecimal maxVersion = findAIDPResubMaxVersion(3, request7.getReport_date());
 		BigDecimal nextVersion = (maxVersion == null) ? BigDecimal.ONE : maxVersion.add(BigDecimal.ONE);
-
-		M_AIDP_Resub_Summary_Entity3 summaryVal = new M_AIDP_Resub_Summary_Entity3();
-		summaryVal.setReport_date(request7.getReport_date());
-		summaryVal.setReport_version(nextVersion);
-		summaryVal.setReportResubDate(new Date());
-
-		M_AIDP_Resub_Detail_Entity3 detailVal = new M_AIDP_Resub_Detail_Entity3();
-		detailVal.setReport_date(request7.getReport_date());
-		detailVal.setReport_version(nextVersion);
-		detailVal.setReport_resubdate(new Date());
+		Date resubDate = new Date();
 
 		M_AIDP_Archival_Summary_Entity3 summaryValArc = new M_AIDP_Archival_Summary_Entity3();
 		summaryValArc.setReport_date(request7.getReport_date());
 		summaryValArc.setReport_version(nextVersion);
-		summaryValArc.setReport_resubdate(new Date());
+		summaryValArc.setReport_resubdate(resubDate);
 
 		M_AIDP_Archival_Detail_Entity3 detailValArc = new M_AIDP_Archival_Detail_Entity3();
 		detailValArc.setReport_date(request7.getReport_date());
 		detailValArc.setReport_version(nextVersion);
-		detailValArc.setReport_resubdate(new Date());
+		detailValArc.setReport_resubdate(resubDate);
 
-		try {
-
-			String[] fields = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE", "AMT_DEMAND",
-					"AMT_TIME" };
-
-			for (int i = 101; i <= 141; i++) {
-
-				String prefix = "R" + i + "_";
-
-				for (String field : fields) {
-
-					String getterName = "get" + prefix + field;
-					String setterName = "set" + prefix + field;
-
-					try {
-						Method getter = M_AIDP_Resub_Summary_Entity3.class.getMethod(getterName);
-						Object value = getter.invoke(request7);
-						Class<?> type = getter.getReturnType();
-
-						M_AIDP_Resub_Summary_Entity3.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-						M_AIDP_Resub_Detail_Entity3.class.getMethod(setterName, type).invoke(detailVal, value);
-
-						M_AIDP_Archival_Summary_Entity3.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-						M_AIDP_Archival_Detail_Entity3.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-					} catch (NoSuchMethodException ignored) {
-					}
-				}
-			}
-
-			String[] totalFields = { "TOT_AMT_DEMAND", "TOT_AMT_TIME" };
-
-			for (String field : totalFields) {
-
-				String getterName = "getR142_" + field;
-				String setterName = "setR142_" + field;
-
-				try {
-					Method getter = M_AIDP_Resub_Summary_Entity3.class.getMethod(getterName);
-					Object value = getter.invoke(request7);
-					Class<?> type = getter.getReturnType();
-
-					M_AIDP_Resub_Summary_Entity3.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-					M_AIDP_Resub_Detail_Entity3.class.getMethod(setterName, type).invoke(detailVal, value);
-
-					M_AIDP_Archival_Summary_Entity3.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-					M_AIDP_Archival_Detail_Entity3.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-				} catch (NoSuchMethodException ignored) {
-				}
-			}
-
-		} catch (Exception e) {
-			throw new RuntimeException("Error while updating report fields", e);
-		}
+		copyArchivalSectionFields(request7, summaryValArc, detailValArc, 101, 141,
+				new String[] { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
+						"AMT_DEMAND", "AMT_TIME" },
+				142, new String[] { "TOT_AMT_DEMAND", "TOT_AMT_TIME" });
 
 		saveAIDPArchivalSummary3(summaryValArc);
 		saveAIDPArchivalDetail3(detailValArc);
-		saveAIDPResubSummary3(summaryVal);
-		saveAIDPResubDetail3(detailVal);
 	}
 
 	@Transactional
-	public void updateReport8(M_AIDP_Resub_Summary_Entity4 request8) {
+	public void updateReport8(M_AIDP_Archival_Summary_Entity4 request8) {
 
-		BigDecimal maxVersion = findAIDPResubMaxVersion(4);
+		BigDecimal maxVersion = findAIDPResubMaxVersion(4, request8.getReport_date());
 		BigDecimal nextVersion = (maxVersion == null) ? BigDecimal.ONE : maxVersion.add(BigDecimal.ONE);
-
-		M_AIDP_Resub_Summary_Entity4 summaryVal = new M_AIDP_Resub_Summary_Entity4();
-		summaryVal.setReport_date(request8.getReport_date());
-		summaryVal.setReport_version(nextVersion);
-		summaryVal.setReportResubDate(new Date());
-
-		M_AIDP_Resub_Detail_Entity4 detailVal = new M_AIDP_Resub_Detail_Entity4();
-		detailVal.setReport_date(request8.getReport_date());
-		detailVal.setReport_version(nextVersion);
-		detailVal.setReportResubDate(new Date());
+		Date resubDate = new Date();
 
 		M_AIDP_Archival_Summary_Entity4 summaryValArc = new M_AIDP_Archival_Summary_Entity4();
 		summaryValArc.setReport_date(request8.getReport_date());
 		summaryValArc.setReport_version(nextVersion);
-		summaryValArc.setReport_resubdate(new Date());
+		summaryValArc.setReport_resubdate(resubDate);
 
 		M_AIDP_Archival_Detail_Entity4 detailValArc = new M_AIDP_Archival_Detail_Entity4();
 		detailValArc.setReport_date(request8.getReport_date());
 		detailValArc.setReport_version(nextVersion);
-		detailValArc.setReport_resubdate(new Date());
+		detailValArc.setReport_resubdate(resubDate);
 
-		try {
-
-			for (int i = 147; i <= 193; i++) {
-
-				String[] fields = { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE", "AMT_DEMAND",
-						"AMT_TIME" };
-
-				String prefix = "R" + i + "_";
-
-				for (String field : fields) {
-
-					String getterName = "get" + prefix + field;
-					String setterName = "set" + prefix + field;
-
-					try {
-						Method getter = M_AIDP_Resub_Summary_Entity4.class.getMethod(getterName);
-						Object value = getter.invoke(request8);
-						Class<?> type = getter.getReturnType();
-
-						M_AIDP_Resub_Summary_Entity4.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-						M_AIDP_Resub_Detail_Entity4.class.getMethod(setterName, type).invoke(detailVal, value);
-
-						M_AIDP_Archival_Summary_Entity4.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-						M_AIDP_Archival_Detail_Entity4.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-					} catch (NoSuchMethodException ignored) {
-					}
-				}
-			}
-
-			String[] totalFields = { "TOT_AMT_DEMAND", "TOT_AMT_TIME" };
-
-			for (String field : totalFields) {
-				String getterName = "getR194_" + field;
-				String setterName = "setR194_" + field;
-
-				try {
-					Method getter = M_AIDP_Resub_Summary_Entity4.class.getMethod(getterName);
-					Object value = getter.invoke(request8);
-					Class<?> type = getter.getReturnType();
-
-					M_AIDP_Resub_Summary_Entity4.class.getMethod(setterName, type).invoke(summaryVal, value);
-
-					M_AIDP_Resub_Detail_Entity4.class.getMethod(setterName, type).invoke(detailVal, value);
-
-					M_AIDP_Archival_Summary_Entity4.class.getMethod(setterName, type).invoke(summaryValArc, value);
-
-					M_AIDP_Archival_Detail_Entity4.class.getMethod(setterName, type).invoke(detailValArc, value);
-
-				} catch (NoSuchMethodException ignored) {
-				}
-			}
-
-		} catch (Exception e) {
-			throw new RuntimeException("Error while updating report fields", e);
-		}
+		copyArchivalSectionFields(request8, summaryValArc, detailValArc, 147, 193,
+				new String[] { "NAME_OF_BANK", "TYPE_OF_ACC", "PURPOSE", "CURRENCY", "BANK_RATE",
+						"AMT_DEMAND", "AMT_TIME" },
+				194, new String[] { "TOT_AMT_DEMAND", "TOT_AMT_TIME" });
 
 		saveAIDPArchivalSummary4(summaryValArc);
 		saveAIDPArchivalDetail4(detailValArc);
-		saveAIDPResubSummary4(summaryVal);
-		saveAIDPResubDetail4(detailVal);
 	}
 
 	private void writeRowData9(Sheet sheet, List<M_AIDP_Archival_Summary_Entity1> dataList, String[] rowCodes,
@@ -5392,39 +4955,41 @@ public class BRRS_M_AIDP_ReportService {
 	}
 
 	private <T> void saveByKeys(String tableName, T entity, String... keyColumns) {
+		saveByKeysInternal(tableName, entity, false, keyColumns);
+	}
+
+	private <T> void insertByKeys(String tableName, T entity) {
+		saveByKeysInternal(tableName, entity, true);
+	}
+
+	private <T> void saveByKeysInternal(String tableName, T entity, boolean insertOnly, String... keyColumns) {
 		try {
-			List<Field> fields = new ArrayList<>();
-			Class<?> current = entity.getClass();
-			while (current != null && current != Object.class) {
-				Collections.addAll(fields, current.getDeclaredFields());
-				current = current.getSuperclass();
+			Map<String, Field> fieldMap = getColumnFieldMap(entity.getClass());
+			Map<String, Object> values = new LinkedHashMap<>(fieldMap.size());
+			for (Map.Entry<String, Field> entry : fieldMap.entrySet()) {
+				values.put(entry.getKey(), entry.getValue().get(entity));
 			}
-			Map<String, Object> values = new LinkedHashMap<>();
-			for (Field field : fields) {
-				if (java.lang.reflect.Modifier.isStatic(field.getModifiers()))
-					continue;
-				field.setAccessible(true);
-				values.put(toColumnName(field.getName()), field.get(entity));
+			if (!insertOnly) {
+				StringBuilder updateSql = new StringBuilder("UPDATE ").append(tableName).append(" SET ");
+				List<Object> updateParams = new ArrayList<>();
+				boolean first = true;
+				for (Map.Entry<String, Object> entry : values.entrySet()) {
+					if (isKeyColumn(entry.getKey(), keyColumns))
+						continue;
+					if (!first)
+						updateSql.append(", ");
+					updateSql.append(entry.getKey()).append(" = ?");
+					updateParams.add(entry.getValue());
+					first = false;
+				}
+				appendWhere(updateSql, updateParams, values, keyColumns);
+				if (jdbcTemplate.update(updateSql.toString(), updateParams.toArray()) > 0)
+					return;
 			}
-			StringBuilder updateSql = new StringBuilder("UPDATE ").append(tableName).append(" SET ");
-			List<Object> updateParams = new ArrayList<>();
-			boolean first = true;
-			for (Map.Entry<String, Object> entry : values.entrySet()) {
-				if (isKeyColumn(entry.getKey(), keyColumns))
-					continue;
-				if (!first)
-					updateSql.append(", ");
-				updateSql.append(entry.getKey()).append(" = ?");
-				updateParams.add(entry.getValue());
-				first = false;
-			}
-			appendWhere(updateSql, updateParams, values, keyColumns);
-			if (jdbcTemplate.update(updateSql.toString(), updateParams.toArray()) > 0)
-				return;
 			StringBuilder insertSql = new StringBuilder("INSERT INTO ").append(tableName).append(" (");
 			StringBuilder placeholders = new StringBuilder(" VALUES (");
-			List<Object> insertParams = new ArrayList<>();
-			first = true;
+			List<Object> insertParams = new ArrayList<>(values.size());
+			boolean first = true;
 			for (Map.Entry<String, Object> entry : values.entrySet()) {
 				if (!first) {
 					insertSql.append(", ");
@@ -5628,7 +5193,7 @@ public class BRRS_M_AIDP_ReportService {
 	private List<Object[]> getAIDPArchivalRows(int section) {
 		return jdbcTemplate.query(
 				"SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY" + section
-						+ " ORDER BY REPORT_VERSION",
+						+ " ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC",
 				(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"),
 						rs.getDate("REPORT_RESUBDATE") });
 	}
@@ -5636,16 +5201,44 @@ public class BRRS_M_AIDP_ReportService {
 	private List<Object[]> getAIDPResubRows(int section) {
 		return jdbcTemplate.query(
 				"SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_AIDP_RESUBTABLE_SUMMARY" + section
-						+ " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION",
+						+ " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC",
 				(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"),
 						rs.getDate("REPORT_RESUBDATE") });
 	}
 
-	private BigDecimal findAIDPResubMaxVersion(int section) {
-		BigDecimal v = jdbcTemplate.queryForObject(
-				"SELECT COALESCE(MAX(REPORT_VERSION), 0) FROM BRRS_M_AIDP_RESUBTABLE_SUMMARY" + section,
-				BigDecimal.class);
-		return v == null ? BigDecimal.ZERO : v;
+	private BigDecimal findAIDPResubMaxVersion(int section, Date reportDate) {
+		if (reportDate == null) {
+			BigDecimal v = jdbcTemplate.queryForObject(
+					"SELECT COALESCE(MAX(REPORT_VERSION), 0) FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY" + section,
+					BigDecimal.class);
+			return v == null ? BigDecimal.ZERO : v;
+		}
+		BigDecimal archivalMax = jdbcTemplate.queryForObject(
+				"SELECT COALESCE(MAX(REPORT_VERSION), 0) FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY" + section
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				BigDecimal.class, reportDate);
+		return archivalMax == null ? BigDecimal.ZERO : archivalMax;
+	}
+
+	public String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+		if (reportDate == null || reportVersion == null) {
+			return "NO";
+		}
+		String sql = "SELECT COALESCE(MAX(REPORT_VERSION), 0) FROM ("
+				+ "SELECT REPORT_VERSION FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY1 WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY2 WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY3 WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION FROM BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY4 WHERE TRUNC(REPORT_DATE) = TRUNC(?)"
+				+ ")";
+		BigDecimal maxVersion = jdbcTemplate.queryForObject(sql, BigDecimal.class, reportDate, reportDate, reportDate,
+				reportDate);
+		if (maxVersion == null) {
+			maxVersion = BigDecimal.ZERO;
+		}
+		return reportVersion.compareTo(maxVersion) == 0 ? "YES" : "NO";
 	}
 
 	private void saveAIDPSummary1(BRRS_M_AIDP_Summary_Entity1 e) {
@@ -5681,35 +5274,35 @@ public class BRRS_M_AIDP_ReportService {
 	}
 
 	private void saveAIDPArchivalSummary1(M_AIDP_Archival_Summary_Entity1 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY1", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY1", e);
 	}
 
 	private void saveAIDPArchivalSummary2(M_AIDP_Archival_Summary_Entity2 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY2", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY2", e);
 	}
 
 	private void saveAIDPArchivalSummary3(M_AIDP_Archival_Summary_Entity3 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY3", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY3", e);
 	}
 
 	private void saveAIDPArchivalSummary4(M_AIDP_Archival_Summary_Entity4 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY4", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_SUMMARY4", e);
 	}
 
 	private void saveAIDPArchivalDetail1(M_AIDP_Archival_Detail_Entity1 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL1", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL1", e);
 	}
 
 	private void saveAIDPArchivalDetail2(M_AIDP_Archival_Detail_Entity2 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL2", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL2", e);
 	}
 
 	private void saveAIDPArchivalDetail3(M_AIDP_Archival_Detail_Entity3 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL3", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL3", e);
 	}
 
 	private void saveAIDPArchivalDetail4(M_AIDP_Archival_Detail_Entity4 e) {
-		saveByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL4", e, "REPORT_DATE", "REPORT_VERSION");
+		insertByKeys("BRRS_M_AIDP_ARCHIVALTABLE_DETAIL4", e);
 	}
 
 	private void saveAIDPResubSummary1(M_AIDP_Resub_Summary_Entity1 e) {

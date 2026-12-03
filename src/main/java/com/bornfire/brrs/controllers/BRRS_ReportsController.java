@@ -6658,10 +6658,10 @@ public class BRRS_ReportsController {
 
 			@RequestParam("reportType") String reportType,
 
-			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Resub_Summary_Entity1 request1,
-			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Resub_Summary_Entity2 request2,
-			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Resub_Summary_Entity3 request3,
-			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Resub_Summary_Entity4 request4) {
+			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Archival_Summary_Entity1 request1,
+			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Archival_Summary_Entity2 request2,
+			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Archival_Summary_Entity3 request3,
+			@ModelAttribute BRRS_M_AIDP_ReportService.M_AIDP_Archival_Summary_Entity4 request4) {
 
 		try {
 
@@ -6672,12 +6672,11 @@ public class BRRS_ReportsController {
 			request4.setReport_date(asondate);
 
 			// ===== SERVICE CALLS (RESUB) =====
-			AIDPreportService.updateReport5(request1);
-			AIDPreportService.updateReport6(request2);
-			AIDPreportService.updateReport7(request3);
-			AIDPreportService.updateReport8(request4);
+			BigDecimal newVersion = AIDPreportService.updateResubReports(request1, request2, request3, request4);
 
-			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+			return ResponseEntity.ok()
+					.header("X-New-Version", newVersion != null ? newVersion.toPlainString() : "")
+					.body("Resubmission Updated Successfully");
 
 		} catch (Exception e) {
 			e.printStackTrace();
