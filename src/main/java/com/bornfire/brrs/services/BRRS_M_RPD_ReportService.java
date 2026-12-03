@@ -2,6 +2,7 @@ package com.bornfire.brrs.services;
 import java.sql.SQLException;
 import java.sql.ResultSet;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.Serializable;
@@ -52766,35 +52767,35 @@ return resubList;
          saveEntity(archivalEntity8, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", true);
          saveEntity(archivalEntity9, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", true);
          
-         saveEntity(archivalDetEntity1, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL1", true);
-         saveEntity(archivalDetEntity2, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL2", true);
-         saveEntity(archivalDetEntity3, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL3", true);
-         saveEntity(archivalDetEntity4, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL4", true);
-         saveEntity(archivalDetEntity5, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL5", true);
-         saveEntity(archivalDetEntity6, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL6", true);
-         saveEntity(archivalDetEntity7, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL7", true);
-         saveEntity(archivalDetEntity8, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL8", true);
-         saveEntity(archivalDetEntity9, "BRRS_M_RPD_ARCHIVALTABLE_DETAIL9", true);
+         saveEntity(archivalDetEntity1, "BRRS_M_RPD_ARCHIVAL_DETAIL1", true);
+         saveEntity(archivalDetEntity2, "BRRS_M_RPD_ARCHIVAL_DETAIL2", true);
+         saveEntity(archivalDetEntity3, "BRRS_M_RPD_ARCHIVAL_DETAIL3", true);
+         saveEntity(archivalDetEntity4, "BRRS_M_RPD_ARCHIVAL_DETAIL4", true);
+         saveEntity(archivalDetEntity5, "BRRS_M_RPD_ARCHIVAL_DETAIL5", true);
+         saveEntity(archivalDetEntity6, "BRRS_M_RPD_ARCHIVAL_DETAIL6", true);
+         saveEntity(archivalDetEntity7, "BRRS_M_RPD_ARCHIVAL_DETAIL7", true);
+         saveEntity(archivalDetEntity8, "BRRS_M_RPD_ARCHIVAL_DETAIL8", true);
+         saveEntity(archivalDetEntity9, "BRRS_M_RPD_ARCHIVAL_DETAIL9", true);
          
-         saveEntity(ResubEntity1, "BRRS_M_RPD_RESUB_SUMMARYTABLE1", true);
-         saveEntity(ResubEntity2, "BRRS_M_RPD_RESUB_SUMMARYTABLE2", true);
-         saveEntity(ResubEntity3, "BRRS_M_RPD_RESUB_SUMMARYTABLE3", true);
-         saveEntity(ResubEntity4, "BRRS_M_RPD_RESUB_SUMMARYTABLE4", true);
-         saveEntity(ResubEntity5, "BRRS_M_RPD_RESUB_SUMMARYTABLE5", true);
-         saveEntity(ResubEntity6, "BRRS_M_RPD_RESUB_SUMMARYTABLE6", true);
-         saveEntity(ResubEntity7, "BRRS_M_RPD_RESUB_SUMMARYTABLE7", true);
-         saveEntity(ResubEntity8, "BRRS_M_RPD_RESUB_SUMMARYTABLE8", true);
-         saveEntity(ResubEntity9, "BRRS_M_RPD_RESUB_SUMMARYTABLE9", true);
+         saveEntity(ResubEntity1, "BRRS_M_RPD_RESUB_SUMMARY1", true);
+         saveEntity(ResubEntity2, "BRRS_M_RPD_RESUB_SUMMARY2", true);
+         saveEntity(ResubEntity3, "BRRS_M_RPD_RESUB_SUMMARY3", true);
+         saveEntity(ResubEntity4, "BRRS_M_RPD_RESUB_SUMMARY4", true);
+         saveEntity(ResubEntity5, "BRRS_M_RPD_RESUB_SUMMARY5", true);
+         saveEntity(ResubEntity6, "BRRS_M_RPD_RESUB_SUMMARY6", true);
+         saveEntity(ResubEntity7, "BRRS_M_RPD_RESUB_SUMMARY7", true);
+         saveEntity(ResubEntity8, "BRRS_M_RPD_RESUB_SUMMARY8", true);
+         saveEntity(ResubEntity9, "BRRS_M_RPD_RESUB_SUMMARY9", true);
          
-         saveEntity(ResubDetEntity1, "BRRS_M_RPD_RESUB_DETAILTABLE1", true);
-         saveEntity(ResubDetEntity2, "BRRS_M_RPD_RESUB_DETAILTABLE2", true);
-         saveEntity(ResubDetEntity3, "BRRS_M_RPD_RESUB_DETAILTABLE3", true);
-         saveEntity(ResubDetEntity4, "BRRS_M_RPD_RESUB_DETAILTABLE4", true);
-         saveEntity(ResubDetEntity5, "BRRS_M_RPD_RESUB_DETAILTABLE5", true);
-         saveEntity(ResubDetEntity6, "BRRS_M_RPD_RESUB_DETAILTABLE6", true);
-         saveEntity(ResubDetEntity7, "BRRS_M_RPD_RESUB_DETAILTABLE7", true);
-         saveEntity(ResubDetEntity8, "BRRS_M_RPD_RESUB_DETAILTABLE8", true);
-         saveEntity(ResubDetEntity9, "BRRS_M_RPD_RESUB_DETAILTABLE9", true);
+         saveEntity(ResubDetEntity1, "BRRS_M_RPD_RESUB_DETAIL1", true);
+         saveEntity(ResubDetEntity2, "BRRS_M_RPD_RESUB_DETAIL2", true);
+         saveEntity(ResubDetEntity3, "BRRS_M_RPD_RESUB_DETAIL3", true);
+         saveEntity(ResubDetEntity4, "BRRS_M_RPD_RESUB_DETAIL4", true);
+         saveEntity(ResubDetEntity5, "BRRS_M_RPD_RESUB_DETAIL5", true);
+         saveEntity(ResubDetEntity6, "BRRS_M_RPD_RESUB_DETAIL6", true);
+         saveEntity(ResubDetEntity7, "BRRS_M_RPD_RESUB_DETAIL7", true);
+         saveEntity(ResubDetEntity8, "BRRS_M_RPD_RESUB_DETAIL8", true);
+         saveEntity(ResubDetEntity9, "BRRS_M_RPD_RESUB_DETAIL9", true);
 
          System.out.println("Saved archival version successfully: " + newVersion);
 
@@ -54707,16 +54708,16 @@ return out.toByteArray();
 //
 //	}
 
-	List<BRRS_M_RPD_Resub_Summary_Entity1> dataList1 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE1", BRRS_M_RPD_Resub_Summary_Entity1.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity2> dataList2 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE2", BRRS_M_RPD_Resub_Summary_Entity2.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity3> dataList3 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE3", BRRS_M_RPD_Resub_Summary_Entity3.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity4> dataList4 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE4", BRRS_M_RPD_Resub_Summary_Entity4.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity5> dataList5 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE5", BRRS_M_RPD_Resub_Summary_Entity5.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity6> dataList6 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE6", BRRS_M_RPD_Resub_Summary_Entity6.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity7> dataList7 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE7", BRRS_M_RPD_Resub_Summary_Entity7.class);
-	List<BRRS_M_RPD_Resub_Summary_Entity8> dataList8 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE8", BRRS_M_RPD_Resub_Summary_Entity8.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity1> dataList1 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY1", BRRS_M_RPD_Resub_Summary_Entity1.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity2> dataList2 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY2", BRRS_M_RPD_Resub_Summary_Entity2.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity3> dataList3 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY3", BRRS_M_RPD_Resub_Summary_Entity3.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity4> dataList4 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY4", BRRS_M_RPD_Resub_Summary_Entity4.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity5> dataList5 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY5", BRRS_M_RPD_Resub_Summary_Entity5.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity6> dataList6 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY6", BRRS_M_RPD_Resub_Summary_Entity6.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity7> dataList7 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY7", BRRS_M_RPD_Resub_Summary_Entity7.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity8> dataList8 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY8", BRRS_M_RPD_Resub_Summary_Entity8.class);
 
-	List<BRRS_M_RPD_Resub_Summary_Entity9> dataList9 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE9", BRRS_M_RPD_Resub_Summary_Entity9.class);
+	List<BRRS_M_RPD_Resub_Summary_Entity9> dataList9 = getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY9", BRRS_M_RPD_Resub_Summary_Entity9.class);
 
 	if (dataList1.isEmpty()) {
 		logger.warn("Service: No data found for M_RPD report. Returning empty result.");
@@ -83251,15 +83252,15 @@ return out.toByteArray();
 	public byte[] getExcel_Email_M_RPDExcelResub(String filename,String reportId, String fromdate, String todate, String currency, String dtltype,String type,String format,BigDecimal version) throws Exception
 	{
 		  
-		List<BRRS_M_RPD_Resub_Summary_Entity1> dataList1 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE1", BRRS_M_RPD_Resub_Summary_Entity1.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity2> dataList2 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE2", BRRS_M_RPD_Resub_Summary_Entity2.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity3> dataList3 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE3", BRRS_M_RPD_Resub_Summary_Entity3.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity4> dataList4 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE4", BRRS_M_RPD_Resub_Summary_Entity4.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity5> dataList5 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE5", BRRS_M_RPD_Resub_Summary_Entity5.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity6> dataList6 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE6", BRRS_M_RPD_Resub_Summary_Entity6.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity7> dataList7 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE7", BRRS_M_RPD_Resub_Summary_Entity7.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity8> dataList8 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE8", BRRS_M_RPD_Resub_Summary_Entity8.class) ;
-		List<BRRS_M_RPD_Resub_Summary_Entity9> dataList9 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARYTABLE9", BRRS_M_RPD_Resub_Summary_Entity9.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity1> dataList1 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY1", BRRS_M_RPD_Resub_Summary_Entity1.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity2> dataList2 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY2", BRRS_M_RPD_Resub_Summary_Entity2.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity3> dataList3 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY3", BRRS_M_RPD_Resub_Summary_Entity3.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity4> dataList4 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY4", BRRS_M_RPD_Resub_Summary_Entity4.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity5> dataList5 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY5", BRRS_M_RPD_Resub_Summary_Entity5.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity6> dataList6 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY6", BRRS_M_RPD_Resub_Summary_Entity6.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity7> dataList7 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY7", BRRS_M_RPD_Resub_Summary_Entity7.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity8> dataList8 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY8", BRRS_M_RPD_Resub_Summary_Entity8.class) ;
+		List<BRRS_M_RPD_Resub_Summary_Entity9> dataList9 =getdatabydateListarchival(dateformat.parse(todate), version, "BRRS_M_RPD_RESUB_SUMMARY9", BRRS_M_RPD_Resub_Summary_Entity9.class) ;
 
 			if (dataList1.isEmpty()) {
 				logger.warn("Service: No data found for M_RPD report. Returning empty result.");
@@ -85149,36 +85150,43 @@ return out.toByteArray();
 			this.mappedClass = mappedClass;
 		}
 
-		@Override
-		public T mapRow(ResultSet rs, int rowNum) throws SQLException {
-			try {
-				T obj = mappedClass.getDeclaredConstructor().newInstance();
-				java.sql.ResultSetMetaData metaData = rs.getMetaData();
-				int columnCount = metaData.getColumnCount();
-				for (int i = 1; i <= columnCount; i++) {
-					String columnName = metaData.getColumnName(i);
-					Object value = rs.getObject(columnName);
-					if (value == null) {
-						continue;
-					}
-					String setterName = "set" + columnName.toUpperCase();
-					String cleanSetterName = setterName.replace("_", "");
-					for (java.lang.reflect.Method method : mappedClass.getMethods()) {
-						String cleanMethodName = method.getName().replace("_", "");
-						if (cleanMethodName.equalsIgnoreCase(cleanSetterName) && method.getParameterCount() == 1) {
-							Class<?> paramType = method.getParameterTypes()[0];
-							Object convertedValue = convertValue(value, paramType);
-							method.invoke(obj, convertedValue);
-							break;
-						}
-					}
-				}
-				return obj;
-			} catch (Exception e) {
-				throw new SQLException("Error mapping row for " + mappedClass.getSimpleName(), e);
-			}
-		}
-
+	@Override
+public T mapRow(ResultSet rs, int rowNum) throws SQLException {
+    java.sql.ResultSetMetaData md = rs.getMetaData();
+    try {
+        T obj = mappedClass.getDeclaredConstructor().newInstance();
+        for (int i = 1; i <= md.getColumnCount(); i++) {
+            String col = md.getColumnName(i);
+            String clean = ("set" + col).replace("_", "");
+            for (java.lang.reflect.Method m : mappedClass.getMethods()) {
+                if (m.getParameterCount() != 1
+                        || !m.getName().replace("_", "").equalsIgnoreCase(clean)) continue;
+                Class<?> pt = m.getParameterTypes()[0];
+                Object v;
+                if (java.util.Date.class.isAssignableFrom(pt)) {
+                    java.sql.Timestamp ts = rs.getTimestamp(i);   // handles DATE and TIMESTAMP
+                    v = (ts == null) ? null : new Date(ts.getTime());
+                } else {
+                    v = convertValue(rs.getObject(i), pt);
+                }
+                if (v == null) break;
+                try {
+                    m.invoke(obj, v);
+                } catch (IllegalArgumentException ex) {
+                    throw new SQLException("Column " + col + " (" + md.getColumnTypeName(i)
+                        + ", value " + v.getClass().getName() + ") -> "
+                        + m.getName() + "(" + pt.getName() + ")", ex);
+                }
+                break;
+            }
+        }
+        return obj;
+    } catch (SQLException e) {
+        throw e;
+    } catch (Exception e) {
+        throw new SQLException("Error mapping row for " + mappedClass.getSimpleName(), e);
+    }
+}
 		private Object convertValue(Object value, Class<?> targetType) {
 			if (value == null) {
 				return null;
@@ -85251,10 +85259,10 @@ return out.toByteArray();
 	// FETCH DATA WITH VERSION ALL
 	// ------------------------------
 	private <T> List<T> getdatabydateListWithVersion(String tableName, Class<T> clazz) {
-		String sql = "SELECT * FROM " + tableName + " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE ASC";
-		return jdbcTemplate.query(sql, new GenericRowMapper<>(clazz));
+	    String sql = "SELECT * FROM " + tableName +
+	                 " WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE ASC";
+	    return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(clazz));
 	}
-
 	// ------------------------------
 	// FETCH ARCHIVAL VERSION FOR COMBO BOX
 	// ------------------------------
@@ -85315,7 +85323,7 @@ return out.toByteArray();
 					} else if ("REPORTVERSION".equalsIgnoreCase(propName)) {
 						columnName = "REPORT_VERSION";
 					} else if ("REPORTRESUBDATE".equalsIgnoreCase(propName)) {
-						columnName = "REPORT_RESUB_DATE";
+						columnName = "REPORT_RESUBDATE";
 					}
 
 					Object val = method.invoke(entity);
@@ -85907,7 +85915,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity1 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;
     private String REPORT_FREQUENCY;
     private String REPORT_CODE;
@@ -89230,7 +89238,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity2 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -93212,7 +93220,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity3 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	  private Date reportResubDate;
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -97194,7 +97202,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity4 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;	
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -101176,7 +101184,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity5 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -105156,7 +105164,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity6 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -109136,7 +109144,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity7 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -113117,7 +113125,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity8 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -117110,7 +117118,7 @@ public static class BRRS_M_RPD_Archival_Detail_Entity9 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -121038,7 +121046,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity1 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;
     private String REPORT_FREQUENCY;
     private String REPORT_CODE;
@@ -124361,7 +124369,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity2 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -128344,7 +128352,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity3 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	  private Date reportResubDate;
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -132326,7 +132334,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity4 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;	
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -136308,7 +136316,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity5 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -140288,7 +140296,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity6 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -144268,7 +144276,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity7 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -148249,7 +148257,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity8 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -152242,7 +152250,7 @@ public static class BRRS_M_RPD_Archival_Summary_Entity9 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -156170,7 +156178,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity1 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;
     private String REPORT_FREQUENCY;
     private String REPORT_CODE;
@@ -159493,7 +159501,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity2 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -163475,7 +163483,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity3 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	  private Date reportResubDate;
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -167457,7 +167465,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity4 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;	
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -171439,7 +171447,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity5 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -175419,7 +175427,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity6 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -179399,7 +179407,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity7 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -183380,7 +183388,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity8 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -187373,7 +187381,7 @@ public static class BRRS_M_RPD_Resub_Detail_Entity9 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -191301,7 +191309,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity1 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;
     private String REPORT_FREQUENCY;
     private String REPORT_CODE;
@@ -194624,7 +194632,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity2 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -198607,7 +198615,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity3 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	  private Date reportResubDate;
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -202589,7 +202597,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity4 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;	
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -206571,7 +206579,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity5 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -210551,7 +210559,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity6 {
 		@Column(name = "REPORT_VERSION")
 		private BigDecimal reportVersion;
 		  @Column(name = "REPORT_RESUBDATE")
-		    @Temporal(TemporalType.TIMESTAMP)
+		    
 		    private Date reportResubDate;
 		    private String REPORT_FREQUENCY;
 		    private String REPORT_CODE;
@@ -214531,7 +214539,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity7 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -218512,7 +218520,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity8 {
 	@Column(name = "REPORT_VERSION")
 	private BigDecimal reportVersion;
 	  @Column(name = "REPORT_RESUBDATE")
-	    @Temporal(TemporalType.TIMESTAMP)
+	    
 	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;
@@ -222505,7 +222513,7 @@ public static class BRRS_M_RPD_Resub_Summary_Entity9 {
    	@Column(name = "REPORT_VERSION")
    	private BigDecimal reportVersion;
    	  @Column(name = "REPORT_RESUBDATE")
-   	    @Temporal(TemporalType.TIMESTAMP)
+   	    
    	    private Date reportResubDate;	
 	    private String REPORT_FREQUENCY;
 	    private String REPORT_CODE;

@@ -134,6 +134,30 @@ public class BRRS_Q_LARADV_ReportService {
 		return count != null ? count : 0;
 	}
 
+	/**
+	 * Latest resubmission version already stored for the given report date (null if
+	 * none).
+	 */
+	private BigDecimal getLatestResubVersion(Date reportDate) {
+		return jdbcTemplate.queryForObject(
+				"SELECT MAX(REPORT_VERSION) FROM BRRS_Q_LARADV_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ?",
+				new Object[] { reportDate }, BigDecimal.class);
+	}
+
+	private Q_LARADV_Resub_Summary_Entity findResubSummaryBySno(Long sno) {
+		List<Q_LARADV_Resub_Summary_Entity> list = jdbcTemplate.query(
+				"SELECT * FROM BRRS_Q_LARADV_RESUB_SUMMARYTABLE WHERE SNO = ?", new Object[] { sno },
+				new Q_LARADVResubSummaryRowMapper());
+		return list.isEmpty() ? null : list.get(0);
+	}
+
+	private int countResubDetailBySno(Long sno) {
+		Integer count = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM BRRS_Q_LARADV_RESUB_DETAILTABLE WHERE SNO = ?", new Object[] { sno },
+				Integer.class);
+		return count != null ? count : 0;
+	}
+
 	// =========================================================
 	// JDBC WRITE METHODS
 	// =========================================================
@@ -212,6 +236,79 @@ public class BRRS_Q_LARADV_ReportService {
 		}
 	}
 
+	private void insertResubSummary(Q_LARADV_Resub_Summary_Entity e) {
+		jdbcTemplate.update("INSERT INTO BRRS_Q_LARADV_RESUB_SUMMARYTABLE "
+				+ "(SNO, GROUP_NAME, CUSTOMER_GROUP_NAME, SECTOR_TYPE, FACILITY_TYPE, ORIGINAL_AMOUNT, "
+				+ "UTILISATION_OUTSTANDING_BALANCE, EFFECTIVE_DATE, REPAYMENT_PERIOD, PERFORMANCE_STATUS, "
+				+ "SECURITY_DETAILS, BOARD_APPROVAL, INTEREST_RATE, OUTSTANDING_BALANCE_PERCENT, LIMIT_PERCENT, "
+				+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, "
+				+ "ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+				+ "VALUES (BRRS_Q_LARADV_RESUB_SUMMARYTABLE_SNO_SEQ.NEXTVAL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				e.getGroupName(), e.getCustomerGroupName(), e.getSectorType(), e.getFacilityType(),
+				e.getOriginalAmount(), e.getUtilisationOutstandingBalance(), e.getEffectiveDate(),
+				e.getRepaymentPeriod(), e.getPerformanceStatus(), e.getSecurityDetails(), e.getBoardApproval(),
+				e.getInterestRate(), e.getOutstandingBalancePercent(), e.getLimitPercent(), e.getReportDate(),
+				e.getReportVersion(), e.getReportFrequency(), e.getReportCode(), e.getReportDesc(), e.getEntityFlg(),
+				e.getModifyFlg(), e.getDelFlg(), e.getReportResubdate());
+	}
+
+	private void insertResubDetail(Q_LARADV_Resub_Detail_Entity e) {
+		jdbcTemplate.update("INSERT INTO BRRS_Q_LARADV_RESUB_DETAILTABLE "
+				+ "(SNO, GROUP_NAME, CUSTOMER_GROUP_NAME, SECTOR_TYPE, FACILITY_TYPE, ORIGINAL_AMOUNT, "
+				+ "UTILISATION_OUTSTANDING_BALANCE, EFFECTIVE_DATE, REPAYMENT_PERIOD, PERFORMANCE_STATUS, "
+				+ "SECURITY_DETAILS, BOARD_APPROVAL, INTEREST_RATE, OUTSTANDING_BALANCE_PERCENT, LIMIT_PERCENT, "
+				+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, "
+				+ "ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+				+ "VALUES (BRRS_Q_LARADV_RESUB_DETAILTABLE_SNO_SEQ.NEXTVAL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				e.getGroupName(), e.getCustomerGroupName(), e.getSectorType(), e.getFacilityType(),
+				e.getOriginalAmount(), e.getUtilisationOutstandingBalance(), e.getEffectiveDate(),
+				e.getRepaymentPeriod(), e.getPerformanceStatus(), e.getSecurityDetails(), e.getBoardApproval(),
+				e.getInterestRate(), e.getOutstandingBalancePercent(), e.getLimitPercent(), e.getReportDate(),
+				e.getReportVersion(), e.getReportFrequency(), e.getReportCode(), e.getReportDesc(), e.getEntityFlg(),
+				e.getModifyFlg(), e.getDelFlg(), e.getReportResubdate());
+	}
+
+	private void updateResubSummaryBySno(Q_LARADV_Resub_Summary_Entity e) {
+		jdbcTemplate.update(
+				"UPDATE BRRS_Q_LARADV_RESUB_SUMMARYTABLE SET "
+						+ "GROUP_NAME=?, CUSTOMER_GROUP_NAME=?, SECTOR_TYPE=?, FACILITY_TYPE=?, "
+						+ "ORIGINAL_AMOUNT=?, UTILISATION_OUTSTANDING_BALANCE=?, EFFECTIVE_DATE=?, "
+						+ "REPAYMENT_PERIOD=?, PERFORMANCE_STATUS=?, SECURITY_DETAILS=?, BOARD_APPROVAL=?, "
+						+ "INTEREST_RATE=?, OUTSTANDING_BALANCE_PERCENT=?, LIMIT_PERCENT=? WHERE SNO=?",
+				e.getGroupName(), e.getCustomerGroupName(), e.getSectorType(), e.getFacilityType(),
+				e.getOriginalAmount(), e.getUtilisationOutstandingBalance(), e.getEffectiveDate(),
+				e.getRepaymentPeriod(), e.getPerformanceStatus(), e.getSecurityDetails(), e.getBoardApproval(),
+				e.getInterestRate(), e.getOutstandingBalancePercent(), e.getLimitPercent(), e.getSno());
+	}
+
+	private void upsertResubDetailBySno(Q_LARADV_Resub_Detail_Entity e) {
+		if (countResubDetailBySno(e.getSno()) > 0) {
+			jdbcTemplate.update("UPDATE BRRS_Q_LARADV_RESUB_DETAILTABLE SET "
+					+ "GROUP_NAME=?, CUSTOMER_GROUP_NAME=?, SECTOR_TYPE=?, FACILITY_TYPE=?, "
+					+ "ORIGINAL_AMOUNT=?, UTILISATION_OUTSTANDING_BALANCE=?, EFFECTIVE_DATE=?, "
+					+ "REPAYMENT_PERIOD=?, PERFORMANCE_STATUS=?, SECURITY_DETAILS=?, BOARD_APPROVAL=?, "
+					+ "INTEREST_RATE=?, OUTSTANDING_BALANCE_PERCENT=?, LIMIT_PERCENT=?, MODIFY_FLG=? WHERE SNO=?",
+					e.getGroupName(), e.getCustomerGroupName(), e.getSectorType(), e.getFacilityType(),
+					e.getOriginalAmount(), e.getUtilisationOutstandingBalance(), e.getEffectiveDate(),
+					e.getRepaymentPeriod(), e.getPerformanceStatus(), e.getSecurityDetails(), e.getBoardApproval(),
+					e.getInterestRate(), e.getOutstandingBalancePercent(), e.getLimitPercent(), e.getModifyFlg(),
+					e.getSno());
+		} else {
+			jdbcTemplate.update("INSERT INTO BRRS_Q_LARADV_RESUB_DETAILTABLE "
+					+ "(SNO, GROUP_NAME, CUSTOMER_GROUP_NAME, SECTOR_TYPE, FACILITY_TYPE, ORIGINAL_AMOUNT, "
+					+ "UTILISATION_OUTSTANDING_BALANCE, EFFECTIVE_DATE, REPAYMENT_PERIOD, PERFORMANCE_STATUS, "
+					+ "SECURITY_DETAILS, BOARD_APPROVAL, INTEREST_RATE, OUTSTANDING_BALANCE_PERCENT, LIMIT_PERCENT, "
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, "
+					+ "ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", e.getSno(),
+					e.getGroupName(), e.getCustomerGroupName(), e.getSectorType(), e.getFacilityType(),
+					e.getOriginalAmount(), e.getUtilisationOutstandingBalance(), e.getEffectiveDate(),
+					e.getRepaymentPeriod(), e.getPerformanceStatus(), e.getSecurityDetails(), e.getBoardApproval(),
+					e.getInterestRate(), e.getOutstandingBalancePercent(), e.getLimitPercent(), e.getReportDate(),
+					e.getReportVersion(), e.getReportFrequency(), e.getReportCode(), e.getReportDesc(),
+					e.getEntityFlg(), e.getModifyFlg(), e.getDelFlg(), e.getReportResubdate());
+		}
+	}
 	// =========================================================
 	// SERVICE METHODS
 	// =========================================================
@@ -244,7 +341,8 @@ public class BRRS_Q_LARADV_ReportService {
 			System.out.println("DATE      : " + d1);
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
-
+		
+			
 			// ===========================================================
 			// SUMMARY SECTION
 			// ===========================================================
@@ -266,6 +364,8 @@ public class BRRS_Q_LARADV_ReportService {
 
 				mv.addObject("displaymode", "resubSummary");
 				mv.addObject("reportsummary", T1Master);
+				mv.addObject("type", type);
+				mv.addObject("version", version);
 			}
 
 			// ---------- CASE 3: NORMAL ----------
@@ -664,6 +764,64 @@ public class BRRS_Q_LARADV_ReportService {
 			return out.toByteArray();
 		}
 	}
+	// =========================================================
+	// FIND (used by modify screen)
+	// =========================================================
+
+	/**
+	 * Resub row converted to the form entity so the same modify page can be reused.
+	 */
+	public Q_LARADV_Summary_Entity findResubById(Long id) {
+
+		Q_LARADV_Resub_Summary_Entity r = findResubSummaryBySno(id);
+		if (r == null) {
+			return null;
+		}
+
+		Q_LARADV_Summary_Entity form = new Q_LARADV_Summary_Entity();
+		form.setSno(r.getSno());
+		form.setGroupName(r.getGroupName());
+		form.setCustomerGroupName(r.getCustomerGroupName());
+		form.setSectorType(r.getSectorType());
+		form.setFacilityType(r.getFacilityType());
+		form.setOriginalAmount(r.getOriginalAmount());
+		form.setUtilisationOutstandingBalance(r.getUtilisationOutstandingBalance());
+		form.setEffectiveDate(r.getEffectiveDate());
+		form.setRepaymentPeriod(r.getRepaymentPeriod());
+		form.setPerformanceStatus(r.getPerformanceStatus());
+		form.setSecurityDetails(r.getSecurityDetails());
+		form.setBoardApproval(r.getBoardApproval());
+		form.setInterestRate(r.getInterestRate());
+		form.setOutstandingBalancePercent(r.getOutstandingBalancePercent());
+		form.setLimitPercent(r.getLimitPercent());
+		form.setReportDate(r.getReportDate());
+		form.setReportVersion(r.getReportVersion());
+		return form;
+	}
+
+	// =========================================================
+	// TYPE SWITCH (controller calls these)
+	// =========================================================
+
+	public void saveQlaradv(Q_LARADV_Summary_Entity summary, String type) {
+		if ("RESUB".equalsIgnoreCase(type)) {
+			saveQlaradvResub(summary);
+		} else {
+			saveQlaradv(summary);
+		}
+	}
+
+	public void updateQlaradv(Q_LARADV_Summary_Entity summary, String type) {
+		if ("RESUB".equalsIgnoreCase(type)) {
+			updateQlaradvResub(summary);
+		} else {
+			updateQlaradv(summary);
+		}
+	}
+
+	// =========================================================
+	// NORMAL
+	// =========================================================
 
 	public void saveQlaradv(Q_LARADV_Summary_Entity summary) {
 
@@ -688,9 +846,7 @@ public class BRRS_Q_LARADV_ReportService {
 		detail.setBoardApproval(summary.getBoardApproval());
 
 		detail.setInterestRate(summary.getInterestRate());
-
 		detail.setOutstandingBalancePercent(summary.getOutstandingBalancePercent());
-
 		detail.setLimitPercent(summary.getLimitPercent());
 
 		detail.setReportDate(summary.getReportDate());
@@ -732,34 +888,199 @@ public class BRRS_Q_LARADV_ReportService {
 
 		detail.setGroupName(summary.getGroupName());
 		detail.setCustomerGroupName(summary.getCustomerGroupName());
-
 		detail.setSectorType(summary.getSectorType());
-
 		detail.setFacilityType(summary.getFacilityType());
 
 		detail.setOriginalAmount(summary.getOriginalAmount());
-
 		detail.setUtilisationOutstandingBalance(summary.getUtilisationOutstandingBalance());
 
 		detail.setEffectiveDate(summary.getEffectiveDate());
-
 		detail.setRepaymentPeriod(summary.getRepaymentPeriod());
-
 		detail.setPerformanceStatus(summary.getPerformanceStatus());
-
 		detail.setSecurityDetails(summary.getSecurityDetails());
-
 		detail.setBoardApproval(summary.getBoardApproval());
 
 		detail.setInterestRate(summary.getInterestRate());
-
 		detail.setOutstandingBalancePercent(summary.getOutstandingBalancePercent());
-
 		detail.setLimitPercent(summary.getLimitPercent());
+
+		// Needed only if the upsert has to INSERT a missing detail row
+		detail.setReportDate(existingSummary.getReportDate());
+		detail.setReportVersion(existingSummary.getReportVersion());
+		detail.setReportFrequency(existingSummary.getReportFrequency());
+		detail.setReportCode(existingSummary.getReportCode());
+		detail.setReportDesc(existingSummary.getReportDesc());
+		detail.setEntityFlg(existingSummary.getEntityFlg());
+		detail.setDelFlg(existingSummary.getDelFlg());
+		detail.setReportResubdate(existingSummary.getReportResubdate());
 
 		detail.setModifyFlg("Y");
 
 		upsertDetailBySno(detail);
+	}
+
+	// =========================================================
+	// RESUB
+	// =========================================================
+
+	public void saveQlaradvResub(Q_LARADV_Summary_Entity summary) {
+
+		// Build Resub Summary Entity
+		Q_LARADV_Resub_Summary_Entity resubSummary = new Q_LARADV_Resub_Summary_Entity();
+
+		resubSummary.setGroupName(summary.getGroupName());
+		resubSummary.setCustomerGroupName(summary.getCustomerGroupName());
+		resubSummary.setSectorType(summary.getSectorType());
+		resubSummary.setFacilityType(summary.getFacilityType());
+
+		resubSummary.setOriginalAmount(summary.getOriginalAmount());
+		resubSummary.setUtilisationOutstandingBalance(summary.getUtilisationOutstandingBalance());
+
+		resubSummary.setEffectiveDate(summary.getEffectiveDate());
+		resubSummary.setRepaymentPeriod(summary.getRepaymentPeriod());
+		resubSummary.setPerformanceStatus(summary.getPerformanceStatus());
+		resubSummary.setSecurityDetails(summary.getSecurityDetails());
+		resubSummary.setBoardApproval(summary.getBoardApproval());
+
+		resubSummary.setInterestRate(summary.getInterestRate());
+		resubSummary.setOutstandingBalancePercent(summary.getOutstandingBalancePercent());
+		resubSummary.setLimitPercent(summary.getLimitPercent());
+
+		resubSummary.setReportDate(summary.getReportDate());
+
+		// Resub rows need a version, otherwise the resub view (date + version) won't
+		// find them
+		BigDecimal version = summary.getReportVersion();
+		if (version == null && summary.getReportDate() != null) {
+			version = getLatestResubVersion(summary.getReportDate());
+		}
+		resubSummary.setReportVersion(version);
+
+		resubSummary.setReportFrequency(summary.getReportFrequency());
+		resubSummary.setReportCode(summary.getReportCode());
+		resubSummary.setReportDesc(summary.getReportDesc());
+
+		resubSummary.setEntityFlg(summary.getEntityFlg());
+		resubSummary.setModifyFlg(summary.getModifyFlg());
+		resubSummary.setDelFlg(summary.getDelFlg());
+
+		resubSummary.setReportResubdate(new Date());
+
+		// Save Resub Summary Table
+		insertResubSummary(resubSummary);
+
+		// Copy to Resub Detail Entity
+		Q_LARADV_Resub_Detail_Entity resubDetail = new Q_LARADV_Resub_Detail_Entity();
+
+		resubDetail.setGroupName(resubSummary.getGroupName());
+		resubDetail.setCustomerGroupName(resubSummary.getCustomerGroupName());
+		resubDetail.setSectorType(resubSummary.getSectorType());
+		resubDetail.setFacilityType(resubSummary.getFacilityType());
+
+		resubDetail.setOriginalAmount(resubSummary.getOriginalAmount());
+		resubDetail.setUtilisationOutstandingBalance(resubSummary.getUtilisationOutstandingBalance());
+
+		resubDetail.setEffectiveDate(resubSummary.getEffectiveDate());
+		resubDetail.setRepaymentPeriod(resubSummary.getRepaymentPeriod());
+		resubDetail.setPerformanceStatus(resubSummary.getPerformanceStatus());
+		resubDetail.setSecurityDetails(resubSummary.getSecurityDetails());
+		resubDetail.setBoardApproval(resubSummary.getBoardApproval());
+
+		resubDetail.setInterestRate(resubSummary.getInterestRate());
+		resubDetail.setOutstandingBalancePercent(resubSummary.getOutstandingBalancePercent());
+		resubDetail.setLimitPercent(resubSummary.getLimitPercent());
+
+		resubDetail.setReportDate(resubSummary.getReportDate());
+		resubDetail.setReportVersion(resubSummary.getReportVersion());
+		resubDetail.setReportFrequency(resubSummary.getReportFrequency());
+		resubDetail.setReportCode(resubSummary.getReportCode());
+		resubDetail.setReportDesc(resubSummary.getReportDesc());
+
+		resubDetail.setEntityFlg(resubSummary.getEntityFlg());
+		resubDetail.setModifyFlg(resubSummary.getModifyFlg());
+		resubDetail.setDelFlg(resubSummary.getDelFlg());
+
+		resubDetail.setReportResubdate(resubSummary.getReportResubdate());
+
+		// Save Resub Detail Table
+		insertResubDetail(resubDetail);
+	}
+
+	public void updateQlaradvResub(Q_LARADV_Summary_Entity summary) {
+
+		// ==========================
+		// UPDATE RESUB SUMMARY TABLE
+		// ==========================
+
+		Q_LARADV_Resub_Summary_Entity existingSummary = findResubSummaryBySno(summary.getSno());
+		if (existingSummary == null) {
+			throw new RuntimeException("Resub Summary Record Not Found");
+		}
+
+		Q_LARADV_Resub_Summary_Entity resubSummary = new Q_LARADV_Resub_Summary_Entity();
+
+		resubSummary.setSno(summary.getSno());
+
+		resubSummary.setGroupName(summary.getGroupName());
+		resubSummary.setCustomerGroupName(summary.getCustomerGroupName());
+		resubSummary.setSectorType(summary.getSectorType());
+		resubSummary.setFacilityType(summary.getFacilityType());
+
+		resubSummary.setOriginalAmount(summary.getOriginalAmount());
+		resubSummary.setUtilisationOutstandingBalance(summary.getUtilisationOutstandingBalance());
+
+		resubSummary.setEffectiveDate(summary.getEffectiveDate());
+		resubSummary.setRepaymentPeriod(summary.getRepaymentPeriod());
+		resubSummary.setPerformanceStatus(summary.getPerformanceStatus());
+		resubSummary.setSecurityDetails(summary.getSecurityDetails());
+		resubSummary.setBoardApproval(summary.getBoardApproval());
+
+		resubSummary.setInterestRate(summary.getInterestRate());
+		resubSummary.setOutstandingBalancePercent(summary.getOutstandingBalancePercent());
+		resubSummary.setLimitPercent(summary.getLimitPercent());
+
+		updateResubSummaryBySno(resubSummary);
+
+		// ==========================
+		// UPDATE RESUB DETAIL TABLE
+		// ==========================
+
+		Q_LARADV_Resub_Detail_Entity resubDetail = new Q_LARADV_Resub_Detail_Entity();
+
+		resubDetail.setSno(summary.getSno());
+
+		resubDetail.setGroupName(summary.getGroupName());
+		resubDetail.setCustomerGroupName(summary.getCustomerGroupName());
+		resubDetail.setSectorType(summary.getSectorType());
+		resubDetail.setFacilityType(summary.getFacilityType());
+
+		resubDetail.setOriginalAmount(summary.getOriginalAmount());
+		resubDetail.setUtilisationOutstandingBalance(summary.getUtilisationOutstandingBalance());
+
+		resubDetail.setEffectiveDate(summary.getEffectiveDate());
+		resubDetail.setRepaymentPeriod(summary.getRepaymentPeriod());
+		resubDetail.setPerformanceStatus(summary.getPerformanceStatus());
+		resubDetail.setSecurityDetails(summary.getSecurityDetails());
+		resubDetail.setBoardApproval(summary.getBoardApproval());
+
+		resubDetail.setInterestRate(summary.getInterestRate());
+		resubDetail.setOutstandingBalancePercent(summary.getOutstandingBalancePercent());
+		resubDetail.setLimitPercent(summary.getLimitPercent());
+
+		// Not posted by the form. Taken from the stored row so the detail INSERT
+		// branch of the upsert never writes null report date / version.
+		resubDetail.setReportDate(existingSummary.getReportDate());
+		resubDetail.setReportVersion(existingSummary.getReportVersion());
+		resubDetail.setReportFrequency(existingSummary.getReportFrequency());
+		resubDetail.setReportCode(existingSummary.getReportCode());
+		resubDetail.setReportDesc(existingSummary.getReportDesc());
+		resubDetail.setEntityFlg(existingSummary.getEntityFlg());
+		resubDetail.setDelFlg(existingSummary.getDelFlg());
+		resubDetail.setReportResubdate(existingSummary.getReportResubdate());
+
+		resubDetail.setModifyFlg("Y");
+
+		upsertResubDetailBySno(resubDetail);
 	}
 
 	public List<Object[]> getQ_LARADVResub() {

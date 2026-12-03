@@ -31107,7 +31107,7 @@ public class BRRS_M_SRWA_12G_ReportService {
 	    try {
 
 	        StringBuilder columns = new StringBuilder(
-	                "INSERT INTO BRRS_M_SRWA_12G_RESUBTABLE_SUMMARY (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
+	                "INSERT INTO BRRS_M_SRWA_12G_RESUB_SUMMARYTABLE (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
 
 	        StringBuilder values = new StringBuilder(
 	                " VALUES (?,?,?,");
@@ -31157,7 +31157,7 @@ public class BRRS_M_SRWA_12G_ReportService {
 	    try {
 
 	        StringBuilder columns = new StringBuilder(
-	                "INSERT INTO BRRS_M_SRWA_12G_RESUBTABLE_DETAIL (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
+	                "INSERT INTO BRRS_M_SRWA_12G_RESUB_DETAILTABLE (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
 
 	        StringBuilder values = new StringBuilder(
 	                " VALUES (?,?,?,");
@@ -31344,7 +31344,7 @@ public class BRRS_M_SRWA_12G_ReportService {
 
 	    String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE "
 	               + "FROM BRRS_M_SRWA_12G_ARCHIVALTABLE_SUMMARY "
-	               + "ORDER BY REPORT_VERSION";
+	               + "ORDER BY REPORT_DATE";
 
 	    return jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] {
 	            rs.getDate("REPORT_DATE"),

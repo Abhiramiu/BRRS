@@ -152,7 +152,7 @@ public class BRRS_M_SRWA_12F_ReportService {
 
 	public List<M_SRWA_12F_Archival_Summary_Entity> getArchivalSummaryListWithVersion() {
 
-		String sql = "SELECT * FROM BRRS_M_SRWA_12F_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
+		String sql = "SELECT * FROM BRRS_M_SRWA_12F_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE ASC";
 
 		return jdbcTemplate.query(sql, new M_SRWA_12F_Archival_Summary_RowMapper());
 	}

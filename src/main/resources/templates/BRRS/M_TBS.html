@@ -401,25 +401,26 @@ PURPOSE		: BRRS MANUAL REPORT
 		}
 
 
-		function showdetails() {
-			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid}(
-	        dtltype='detail',
-	        fromdate=${fromdate},
-	        todate=${todate},
-	        type=${type},
-	        asondate=${asondate},
-	        version=${version}
-	    )}]]*/
-				location.href = Callurl;
+			function showdetails() {
+				 $('#loader').modal('show');
+				    var Callurl = /*[[@{'/Reports/' + ${reportid}(
+				        dtltype='detail',
+				        fromdate=${fromdate},
+				        todate=${todate},
+				        type=${type},
+				        asondate=${asondate},
+				        version=${version}
+				    )}]]*/
+				    location.href = Callurl;
 
 		}
+
 
 		function showsummary() {
-			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate})}]]*/
+				$('#loader').modal('show');
+				var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 				location.href = Callurl;
-		}
+			}
 
 
 	</script>
@@ -548,10 +549,20 @@ PURPOSE		: BRRS MANUAL REPORT
 
 		}
 		function closemodel() {
-			$('#alert').modal('hide');
-			$('#resultModal').modal('hide');
+					$("#resultModal").modal("hide");
+					$('#loader').modal('hide');
 
-		}
+					// Check if the success message is showing
+					const message = $("#resultModalBody").text();
+
+					if (message.includes("Resubmission Updated Successfully")) {
+						// ✅ Go back to the previous page
+						window.history.back();
+					} else {
+						// For other messages, just reload the same page
+						setTimeout(() => location.reload(), 300);
+					}
+				}
 		function showResultModal(title, message) {
 			// Set the text for the modal elements
 			$('#resultModalLabel').text(title);
@@ -1097,100 +1108,100 @@ PURPOSE		: BRRS MANUAL REPORT
 
 	</script>-->
 
-	<script>
-		function fileuploads(btn) {
+<script>
+	function fileuploads(btn) {
+		try {
+			const asondate = (btn && btn.getAttribute("data-todate")) || "";
 
-			try {
+			if (typeof calculateTotals === "function") {
+				calculateTotals();
+			}
 
-				const asondate = btn.getAttribute("data-todate");
-
-				$('#loader').modal('show');
-
-				if (typeof calculateTotals === "function") {
-					calculateTotals();
+			// Strip commas from numeric-looking text inputs before validation/submit
+			$("#fileupload input[type='text']").each(function () {
+				const val = $(this).val();
+				if (val && val.includes(",")) {
+					$(this).val(val.replace(/,/g, ""));
 				}
+			});
 
-				// Remove commas
-				$("#fileupload input[type='text']").each(function () {
-					const val = $(this).val();
-					if (val && val.includes(",")) {
-						$(this).val(val.replace(/,/g, ''));
-					}
-				});
-
+			if ($("#fileupload").length && typeof $("#fileupload").valid === "function") {
 				if (!$("#fileupload").valid()) {
-					$('#loader').modal('hide');
 					return;
 				}
-
-				// Get type from URL
-				const urlParams = new URLSearchParams(window.location.search);
-				const urlType = urlParams.get("type");
-
-				const isResub = urlType && urlType.toUpperCase() === 'RESUB';
-
-				// ✅ Use SERIALIZE (NOT FormData)
-				const formData =
-					$('#fileupload').serialize()
-					+ '&asondate=' + encodeURIComponent(asondate)
-					+ '&type=' + encodeURIComponent(urlType || '');
-
-				console.log("✅ Form data prepared");
-
-				let apiUrl = './M_TBSupdate';
-				if (isResub) {
-					apiUrl = './UpdateM_TBS_ReSub';
-				}
-
-				$.ajax({
-					url: apiUrl,
-					type: 'POST',
-					data: formData,
-					dataType: 'text',
-
-					success: function (response) {
-						$("#resultModalLabel").text("BRRS");
-						$("#resultModalBody").text(response);
-						$("#resultModal").modal("show");
-
-						$("#resultModal")
-							.off("hidden.bs.modal")
-							.on("hidden.bs.modal", function () {
-								if (isResub) {
-									window.location.href =
-										window.previousUrl
-											? window.previousUrl
-											: "/BRRS/Resubmission?rptcode= M_TBS";
-								}
-							});
-					},
-
-					error: function (jqXHR) {
-						console.log("Error response:", jqXHR.responseText);
-
-						$("#resultModalLabel").text("Error");
-						$("#resultModalBody").text(
-							"Update failed: " +
-							(jqXHR.responseText || "Unknown error")
-						);
-						$("#resultModal").modal("show");
-					},
-
-					complete: function () {
-						$('#loader').modal('hide');
-					}
-				});
-
-			} catch (error) {
-				$('#loader').modal('hide');
-				console.error("Error during file upload:", error);
 			}
+
+			const urlParams = new URLSearchParams(window.location.search);
+			const urlType = urlParams.get("type") || "";
+			const isResub = urlType.toUpperCase() === "RESUB";
+
+			const formData =
+				$("#fileupload").serialize() +
+				"&asondate=" + encodeURIComponent(asondate) +
+				"&type=" + encodeURIComponent(urlType);
+
+			const apiUrl = isResub ? "./UpdateM_TBS_ReSub" : "./M_TBSupdate";
+
+			if (btn) btn.disabled = true;
+			$("#loader").modal("show");
+
+			$.ajax({
+				url: apiUrl,
+				type: "POST",
+				data: formData,
+				dataType: "text",
+
+				success: function (response) {
+					$("#loader").modal("hide");
+					$("#resultModalLabel").text("BRRS");
+					$("#resultModalBody").text(response);
+					$("#resultModal").data("isResub", isResub).modal("show");
+				},
+
+				error: function (jqXHR) {
+					$("#loader").modal("hide");
+					console.error("Error response:", jqXHR.responseText);
+
+					$("#resultModalLabel").text("Error");
+					$("#resultModalBody").text(
+						"Update failed: " + (jqXHR.responseText || "Unknown error")
+					);
+					$("#resultModal").data("isResub", false).modal("show");
+				},
+
+				complete: function () {
+					if (btn) btn.disabled = false;
+				}
+			});
+		} catch (error) {
+			$("#loader").modal("hide");
+			if (btn) btn.disabled = false;
+			console.error("Error during file upload:", error);
 		}
+	}
+
+	function closemodel() {
+		const message = $("#resultModalBody").text();
+		const isResub = Boolean($("#resultModal").data("isResub"));
+
+		$("#resultModal").modal("hide");
+		$("#loader").modal("hide");
+
+		if (message.includes("Resubmission Updated Successfully")) {
+			if (window.previousUrl) {
+				window.location.href = window.previousUrl;
+			} else if (isResub) {
+				window.location.href = "/BRRS/Resubmission?rptcode=M_TBS";
+			} else {
+				window.history.back();
+			}
+		} else {
+			setTimeout(() => location.reload(), 300);
+		}
+	}
+</script>
 
 
-
-
-	</script>
 </head>
 
 
@@ -1247,10 +1258,16 @@ PURPOSE		: BRRS MANUAL REPORT
 
 						<!-- Buttons -->
 						<input type="hidden" id="selectedTab" th:value="${displaymode}">
-						<button type="button" class="custom-tab-btn" id="custom-tab-btnSummary" onclick="showsummary();"
-							th:if="${displaymode == 'Details' or displaymode == 'resubDetail'}">Summary</button>
-						<button type="button" class="custom-tab-btn" id="custom-tab-btnDetails" onclick="showdetails();"
-							th:if="${displaymode == 'summary' or displaymode == 'resubSummary'}">Details</button>
+						<!-- Buttons -->
+						<!-- DETAILS button (hide when dtltype = 'detail') -->
+						<button type="button" class="custom-tab-btn"
+							id="custom-tab-btnDetails" onclick="showdetails()"
+							th:if="${dtltype ne 'detail'}">Details</button>
+
+						<!-- SUMMARY button (show when dtltype = 'detail') -->
+						<button type="button" class="custom-tab-btn"
+							id="custom-tab-btnSummary" onclick="showsummary()"
+							th:if="${dtltype eq 'detail'}">Summary</button>
 
 
 						<!-- Modify button -->
@@ -1267,32 +1284,39 @@ PURPOSE		: BRRS MANUAL REPORT
 
 
 
-						<button type="button" class="custom-tab-btn" id="custom-tab-btnAdd"
-							th:if="${(displaymode == 'summary' or displaymode == 'detail') and role != 'M'}" th:attr="data-reportid=${reportid},
-						                   				 data-asondate=${asondate},
-						                   				 data-fromdate=${fromdate},
-						                    				 data-todate=${todate},
-						                    				 data-currency=${currency}, 
-						                    				 data-dtltype=${dtltype},
-						                    				 data-filename='M_TBS.xlsx',
-											 				 data-type=${type},
-											    			 data-version=${version}" onclick="downloadfile(this);">Format
-							<i class="fa fa-download"></i>
-						</button>
+							<button type="button" class="custom-tab-btn "
+													id="custom-tab-btnAdd" onclick="downloadfile(this)"
+													th:if="${(displaymode == 'summary' or displaymode == 'Details' or displaymode == 'resubSummary'or displaymode == 'resubDetail') and role != 'M'}"
+													th:attr="data-reportid=${reportid},
+							               data-asondate=${asondate},
+							               data-fromdate=${fromdate},
+							               data-todate=${todate},
+							               data-currency=${currency}, 
+							               data-dtltype=${dtltype},
+							               data-filename='M_TBS.xlsx',
+							               data-type=${type},
+							               data-version=${version != null ? version : ''}"
+													style="font-family: Arial; font-weight: bold;">
+													<i class="fa fa-download"></i> Format
+												</button>
 
-						<button type="button" class="custom-tab-btn" id="custom-tab-btnAdd"
-							th:if="${(displaymode == 'summary' or displaymode == 'detail') and role != 'M'}" th:attr="data-reportid=${reportid},
-												                   				 data-asondate=${asondate},
-												                   				 data-fromdate=${fromdate},
-												                    				 data-todate=${todate},
-												                    				 data-currency=${currency}, 
-												                    				 data-dtltype='email',
-												                    				 data-filename='EMAIL_M_TBS.xlsx',
-																	 				 data-type=${type},
-																					 data-format='email',
-																	    			 data-version=${version}" onclick="downloadfile(this);">Email
-							<i class="fa fa-download"></i>
-						</button>
+												<button type="button" class="custom-tab-btn "
+													id="custom-tab-btnAdd" onclick="downloadfile(this)"
+													th:if="${(displaymode == 'summary' or displaymode == 'Details' or displaymode == 'resubSummary'or displaymode == 'resubDetail') and role != 'M'}"
+													th:attr="data-reportid=${reportid},
+							        data-asondate=${asondate},
+							        data-fromdate=${fromdate},
+							        data-todate=${todate},
+							        data-currency=${currency}, 
+							        data-dtltype=${dtltype},
+							        data-filename='EMAIL_M_TBS.xlsx',
+							          data-type=${type},
+							        data-format='email',
+							        data-version=${version != null ? version : ''}"
+													style="font-family: Arial; font-weight: bold;">
+													<i class="fa fa-download"></i> Email
+
+												</button>
 						<div class="nav-item dropdown PDF-download-menu"
 							style="list-style: none; display: inline-block;"
 							th:if="${(displaymode == 'summary' or displaymode == 'resubSummary') and role != 'M'}">
@@ -4359,20 +4383,16 @@ PURPOSE		: BRRS MANUAL REPORT
 
 
 
-	<!-- Custom Alert/Result Modal (Matches your existing style) -->
-	<div class="modal fade" id="resultModal">
-		<div class="modal-dialog modal-dialog-centered">
+	<!-- Custom Alert/Result Modal -->
+	<div class="modal fade" id="resultModal" tabindex="-1" role="dialog" aria-labelledby="resultModalLabel" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered" role="document">
 			<div class="modal-content">
-				<!-- Your custom styled header -->
 				<div class="menu-title-header">
-					<div class="modal-title" id="resultModalLabel" style="text-align: center; color: white;">
-						<!-- Title will be set by JavaScript -->
-					</div>
+					<div class="modal-title" id="resultModalLabel" style="text-align: center; color: white;"></div>
 				</div>
 				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
 					<p id="resultModalBody"></p>
-					<!-- Your custom styled button -->
-					<button type="button" class="custom-tab-btn" onclick="closemodel()" data-dismiss="modal">OK</button>
+					<button type="button" class="custom-tab-btn" onclick="closemodel()">OK</button>
 				</div>
 			</div>
 		</div>

@@ -105,7 +105,7 @@ public class BRRS_M_INT_RATES_ReportService {
 
 	public List<M_INT_RATES_Archival_Summary_Entity> getArchivalSummaryWithVersionAll() {
 		return jdbcTemplate.query(
-				"SELECT * FROM BRRS_M_INT_RATES_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC",
+				"SELECT * FROM BRRS_M_INT_RATES_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE ASC",
 				new M_INT_RATESArchivalSummaryRowMapper());
 	}
 

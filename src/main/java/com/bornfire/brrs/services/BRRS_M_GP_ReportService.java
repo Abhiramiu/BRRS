@@ -104,7 +104,7 @@ public class BRRS_M_GP_ReportService {
 	public List<Object[]> get_M_GP_archival() {
 
 		String sql = "SELECT REPORT_DATE, REPORT_VERSION " + "FROM BRRS_M_GP_ARCHIVALTABLE_SUMMARY "
-				+ "ORDER BY REPORT_VERSION";
+				+ "ORDER BY REPORT_DATE";
 
 		return jdbcTemplate.query(sql,
 				(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION") });

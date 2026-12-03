@@ -282,7 +282,7 @@ public class BRRS_M_SEC_ReportService {
 	}
 
 	public List<BRRS_M_SEC_Archival_Summary_Entity1> getdatabydateListWithVersion1() {
-		String sql = "SELECT * FROM BRRS_M_SEC_ARCHIVALTABLE_SUMMARY1 WHERE report_version IS NOT NULL ORDER BY REPORT_DATE ASC";
+		String sql = "SELECT * FROM BRRS_M_SEC_ARCHIVALTABLE_SUMMARY1 WHERE report_version IS NOT NULL ORDER BY report_date ASC";
 		return jdbcTemplate.query(sql, new BRRS_M_SEC_Archival_Summary_RowMapper1());
 	}
 
@@ -6234,7 +6234,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -6570,7 +6570,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -6915,7 +6915,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -7893,7 +7893,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -9027,7 +9027,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -9363,7 +9363,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -9708,7 +9708,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -10686,7 +10686,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -11820,7 +11820,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -12147,7 +12147,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -12486,7 +12486,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -13464,7 +13464,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -14598,7 +14598,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -14934,7 +14934,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -15279,7 +15279,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -16257,7 +16257,7 @@ public class BRRS_M_SEC_ReportService {
 			// =========================
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("reportResubDate"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
 			obj.setReport_code(rs.getString("report_code"));
 			obj.setReport_desc(rs.getString("report_desc"));
@@ -18646,8 +18646,7 @@ public class BRRS_M_SEC_ReportService {
 					+ "R30_PRODUCT, R30_0_1Y_FT, R30_0_1Y_HTM, R30_0_1Y_TOTAL, R30_1_5Y_FT, R30_1_5Y_HTM, R30_1_5Y_TOTAL, R30_O5Y_FT, R30_O5Y_HTM, R30_O5Y_TOTAL, R30_T_FT, R30_T_HTM, R30_T_TOTAL, "
 					+ "R31_PRODUCT, R31_0_1Y_FT, R31_0_1Y_HTM, R31_0_1Y_TOTAL, R31_1_5Y_FT, R31_1_5Y_HTM, R31_1_5Y_TOTAL, R31_O5Y_FT, R31_O5Y_HTM, R31_O5Y_TOTAL, R31_T_FT, R31_T_HTM, R31_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
+					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";jdbcTemplate.update(sql,
 					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
 					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
 					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
@@ -18703,7 +18702,7 @@ public class BRRS_M_SEC_ReportService {
 					+ "R42_PRODUCT, R42_0_1Y_FT, R42_0_1Y_HTM, R42_0_1Y_TOTAL, R42_1_5Y_FT, R42_1_5Y_HTM, R42_1_5Y_TOTAL, R42_O5Y_FT, R42_O5Y_HTM, R42_O5Y_TOTAL, R42_T_FT, R42_T_HTM, R42_T_TOTAL, "
 					+ "R43_PRODUCT, R43_0_1Y_FT, R43_0_1Y_HTM, R43_0_1Y_TOTAL, R43_1_5Y_FT, R43_1_5Y_HTM, R43_1_5Y_TOTAL, R43_O5Y_FT, R43_O5Y_HTM, R43_O5Y_TOTAL, R43_T_FT, R43_T_HTM, R43_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 			jdbcTemplate.update(sql,
 					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
 					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),

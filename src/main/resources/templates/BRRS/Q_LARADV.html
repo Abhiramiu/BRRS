@@ -405,28 +405,23 @@ PURPOSE		: BRRS MANUAL REPORT
 		}
 
 
+		//to fetch summary from the database - called from the summary button
 		function showdetails() {
 			$('#loader').modal('show');
 			var Callurl = /*[[@{'/Reports/' + ${reportid}(
-	        dtltype='detail',
-	        fromdate=${fromdate},
-	        todate=${todate},
-	        type=${type},
-	        asondate=${asondate},
-	        version=${version}
-	    )}]]*/
+				        dtltype='detail',
+				        fromdate=${fromdate},
+				        todate=${todate},
+				        type=${type},
+				        asondate=${asondate},
+				        version=${version}
+				    )}]]*/
 				location.href = Callurl;
 
 		}
-
 		function showsummary() {
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (
-					dtltype='report', 
-					fromdate=${fromdate}, 
-					todate=${todate}, 
-					type=${type}, 
-					asondate=${asondate})}]]*/
+			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 				location.href = Callurl;
 		}
 
@@ -597,11 +592,10 @@ PURPOSE		: BRRS MANUAL REPORT
 	<script>
 		function edit_btn_submit(a) {
 			var srlno = a.getAttribute("id");
+			var type = a.getAttribute("data-type") || '';
 
-			var url = '/BRRS/Reports/BRRS_Q_LARADV/modify/' + srlno;
-			//alert(url);
-
-			location.href = url;
+			location.href = '/BRRS/Reports/BRRS_Q_LARADV/modify/' + srlno
+				+ '?type=' + encodeURIComponent(type);
 		}
 	</script>
 
@@ -614,47 +608,39 @@ PURPOSE		: BRRS MANUAL REPORT
 
 		function saveQlaradv() {
 
+			// type from hidden field, else from the URL (?type=RESUB)
+			var type = $("#qLaradvForm input[name='type']").val()
+				|| new URLSearchParams(window.location.search).get('type')
+				|| '';
+
+			var formData = $("#qLaradvForm").serializeArray()
+				.filter(function (f) {return f.name !== 'type';});
+			formData.push({name: 'type', value: type});
+
 			$('#loader').modal('show');
 
 			$.ajax({
-				url: './saveBRRSQlaradv',
+				url: '/BRRS/Reports/saveBRRSQlaradv',
 				type: 'POST',
-				data: $("#qLaradvForm").serialize(),
+				data: $.param(formData),
 
 				success: function (response) {
-
 					$('#loader').modal('hide');
 
 					if (response && response.toLowerCase().includes('success')) {
-
-						showSuccessPopup(
-							'BRRS',
-							response
-						);
-
+						showSuccessPopup('BRRS', response);   // "Resubmission Added Successfully" for RESUB
 					} else {
-
-						showSuccessPopup(
-							'Information',
-							response || 'No data saved.'
-						);
+						showSuccessPopup('Information', response || 'No data saved.');
 					}
 				},
 
 				error: function (xhr, status, error) {
-
 					$('#loader').modal('hide');
-
 					console.error("Save error:", error);
-
-					showSuccessPopup(
-						'Error',
-						xhr.responseText || 'Failed to save record. Please try again.'
-					);
+					showSuccessPopup('Error', xhr.responseText || 'Failed to save record. Please try again.');
 				}
 			});
 		}
-
 		$(function () {
 
 			$("#effectiveDate").datepicker({
@@ -681,65 +667,76 @@ PURPOSE		: BRRS MANUAL REPORT
 		}
 	</script>
 	<script>
+
+		let redirectUrlAfterClose = null;   // set after a successful update
+
+		function closemodel() {
+			$('#alert').modal('hide');
+			$("#resultModal").modal("hide");
+			$('#loader').modal('hide');
+
+			// After a successful modify -> go back to the previous page
+			if (redirectUrlAfterClose !== null) {
+				var url = redirectUrlAfterClose;
+				redirectUrlAfterClose = null;
+				if (url) {
+					window.location.href = url;
+				} else {
+					window.history.back();
+				}
+				return;
+			}
+
+			// Existing behaviour for other popups
+			if (!isDetailsModal) {
+				setTimeout(function () {
+					location.reload();
+				}, 300);
+			} else {
+				isDetailsModal = false;
+			}
+		}
+
 		function updateQlaradv() {
 
 			const previousUrl = document.referrer;
 
-			// Show loader
+			var type = $("#modifyQlaradvForm input[name='type']").val()
+				|| new URLSearchParams(window.location.search).get('type')
+				|| '';
+
+			var formData = $("#modifyQlaradvForm").serializeArray()
+				.filter(function (f) {return f.name !== 'type';});
+			formData.push({name: 'type', value: type});
+
 			$('#loader').modal('show');
 
 			$.ajax({
 				url: '/BRRS/Reports/updateBRRSQlaradv',
 				type: 'POST',
-				data: $("#modifyQlaradvForm").serialize(),
+				data: $.param(formData),
 
 				success: function (response) {
-
 					$('#loader').modal('hide');
 
-					// Show result in modal
 					if (response && response.toLowerCase().includes('success')) {
+						// "Resubmission Updated Successfully" for RESUB, otherwise "Record Updated Successfully"
+						redirectUrlAfterClose = previousUrl || '';
 						showResultModal('BRRS', response);
 					} else {
 						showResultModal('Information', response || 'No data updated.');
 					}
-
-					// Redirect after delay
-					setTimeout(function () {
-
-						if (previousUrl) {
-							window.location.href = previousUrl;
-						} else {
-							window.location.reload();
-						}
-
-					}, 3500);
 				},
 
 				error: function (xhr, status, error) {
-
 					$('#loader').modal('hide');
-
 					console.error("Update error:", error);
-
-					showResultModal(
-						'Error',
-						xhr.responseText || 'Failed to update record. Please try again.'
-					);
-
-					// Redirect after delay
-					setTimeout(function () {
-
-						if (previousUrl) {
-							window.location.href = previousUrl;
-						} else {
-							window.location.reload();
-						}
-
-					}, 3500);
+					// stay on the modify page so the user can correct and retry
+					showResultModal('Error', xhr.responseText || 'Failed to update record. Please try again.');
 				}
 			});
 		}
+
 	</script>
 
 	<script>
@@ -889,8 +886,10 @@ PURPOSE		: BRRS MANUAL REPORT
 							</div>
 						</div>
 
-						<a th:if="${(displaymode == 'summary' or displaymode == 'resubSummary') and (role == 'M' or role == 'MAN')}"
-							class="custom-tab-btn" th:href="@{/Reports/BRRS_Q_LARADV/add(asondate=${asondate})}">
+						<a th:if="${(displaymode == 'summary' or displaymode == 'resubSummary')
+						            and type != 'ARCHIVAL'
+						            and (role == 'M' or role == 'MAN')}" class="custom-tab-btn"
+							th:href="@{/Reports/BRRS_Q_LARADV/add(asondate=${asondate}, type=${type}, version=${version})}">
 							Add New Record
 						</a>
 					</div>
@@ -937,7 +936,7 @@ PURPOSE		: BRRS MANUAL REPORT
 								<thead>
 									<tr>
 										<th></th>
-										<th>S.No</th>
+										<!--<th>S.No</th>-->
 										<th>Customer / Group Borrowers</th>
 										<th>Facility Type</th>
 										<th>Original Amount</th>
@@ -958,15 +957,15 @@ PURPOSE		: BRRS MANUAL REPORT
 										<!-- MODIFY BUTTON INSIDE TABLE -->
 
 										<td>
-
-											<a th:if="${(displaymode == 'summary' or displaymode == 'resubSummary') and (role == 'M' or role == 'MAN')}"
-												th:attr="id=${data?.sno}" class="btn btn-sm btn-botswana-orange"
-												onclick="edit_btn_submit(this)">
+											<a th:if="${(displaymode == 'summary' or displaymode == 'resubSummary')
+											            and type != 'ARCHIVAL'
+											            and (role == 'M' or role == 'MAN')}" th:attr="id=${data?.sno}, data-type=${type}"
+												class="btn btn-sm btn-botswana-orange" onclick="edit_btn_submit(this)">
 												Modify
 											</a>
 
 										</td>
-										<td th:text="${data.sno}"></td>
+									<!--	<td th:text="${data.sno}"></td>-->
 										<td th:text="${data.customerGroupName}"></td>
 										<td th:text="${data.facilityType}"></td>
 										<td class="originalAmount" th:text="${data.originalAmount}"></td>
@@ -1002,11 +1001,12 @@ PURPOSE		: BRRS MANUAL REPORT
 				<div th:if="${displaymode == 'add'}" class="container-fluid" style="padding-top: 10px;">
 
 					<form id="qLaradvForm" th:object="${qLaradv}">
-
-						<div class="card">
-							<div class="card-header bg-primary text-white">
-								<h4 style="font-size: 18px;font-weight: bold;">Add BRRS Q LARADV</h4>
-							</div>
+						<input type="hidden" name="type" th:value="${type}" />
+						<input type="hidden" name="reportVersion" th:field="*{reportVersion}" />
+							<div class="card">
+								<div class="card-header bg-primary text-white">
+									<h4 style="font-size: 18px;font-weight: bold;">Add BRRS Q LARADV</h4>
+								</div>
 
 							<div class="card-body">
 
@@ -1114,7 +1114,7 @@ PURPOSE		: BRRS MANUAL REPORT
 					<form id="modifyQlaradvForm" th:object="${qLaradv}">
 						<!-- Hidden SNO -->
 						<input type="hidden" th:field="*{sno}" />
-
+						<input type="hidden" name="type" th:value="${type}" />
 						<div class="card">
 
 							<div class="card-header bg-primary text-white">

@@ -6797,85 +6797,97 @@ public class BRRS_ReportsController {
 	}
 
 	// Q_LARADV
-	// Add screen navigating
+		// Add screen navigating
 
-	// CONTROLLER METHOD FOR ADD SCREEN
+		// CONTROLLER METHOD FOR ADD SCREEN
 
-	@RequestMapping(value = "/BRRS_Q_LARADV/add", method = RequestMethod.GET)
-	public ModelAndView addScreen(
-			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate) {
+		@RequestMapping(value = "/BRRS_Q_LARADV/add", method = RequestMethod.GET)
+		public ModelAndView addScreen(@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+				@RequestParam(value = "type", required = false) String type,
+				@RequestParam(value = "version", required = false) BigDecimal version) {
 
-		System.out.println("asondate = " + asondate);
+			ModelAndView mv = new ModelAndView();
+			mv.setViewName("BRRS/Q_LARADV");
+			mv.addObject("displaymode", "add");
+			mv.addObject("type", type);
 
-		ModelAndView mv = new ModelAndView();
+			Q_LARADV_Summary_Entity entity = new Q_LARADV_Summary_Entity();
+			entity.setReportDate(asondate);
+			entity.setReportVersion(version);
 
-		mv.setViewName("BRRS/Q_LARADV");
-		mv.addObject("displaymode", "add");
-
-		Q_LARADV_Summary_Entity entity = new Q_LARADV_Summary_Entity();
-		entity.setReportDate(asondate);
-
-		mv.addObject("qLaradv", entity);
-
-		return mv;
-	}
-
-// CONTROLLER METHOD FOR MODIFY SCREEN
-
-	@RequestMapping(value = "/BRRS_Q_LARADV/modify/{id}", method = RequestMethod.GET)
-	public ModelAndView modifyScreen(@PathVariable Long id) {
-
-		System.out.println("came to modify navigation method");
-
-		ModelAndView mv = new ModelAndView();
-
-		Q_LARADV_Summary_Entity entity = BRRS_Q_LARADV_reportservice.findById(id);
-
-		mv.setViewName("BRRS/Q_LARADV");
-		mv.addObject("displaymode", "modify");
-		mv.addObject("qLaradv", entity);
-
-		return mv;
-	}
-
-//Add method
-	@PostMapping("/BRRS_Q_LARADV/saveBRRSQlaradv")
-	@ResponseBody
-	public ResponseEntity<String> saveBRRSQlaradv(@ModelAttribute Q_LARADV_Summary_Entity entity) {
-
-		try {
-
-			BRRS_Q_LARADV_reportservice.saveQlaradv(entity);
-
-			return ResponseEntity.ok("Record Saved Successfully");
-
-		} catch (Exception e) {
-
-			e.printStackTrace();
-
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Save Failed : " + e.getMessage());
-		}
-	}
-
-//Modify Saving Method
-	@PostMapping("/updateBRRSQlaradv")
-	@ResponseBody
-	public ResponseEntity<String> updateBRRSQlaradv(@ModelAttribute Q_LARADV_Summary_Entity entity) {
-
-		try {
-			System.out.println("CAME TO UPDATE METHOD");
-			BRRS_Q_LARADV_reportservice.updateQlaradv(entity);
-
-			return ResponseEntity.ok("Record Updated Successfully");
-
-		} catch (Exception e) {
-
-			e.printStackTrace();
-
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed : " + e.getMessage());
+			mv.addObject("qLaradv", entity);
+			return mv;
 		}
 
-	}
+		@PostMapping("/saveBRRSQlaradv")
+		@ResponseBody
+		public ResponseEntity<String> saveBRRSQlaradv(@ModelAttribute Q_LARADV_Summary_Entity entity,
+				@RequestParam(value = "type", required = false) String type) {
+			try {
+				BRRS_Q_LARADV_reportservice.saveQlaradv(entity, type);
+
+				String msg = "RESUB".equalsIgnoreCase(type) ? "Resubmission Added Successfully"
+						: "Record Saved Successfully";
+
+				return ResponseEntity.ok(msg);
+			} catch (Exception e) {
+				e.printStackTrace();
+				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Save Failed : " + e.getMessage());
+			}
+		}
+
+		@GetMapping("/BRRS_Q_LARADV/modify/{sno}")
+		public String modifyQlaradv(@PathVariable Long sno, @RequestParam(value = "type", required = false) String type,
+				Model model) {
+
+			Q_LARADV_Summary_Entity entity = "RESUB".equalsIgnoreCase(type) ? BRRS_Q_LARADV_reportservice.findResubById(sno)
+					: BRRS_Q_LARADV_reportservice.findById(sno);
+
+			if (entity == null) {
+				throw new RuntimeException("Record not found for SNO " + sno + " (type=" + type + ")");
+			}
+
+			model.addAttribute("qLaradv", entity);
+			model.addAttribute("type", type);
+			model.addAttribute("displaymode", "modify");
+			return "BRRS/Q_LARADV";
+		}
+
+		@PostMapping("/updateBRRSQlaradv")
+		@ResponseBody
+		public ResponseEntity<String> updateBRRSQlaradv(@ModelAttribute Q_LARADV_Summary_Entity entity,
+				@RequestParam(value = "type", required = false) String type) {
+			try {
+				BRRS_Q_LARADV_reportservice.updateQlaradv(entity, type);
+
+				String msg = "RESUB".equalsIgnoreCase(type) ? "Resubmission Updated Successfully"
+						: "Record Updated Successfully";
+
+				return ResponseEntity.ok(msg);
+
+			} catch (Exception e) {
+				e.printStackTrace();
+				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed : " + e.getMessage());
+			}
+		}
+
+//		@PostMapping("/saveBRRSQlaradv") // keep your existing mapping path
+//		@ResponseBody
+//		public ResponseEntity<String> saveBRRSQlaradv(@ModelAttribute Q_LARADV_Summary_Entity entity,
+//				@RequestParam(value = "type", required = false) String type) {
+//			try {
+//				BRRS_Q_LARADV_reportservice.saveQlaradv(entity, type);
+	//
+//				String msg = "RESUB".equalsIgnoreCase(type) ? "Resubmission Added Successfully"
+//						: "Record Added Successfully";
+	//
+//				return ResponseEntity.ok(msg);
+	//
+//			} catch (Exception e) {
+//				e.printStackTrace();
+//				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Save Failed : " + e.getMessage());
+//			}
+//		}
 
 	@RequestMapping(value = "Rate/updateExchangeRate", method = RequestMethod.POST)
 	@ResponseBody

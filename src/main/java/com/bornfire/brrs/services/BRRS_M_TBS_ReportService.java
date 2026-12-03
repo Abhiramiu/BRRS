@@ -103,7 +103,7 @@ public class BRRS_M_TBS_ReportService {
 
 	public List<M_TBS_Archival_Summary_Entity> getArchivalSummaryWithVersionAll() {
 		return jdbcTemplate.query(
-				"SELECT * FROM BRRS_M_TBS_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC",
+				"SELECT * FROM BRRS_M_TBS_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE ASC",
 				new M_TBSArchivalSummaryRowMapper());
 	}
 

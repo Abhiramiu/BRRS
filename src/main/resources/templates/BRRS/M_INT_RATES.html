@@ -65,13 +65,6 @@ PURPOSE		: BWRBRREPORT
 			border-color: #0c0c0c;
 		}
 
-		.btn-primary:not (:disabled):not (.disabled).active,
-		.btn-primary:not (:disabled):not (.disabled):active,
-		.show>.btn-primary.dropdown-toggle {
-			color: #fff;
-			background-color: #cc000000;
-			border-color: #161617;
-		}
 
 		#finusertb {
 			width: 460px;
@@ -201,13 +194,7 @@ PURPOSE		: BWRBRREPORT
 			transition: 0.3s ease;
 		}
 
-		/* When input or select is focused or has a value, move the label up */
-		.form-control:focus~.form-legend,
-		.form-control:not (:placeholder-shown)~.form-legend {
-			top: -8px;
-			font-size: 1rem;
-			color: #007bff;
-		}
+	
 
 		/* Hover effect when the input/select is focused */
 		.form-control:focus:hover~.form-legend {
@@ -215,11 +202,7 @@ PURPOSE		: BWRBRREPORT
 			/* Darker shade of blue on hover */
 		}
 
-		/* Ensure the label returns to the normal color after focus or hover is removed */
-		.form-control:not (:focus)~.form-legend {
-			color: #aaa;
-			/* Normal label color */
-		}
+	
 	</style>
 	<style>
 		/* Red border for invalid inputs */
@@ -350,7 +333,7 @@ PURPOSE		: BWRBRREPORT
 			        type=${type},
 			        asondate=${asondate},
 			        version=${version}
-			    )}]]*/;
+			    )}]]*/
 			    location.href = Callurl;
 
 }
@@ -358,7 +341,7 @@ PURPOSE		: BWRBRREPORT
 
 function showsummary() {
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/;
+			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 			location.href = Callurl;
 		}
 
@@ -839,7 +822,7 @@ function cancelModify() {
 
 </SCRIPT>
 
-<script>
+<!--<script>
 	function closemodel() {
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
@@ -855,7 +838,7 @@ function cancelModify() {
 				setTimeout(() => location.reload(), 300);
 			}
 		}
-	</script>
+	</script>-->
 
 	<script>
 	
@@ -889,6 +872,7 @@ function fileuploads(btn) {
 
     var asondate = btn.getAttribute("data-todate");
     const type = btn.getAttribute("data-type"); // MAIN / RESUB / ARCHIVAL
+    const isResub = Boolean(type && type.toUpperCase() === 'RESUB');
 
     // ✅ Step 1: Calculate TOTALs
     calculateR24_NOMINAL_INTEREST_RATE();
@@ -897,9 +881,7 @@ function fileuploads(btn) {
 
     // ✅ Remove commas from numeric inputs
     $("#fileupload input[type='text']").each(function () {
-
         var val = $(this).val();
-
         if (val && val.includes(",")) {
             $(this).val(val.replace(/,/g, ''));
         }
@@ -907,110 +889,94 @@ function fileuploads(btn) {
 
     // ✅ Validation
     if (!$("#fileupload").valid()) {
-
         $('#loader').modal('hide');
         return;
     }
 
     // ✅ Create FormData
     const formData = new FormData();
-
-    // ✅ Append extra params
     formData.append("asondate", asondate);
     formData.append("type", type || "");
 
-    // ✅ Append all normal form fields using SERIALIZE
     const serializedData = $('#fileupload').serializeArray();
-
     serializedData.forEach(function (field) {
-
         formData.append(field.name, field.value);
     });
 
-    // ✅ Append fields using ID (important for calculated/manual fields)
     for (let i = 11; i <= 41; i++) {
-
         ["NOMINAL_INTEREST_RATE", "AVG_EFFECTIVE_RATE", "VOLUME"]
             .forEach(field => {
-
                 const input = $("#R" + i + "_" + field);
-
                 if (input.length) {
-
                     let value = input.val();
-
-                    // Remove commas again safety
                     if (value) {
                         value = value.toString().replace(/,/g, '');
                     }
-
-                    // Append using ID
-                    formData.append(
-                        input.attr("id"),
-                        value || ""
-                    );
+                    formData.append(input.attr("id"), value || "");
                 }
             });
     }
 
-    console.log("✅ FormData prepared successfully");
+    let apiUrl = isResub ? './UpdateM_INTRATESReSub' : './INTRATESupdateAll';
 
-    // ✅ Select API dynamically
-    let apiUrl = './INTRATESupdateAll';
+    if (btn) btn.disabled = true;
+    $('#loader').modal('show');
 
-    if (type && type.toUpperCase() === 'RESUB') {
-
-        apiUrl = './UpdateM_INTRATESReSub';
-    }
-
-    // ✅ AJAX Call
     $.ajax({
-
         url: apiUrl,
         type: 'POST',
         data: formData,
-
         processData: false,
         contentType: false,
-
         dataType: 'text',
 
         success: function (response) {
-
             $("#resultModalLabel").text("BRRS");
             $("#resultModalBody").text(response);
-
-            $("#resultModal").modal("show");
-
-            // Reload after modal close
             $("#resultModal")
-                .off("hidden.bs.modal")
-                .on("hidden.bs.modal", function () {
-
-                    location.reload();
-                });
+                .data("isResub", isResub)
+                .data("isSuccess", true)
+                .modal("show");
         },
 
         error: function (jqXHR) {
-
             console.log("Error response:", jqXHR.responseText);
-
             $("#resultModalLabel").text("Error");
             $("#resultModalBody").text("Update failed. Check console for details.");
-
-            $("#resultModal").modal("show");
+            $("#resultModal")
+                .data("isResub", isResub)
+                .data("isSuccess", false)
+                .modal("show");
         },
 
         complete: function () {
-
+            if (btn) btn.disabled = false;
             $('#loader').modal('hide');
         }
     });
-
-    console.log("✅ AJAX executed successfully");
 }
-	
-	</script>
+
+function closemodel() {
+    const isResub = Boolean($("#resultModal").data("isResub"));
+    const isSuccess = Boolean($("#resultModal").data("isSuccess"));
+
+    $("#resultModal").modal("hide");
+    $("#loader").modal("hide");
+
+    if (isSuccess && isResub) {
+        if (window.previousUrl) {
+            window.location.href = window.previousUrl;
+        } else if (window.history.length > 1) {
+            window.history.back();
+        } else {
+            window.location.href = "/BRRS/Resubmission?rptcode=M_INT_RATES";
+        }
+        return;
+    }
+
+    setTimeout(() => location.reload(), 300);
+}
+</script>
 	
 	<style>
 		.left-arrow-circle {
@@ -2554,24 +2520,20 @@ function fileuploads(btn) {
 	</div>-->
 
 
-	<div class="modal fade" id="resultModal">
-			<div class="modal-dialog modal-dialog-centered">
-				<div class="modal-content">
-					<!-- Your custom styled header -->
-					<div class="menu-title-header">
-						<div class="modal-title" id="resultModalLabel" style="text-align: center; color: white;">
-							<!-- Title will be set by JavaScript -->
-						</div>
-					</div>
-					<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
-						<p id="resultModalBody"></p>
-						<!-- Your custom styled button -->
-						<button type="button" class="custom-tab-btn" onclick="closemodel()"
-							data-bs-dismiss="modal">OK</button>
-					</div>
+	<!-- Custom Alert/Result Modal -->
+	<div class="modal fade" id="resultModal" tabindex="-1" role="dialog" aria-labelledby="resultModalLabel" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered" role="document">
+			<div class="modal-content">
+				<div class="menu-title-header">
+					<div class="modal-title" id="resultModalLabel" style="text-align: center; color: white;"></div>
+				</div>
+				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+					<p id="resultModalBody"></p>
+					<button type="button" class="custom-tab-btn" onclick="closemodel()">OK</button>
 				</div>
 			</div>
 		</div>
+	</div>
 	<!-- Custom Cellresult Modal -->
 		<div class="modal fade" id="cellresultModal">
 		  <div class="modal-dialog modal-dialog-centered">
