@@ -285,6 +285,17 @@ public class BRRS_M_SRWA_12D_ReportService {
 		}
 	}
 
+//✅ Find maximum REPORT_VERSION for a REPORT_DATE (archival summary) - versions are tracked per reporting date
+	public BigDecimal getSrw12dMaxArchivalSummaryVersionByDate(Date reportDate) {
+		String sql = "SELECT COALESCE(MAX(TO_NUMBER(REPORT_VERSION)), 0) FROM BRRS_M_SRWA_12D_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		try {
+			return jdbcTemplate.queryForObject(sql, new Object[] { reportDate }, BigDecimal.class);
+		} catch (Exception e) {
+			logger.warn("No archival summary data found for date: {}", reportDate);
+			return BigDecimal.ZERO;
+		}
+	}
+
 	// ✅ Get latest report date from archival summary
 	public Date getSrw12dLatestArchivalSummaryReportDate() {
 		String sql = "SELECT MAX(REPORT_DATE) FROM BRRS_M_SRWA_12D_ARCHIVALTABLE_SUMMARY";
@@ -385,6 +396,17 @@ public class BRRS_M_SRWA_12D_ReportService {
 		}
 	}
 
+//✅ Find maximum REPORT_VERSION for a REPORT_DATE (archival detail) - versions are tracked per reporting date
+	public BigDecimal getSrw12dMaxArchivalDetailVersionByDate(Date reportDate) {
+		String sql = "SELECT COALESCE(MAX(TO_NUMBER(REPORT_VERSION)), 0) FROM BRRS_M_SRWA_12D_ARCHIVALTABLE_DETAIL WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		try {
+			return jdbcTemplate.queryForObject(sql, new Object[] { reportDate }, BigDecimal.class);
+		} catch (Exception e) {
+			logger.warn("No archival detail data found for date: {}", reportDate);
+			return BigDecimal.ZERO;
+		}
+	}
+
 	// ✅ Get latest report date from archival detail
 	public Date getSrw12dLatestArchivalDetailReportDate() {
 		String sql = "SELECT MAX(REPORT_DATE) FROM BRRS_M_SRWA_12D_ARCHIVALTABLE_DETAIL";
@@ -420,6 +442,13 @@ public class BRRS_M_SRWA_12D_ReportService {
 				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
 		return jdbcTemplate.query(sql, new Object[] { reportDate, version },
 				new M_SRWA_12D_Resub_Summary_EntityRowMapper());
+	}
+
+//✅ Base (not yet resubmitted) rows of a reporting date: REPORT_VERSION is NULL
+	public List<M_SRWA_12D_Resub_Summary_Entity> getSrw12dResubSummaryBaseDataByDate(Date reportDate) {
+		String sql = "SELECT * FROM BRRS_M_SRWA_12D_RESUBTABLE_SUMMARY "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NULL";
+		return jdbcTemplate.query(sql, new Object[] { reportDate }, new M_SRWA_12D_Resub_Summary_EntityRowMapper());
 	}
 
 //✅ Get REPORT_DATE and REPORT_VERSION
@@ -536,6 +565,13 @@ public class BRRS_M_SRWA_12D_ReportService {
 				new M_SRWA_12D_Resub_Detail_EntityRowMapper());
 	}
 
+//✅ Base (not yet resubmitted) rows of a reporting date: REPORT_VERSION is NULL
+	public List<M_SRWA_12D_Resub_Detail_Entity> getSrw12dResubDetailBaseDataByDate(Date reportDate) {
+		String sql = "SELECT * FROM BRRS_M_SRWA_12D_RESUBTABLE_DETAIL "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NULL";
+		return jdbcTemplate.query(sql, new Object[] { reportDate }, new M_SRWA_12D_Resub_Detail_EntityRowMapper());
+	}
+
 //✅ Get REPORT_DATE and REPORT_VERSION
 	public List<Object[]> getSrw12dResubDetailReportDateAndVersion() {
 		String sql = "SELECT REPORT_DATE, REPORT_VERSION FROM BRRS_M_SRWA_12D_RESUBTABLE_DETAIL ORDER BY TO_NUMBER(REPORT_VERSION)";
@@ -583,6 +619,17 @@ public class BRRS_M_SRWA_12D_ReportService {
 			return jdbcTemplate.queryForObject(sql, BigDecimal.class);
 		} catch (Exception e) {
 			logger.warn("No resub detail data found");
+			return BigDecimal.ZERO;
+		}
+	}
+
+//✅ Find maximum REPORT_VERSION for a REPORT_DATE (resub detail) - versions are tracked per reporting date
+	public BigDecimal getSrw12dMaxResubDetailVersionByDate(Date reportDate) {
+		String sql = "SELECT COALESCE(MAX(TO_NUMBER(REPORT_VERSION)), 0) FROM BRRS_M_SRWA_12D_RESUBTABLE_DETAIL WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		try {
+			return jdbcTemplate.queryForObject(sql, new Object[] { reportDate }, BigDecimal.class);
+		} catch (Exception e) {
+			logger.warn("No resub detail data found for date: {}", reportDate);
 			return BigDecimal.ZERO;
 		}
 	}
@@ -18197,9 +18244,29 @@ public class BRRS_M_SRWA_12D_ReportService {
 				List<M_SRWA_12D_Resub_Summary_Entity> summaryList = getSrw12dResubSummaryDataByDateAndVersion(
 						reportDate, version);
 
-				mv.addObject("displaymode", "resubSummary");
+				// The template only renders the table for displaymode 'summary' (type RESUB shows the Resubmission title)
+				// mv.addObject("displaymode", "resubSummary");
+				mv.addObject("displaymode", "summary");
 				mv.addObject("reportsummary", summaryList);
 				System.out.println("Resub Summary Size: " + summaryList.size());
+			}
+
+			// ---------- CASE 2B: RESUB, reporting date not resubmitted yet (version NULL) ----------
+			else if ("RESUB".equalsIgnoreCase(type)) {
+
+				// Live summary first (same as normal opening); if the date has no live data, use the RESUB base rows
+				List<M_SRWA_12D_Summary_Entity> liveSummaryList = getSrw12dSummaryDataByDate(reportDate);
+
+				mv.addObject("displaymode", "summary");
+				if (liveSummaryList != null && !liveSummaryList.isEmpty()) {
+					mv.addObject("reportsummary", liveSummaryList);
+					System.out.println("Resub (no version) live Summary Size: " + liveSummaryList.size());
+				} else {
+					List<M_SRWA_12D_Resub_Summary_Entity> baseSummaryList = getSrw12dResubSummaryBaseDataByDate(
+							reportDate);
+					mv.addObject("reportsummary", baseSummaryList);
+					System.out.println("Resub base Summary Size: " + baseSummaryList.size());
+				}
 			}
 
 			// ---------- CASE 3: NORMAL ----------
@@ -18238,9 +18305,27 @@ public class BRRS_M_SRWA_12D_ReportService {
 					List<M_SRWA_12D_Resub_Detail_Entity> detailList = getSrw12dResubDetailDataByDateAndVersion(
 							reportDate, version);
 
-					mv.addObject("displaymode", "resubDetail");
+					// mv.addObject("displaymode", "resubDetail");
+					mv.addObject("displaymode", "detail");
 					mv.addObject("reportsummary", detailList);
 					System.out.println("Resub Detail Size: " + detailList.size());
+				}
+
+				// ---------- DETAIL + RESUB, date not resubmitted yet (version NULL) ----------
+				else if ("RESUB".equalsIgnoreCase(type)) {
+
+					List<M_SRWA_12D_Detail_Entity> liveDetailList = getSrw12dDetailDataByDate(reportDate);
+
+					mv.addObject("displaymode", "detail");
+					if (liveDetailList != null && !liveDetailList.isEmpty()) {
+						mv.addObject("reportsummary", liveDetailList);
+						System.out.println("Resub (no version) live Detail Size: " + liveDetailList.size());
+					} else {
+						List<M_SRWA_12D_Resub_Detail_Entity> baseDetailList = getSrw12dResubDetailBaseDataByDate(
+								reportDate);
+						mv.addObject("reportsummary", baseDetailList);
+						System.out.println("Resub base Detail Size: " + baseDetailList.size());
+					}
 				}
 
 				// ---------- DETAIL + NORMAL ----------
@@ -18259,10 +18344,29 @@ public class BRRS_M_SRWA_12D_ReportService {
 			e.printStackTrace();
 		}
 
+		// ---- PENDING APPROVAL (kept commented): Modify button only for the highest version of the reporting date ----
+		// try {
+		// 	md.addAttribute("isLatestVersion", isLatestVersion(dateformat.parse(todate), version));
+		// } catch (ParseException e) {
+		// 	e.printStackTrace();
+		// }
+
 		mv.setViewName("BRRS/M_SRWA_12D");
 		System.out.println("View set to: " + mv.getViewName());
 		return mv;
 	}
+
+	// ---- PENDING APPROVAL (kept commented) ----
+	// True when the opened RESUB version is the highest available version of its own reporting date.
+	// Reporting dates without any version yet (version NULL) are treated as latest so Modify stays available.
+	//
+	// public boolean isLatestVersion(Date reportDate, BigDecimal version) {
+	// 	if (version == null) {
+	// 		return true;
+	// 	}
+	// 	BigDecimal maxVersionForDate = getSrw12dMaxResubSummaryVersionByDate(reportDate);
+	// 	return maxVersionForDate != null && version.compareTo(maxVersionForDate) == 0;
+	// }
 
 //=========================================
 //UPDATE REPORT METHOD - JDBC VERSION
@@ -19268,18 +19372,29 @@ public class BRRS_M_SRWA_12D_ReportService {
 				return Collections.emptyList();
 			}
 
-			Map<String, Object[]> uniqueMap = new LinkedHashMap<>();
+			// One row per reporting date, carrying the LATEST version (and its resub date)
+			// of that date. Versions are independent for every reporting date.
+			Map<String, Object[]> latestPerDate = new java.util.TreeMap<>();
 
 			for (Object[] e : repoData) {
 				Date reportDate = e[0] != null ? (Date) e[0] : null;
 				BigDecimal reportVersion = e[1] != null ? (BigDecimal) e[1] : null;
 				Date reportResubDate = e[2] != null ? (Date) e[2] : null;
 
-				String key = reportDate + "_" + reportVersion;
-				uniqueMap.putIfAbsent(key, new Object[] { reportDate, reportVersion, reportResubDate });
+				if (reportDate == null) {
+					continue;
+				}
+				String key = new java.text.SimpleDateFormat("yyyy-MM-dd").format(reportDate);
+				Object[] existing = latestPerDate.get(key);
+				BigDecimal existingVersion = existing != null ? (BigDecimal) existing[1] : null;
+
+				if (existing == null || (reportVersion != null
+						&& (existingVersion == null || reportVersion.compareTo(existingVersion) > 0))) {
+					latestPerDate.put(key, new Object[] { reportDate, reportVersion, reportResubDate });
+				}
 			}
 
-			return new ArrayList<>(uniqueMap.values());
+			return new ArrayList<>(latestPerDate.values());
 
 		} catch (Exception ex) {
 			ex.printStackTrace();
@@ -19301,7 +19416,8 @@ public class BRRS_M_SRWA_12D_ReportService {
 			// ==========================
 			// 1️⃣ GET NEW VERSION USING JDBC
 			// ==========================
-			BigDecimal maxVersion = getSrw12dGlobalMaxResubSummaryVersion();
+			// version is tracked per reporting date (not globally across all dates)
+			BigDecimal maxVersion = getSrw12dMaxResubSummaryVersionByDate(updatedEntity.getReport_date());
 			BigDecimal newVersion = (maxVersion == null || maxVersion.compareTo(BigDecimal.ZERO) == 0) ? BigDecimal.ONE
 					: maxVersion.add(BigDecimal.ONE);
 
@@ -19489,7 +19605,8 @@ public class BRRS_M_SRWA_12D_ReportService {
 			// ==========================
 			// 1️⃣ GET NEW VERSION USING JDBC
 			// ==========================
-			BigDecimal maxVersion = getSrw12dGlobalMaxResubDetailVersion();
+			// version is tracked per reporting date (not globally across all dates)
+			BigDecimal maxVersion = getSrw12dMaxResubDetailVersionByDate(updatedEntity.getReport_date());
 			BigDecimal newVersion = (maxVersion == null || maxVersion.compareTo(BigDecimal.ZERO) == 0) ? BigDecimal.ONE
 					: maxVersion.add(BigDecimal.ONE);
 
@@ -19943,8 +20060,26 @@ public class BRRS_M_SRWA_12D_ReportService {
 		values.add(entity.getModify_flg());
 		values.add(entity.getDel_flg());
 
-		// Add all R-fields using reflection
-		addAllRFieldsToResubSummaryValues(values, entity);
+		// FIX: take the R-field values strictly from the SAME column list that builds
+		// the SQL (getAllColumnNamesForResubSummary()), so the number and order of values always
+		// matches the "?" placeholders. The old addAllRFieldsTo...Values() looped every
+		// row prefix through every possible field (wrong count and wrong order) ->
+		// "Invalid column index" from the Oracle driver.
+		String[] columnNames = getAllColumnNamesForResubSummary();
+		for (int i = 7; i < columnNames.length; i++) { // first 7 are the common columns added above
+			String column = columnNames[i];
+			String getterName = "get" + column;
+			try {
+				Method getter = entity.getClass().getMethod(getterName);
+				values.add(getter.invoke(entity));
+			} catch (NoSuchMethodException e) {
+				logger.warn("No getter '{}' found on {} for column {} - binding null", getterName,
+						entity.getClass().getSimpleName(), column);
+				values.add(null);
+			} catch (Exception e) {
+				throw new RuntimeException("Error collecting field value for column " + column, e);
+			}
+		}
 
 		return values;
 	}
@@ -20058,8 +20193,26 @@ public class BRRS_M_SRWA_12D_ReportService {
 		values.add(entity.getModify_flg());
 		values.add(entity.getDel_flg());
 
-		// Add all R-fields using reflection
-		addAllRFieldsToResubDetailValues(values, entity);
+		// FIX: take the R-field values strictly from the SAME column list that builds
+		// the SQL (getAllColumnNamesForResubDetail()), so the number and order of values always
+		// matches the "?" placeholders. The old addAllRFieldsTo...Values() looped every
+		// row prefix through every possible field (wrong count and wrong order) ->
+		// "Invalid column index" from the Oracle driver.
+		String[] columnNames = getAllColumnNamesForResubDetail();
+		for (int i = 7; i < columnNames.length; i++) { // first 7 are the common columns added above
+			String column = columnNames[i];
+			String getterName = "get" + column;
+			try {
+				Method getter = entity.getClass().getMethod(getterName);
+				values.add(getter.invoke(entity));
+			} catch (NoSuchMethodException e) {
+				logger.warn("No getter '{}' found on {} for column {} - binding null", getterName,
+						entity.getClass().getSimpleName(), column);
+				values.add(null);
+			} catch (Exception e) {
+				throw new RuntimeException("Error collecting field value for column " + column, e);
+			}
+		}
 
 		return values;
 	}
@@ -20165,7 +20318,8 @@ public class BRRS_M_SRWA_12D_ReportService {
 			// ==========================
 			// 1️⃣ GET NEW VERSION USING JDBC
 			// ==========================
-			BigDecimal maxVersion = getSrw12dGlobalMaxArchivalSummaryVersion();
+			// version is tracked per reporting date (not globally across all dates)
+			BigDecimal maxVersion = getSrw12dMaxArchivalSummaryVersionByDate(updatedEntity.getReport_date());
 			BigDecimal newVersion = (maxVersion == null || maxVersion.compareTo(BigDecimal.ZERO) == 0) ? BigDecimal.ONE
 					: maxVersion.add(BigDecimal.ONE);
 
@@ -20281,8 +20435,9 @@ public class BRRS_M_SRWA_12D_ReportService {
 	 * Gets all column names for ARCHIVAL SUMMARY table (same as summary table)
 	 */
 	private String[] getAllColumnNamesForArchivalSummary() {
-		// Same columns as summary table
-		return getAllColumnNamesForSummary();
+		// Same layout as the RESUB table: REPORT_DATE/REPORT_VERSION are appended separately,
+		// so they must NOT be part of this list (the live summary list contains REPORT_VERSION)
+		return getAllColumnNamesForResubSummary();
 	}
 
 	/**
@@ -20319,8 +20474,26 @@ public class BRRS_M_SRWA_12D_ReportService {
 		values.add(entity.getModify_flg());
 		values.add(entity.getDel_flg());
 
-		// Add all R-fields using reflection
-		addAllRFieldsToArchivalSummaryValues(values, entity);
+		// FIX: take the R-field values strictly from the SAME column list that builds
+		// the SQL (getAllColumnNamesForArchivalSummary()), so the number and order of values always
+		// matches the "?" placeholders. The old addAllRFieldsTo...Values() looped every
+		// row prefix through every possible field (wrong count and wrong order) ->
+		// "Invalid column index" from the Oracle driver.
+		String[] columnNames = getAllColumnNamesForArchivalSummary();
+		for (int i = 7; i < columnNames.length; i++) { // first 7 are the common columns added above
+			String column = columnNames[i];
+			String getterName = "get" + column;
+			try {
+				Method getter = entity.getClass().getMethod(getterName);
+				values.add(getter.invoke(entity));
+			} catch (NoSuchMethodException e) {
+				logger.warn("No getter '{}' found on {} for column {} - binding null", getterName,
+						entity.getClass().getSimpleName(), column);
+				values.add(null);
+			} catch (Exception e) {
+				throw new RuntimeException("Error collecting field value for column " + column, e);
+			}
+		}
 
 		return values;
 	}
@@ -20464,7 +20637,8 @@ public class BRRS_M_SRWA_12D_ReportService {
 			// ==========================
 			// 1️⃣ GET NEW VERSION USING JDBC
 			// ==========================
-			BigDecimal maxVersion = getSrw12dGlobalMaxArchivalDetailVersion();
+			// version is tracked per reporting date (not globally across all dates)
+			BigDecimal maxVersion = getSrw12dMaxArchivalDetailVersionByDate(updatedEntity.getReport_date());
 			BigDecimal newVersion = (maxVersion == null || maxVersion.compareTo(BigDecimal.ZERO) == 0) ? BigDecimal.ONE
 					: maxVersion.add(BigDecimal.ONE);
 
@@ -20578,7 +20752,8 @@ public class BRRS_M_SRWA_12D_ReportService {
 	 * Gets all column names for ARCHIVAL DETAIL table (same as summary table)
 	 */
 	private String[] getAllColumnNamesForArchivalDetail() {
-		return getAllColumnNamesForSummary();
+		// Same layout as the RESUB table (see getAllColumnNamesForArchivalSummary)
+		return getAllColumnNamesForResubSummary();
 	}
 
 	/**
@@ -20613,8 +20788,26 @@ public class BRRS_M_SRWA_12D_ReportService {
 		values.add(entity.getModify_flg());
 		values.add(entity.getDel_flg());
 
-		// Add all R-fields using reflection
-		addAllRFieldsToArchivalDetailValues(values, entity);
+		// FIX: take the R-field values strictly from the SAME column list that builds
+		// the SQL (getAllColumnNamesForArchivalDetail()), so the number and order of values always
+		// matches the "?" placeholders. The old addAllRFieldsTo...Values() looped every
+		// row prefix through every possible field (wrong count and wrong order) ->
+		// "Invalid column index" from the Oracle driver.
+		String[] columnNames = getAllColumnNamesForArchivalDetail();
+		for (int i = 7; i < columnNames.length; i++) { // first 7 are the common columns added above
+			String column = columnNames[i];
+			String getterName = "get" + column;
+			try {
+				Method getter = entity.getClass().getMethod(getterName);
+				values.add(getter.invoke(entity));
+			} catch (NoSuchMethodException e) {
+				logger.warn("No getter '{}' found on {} for column {} - binding null", getterName,
+						entity.getClass().getSimpleName(), column);
+				values.add(null);
+			} catch (Exception e) {
+				throw new RuntimeException("Error collecting field value for column " + column, e);
+			}
+		}
 
 		return values;
 	}

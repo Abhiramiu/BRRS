@@ -659,7 +659,8 @@ PURPOSE		: M_SRWA_12F BRRSREPORT
 			const message = document.getElementById("resultModalBody").innerText.toLowerCase();
 
 			if (message.includes("resubmission")) {
-				window.history.back();
+				// window.history.back();
+				window.location.href = "/BRRS/Resubmission?rptcode=M_SRWA_12F";
 			} else {
 				location.reload();
 			}
@@ -851,7 +852,10 @@ PURPOSE		: M_SRWA_12F BRRSREPORT
 		function fileupload_all(btn) {
 
 			var asondate = btn.getAttribute("data-todate");
-			const type = btn.getAttribute("data-type");
+			// The Submit button carries data-reporttype (not data-type). Reading data-type gave null, so a RESUB
+			// submit was sent to the normal SRWA12FupdateAll endpoint ("Record not found in live summary table")
+			// const type = btn.getAttribute("data-type");
+			const type = btn.getAttribute("data-reporttype") || btn.getAttribute("data-type");
 
 			// Mark RESUB once
 			isResubmissionUpdate = (type && type.toUpperCase() === 'RESUB');
@@ -908,9 +912,8 @@ PURPOSE		: M_SRWA_12F BRRSREPORT
 
 							if (isResubmissionUpdate) {
 
-								window.location.href = previousUrl
-									? previousUrl
-									: "/BRRS/Resubmission?rptcode=M_SRWA_12F";
+								// window.location.href = previousUrl ? previousUrl : "/BRRS/Resubmission?rptcode=M_SRWA_12F";
+								window.location.href = "/BRRS/Resubmission?rptcode=M_SRWA_12F";
 							}
 						});
 				},
@@ -1012,6 +1015,10 @@ PURPOSE		: M_SRWA_12F BRRSREPORT
        th:if="${type == 'RESUB' or displaymode == 'summary' and type != 'ARCHIVAL'}"
        th:classappend="${session.PERMISSIONS == 'W'} and ${dtltype == 'report'} ? 'addedit' " id="addRecord">Modify</button> -->
 
+						<!--/* FUTURE USE (kept commented, not active): Modify only for the latest version of the reporting date.
+						     Needs the isLatestVersion method and model attribute in BRRS_M_SRWA_12F_ReportService to be enabled first.
+						     th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
+						*/-->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail'}"

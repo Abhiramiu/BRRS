@@ -1,4 +1,3 @@
-
 package com.bornfire.brrs.services;
 
 import java.io.ByteArrayOutputStream;
@@ -6434,6 +6433,12 @@ public class BRRS_M_SRWA_12C_ReportService {
 				}
 			}
 
+			// PROPOSED (NOT ACTIVE - PENDING APPROVAL): expose latest-version flag to the HTML.
+			// Only RESUB screens are restricted; other screens are unaffected.
+			// if ("RESUB".equalsIgnoreCase(type)) {
+			// 	mv.addObject("isLatestVersion", isLatestVersion(d1, version));
+			// }
+
 		} catch (ParseException e) {
 			e.printStackTrace();
 		}
@@ -6494,6 +6499,30 @@ public class BRRS_M_SRWA_12C_ReportService {
 		}
 		return resubList;
 	}
+
+	// ========================================================================
+	// PROPOSED (NOT ACTIVE - PENDING APPROVAL): Modify button only for the highest
+	// version of a report date.
+	// Highest version is taken per REPORT_DATE (never across the whole table) from
+	// the RESUB summary table, which is the table the Resubmission list is built from.
+	// Reuses the existing findMaxResubSummaryVersion(Date). One query per screen open.
+	// Returns false when the date or version is missing/invalid or has no versions.
+	// ========================================================================
+	// public boolean isLatestVersion(Date reportDate, BigDecimal version) {
+	//
+	// 	if (reportDate == null || version == null) {
+	// 		return false;
+	// 	}
+	//
+	// 	BigDecimal highestVersion = findMaxResubSummaryVersion(reportDate);
+	//
+	// 	if (highestVersion == null) {
+	// 		return false;
+	// 	}
+	//
+	// 	// numeric comparison (compareTo), not equals/string comparison
+	// 	return version.compareTo(highestVersion) == 0;
+	// }
 
 	// ========================================
 	// UPDATE REPORT METHOD
@@ -6900,6 +6929,9 @@ public class BRRS_M_SRWA_12C_ReportService {
 
 		BigDecimal newVersion = maxResubVer.add(BigDecimal.ONE);
 
+		// Fill labels / header text that the form does not post (from the version being edited)
+		carryOverBaseValues(updatedEntity, reportDate, maxResubVer);
+
 		Date now = new Date();
 
 		// ====================================================
@@ -6961,35 +6993,150 @@ public class BRRS_M_SRWA_12C_ReportService {
 	}
 
 	// ============================
+	// SHARED HELPERS FOR VERSIONED ROWS (RESUB / ARCHIVAL, SUMMARY / DETAIL)
+	// All four tables have the same layout: header columns + every R<row>_* data column.
+	// The data columns are read from the entity fields themselves, so the saved row
+	// always contains the values entered on the screen (not only the header columns).
+	// ============================
+
+	private static final java.util.regex.Pattern DATA_FIELD = java.util.regex.Pattern.compile("^R\\d+_.+");
+
+	// header column -> entity property
+	private static final String[][] HEADER_COLUMNS = { { "REPORT_RESUBDATE", "ReportResubDate" },
+			{ "REPORT_FREQUENCY", "Report_frequency" }, { "REPORT_CODE", "Report_code" },
+			{ "REPORT_DESC", "Report_desc" }, { "ENTITY_FLG", "Entity_flg" }, { "MODIFY_FLG", "Modify_flg" },
+			{ "DEL_FLG", "Del_flg" } };
+
+	private Object invokeGetter(Object target, String prop) {
+		try {
+			return target.getClass().getMethod("get" + prop).invoke(target);
+		} catch (Exception e) {
+			throw new RuntimeException("Error reading property: " + prop, e);
+		}
+	}
+
+	private void invokeStringSetter(Object target, String prop, Object value) {
+		try {
+			target.getClass().getMethod("set" + prop, String.class).invoke(target, value);
+		} catch (Exception e) {
+			throw new RuntimeException("Error setting property: " + prop, e);
+		}
+	}
+
+	private List<String> dataFieldNames(Class<?> cls) {
+		List<String> names = new ArrayList<>();
+		for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+			if (DATA_FIELD.matcher(f.getName()).matches()) {
+				names.add(f.getName());
+			}
+		}
+		return names;
+	}
+
+	// UPDATE the row when (REPORT_DATE, REPORT_VERSION) exists, otherwise INSERT it - all columns.
+	private void saveOrUpdateVersionedRow(String tableName, Object entity, String label) {
+
+		Date reportDate = (Date) invokeGetter(entity, "Report_date");
+		BigDecimal reportVersion = (BigDecimal) invokeGetter(entity, "Report_version");
+
+		List<String> columns = new ArrayList<>();
+		List<Object> values = new ArrayList<>();
+
+		for (String[] header : HEADER_COLUMNS) {
+			columns.add(header[0]);
+			values.add(invokeGetter(entity, header[1]));
+		}
+		for (String field : dataFieldNames(entity.getClass())) {
+			columns.add(field.toUpperCase());
+			values.add(invokeGetter(entity, field));
+		}
+
+		String checkSql = "SELECT COUNT(*) FROM " + tableName + " WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+		Integer count = jdbcTemplate.queryForObject(checkSql, new Object[] { reportDate, reportVersion },
+				Integer.class);
+
+		if (count != null && count > 0) {
+
+			StringBuilder set = new StringBuilder();
+			for (String c : columns) {
+				if (set.length() > 0) {
+					set.append(", ");
+				}
+				set.append(c).append(" = ?");
+			}
+
+			List<Object> updateValues = new ArrayList<>(values);
+			updateValues.add(reportDate);
+			updateValues.add(reportVersion);
+
+			jdbcTemplate.update("UPDATE " + tableName + " SET " + set + " WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
+					updateValues.toArray());
+			System.out.println("✅ " + label + " updated for date: " + reportDate + ", version: " + reportVersion);
+
+		} else {
+
+			StringBuilder cols = new StringBuilder("REPORT_DATE, REPORT_VERSION");
+			StringBuilder marks = new StringBuilder("?, ?");
+			for (String c : columns) {
+				cols.append(", ").append(c);
+				marks.append(", ?");
+			}
+
+			List<Object> insertValues = new ArrayList<>();
+			insertValues.add(reportDate);
+			insertValues.add(reportVersion);
+			insertValues.addAll(values);
+
+			jdbcTemplate.update("INSERT INTO " + tableName + " (" + cols + ") VALUES (" + marks + ")",
+					insertValues.toArray());
+			System.out.println("✅ " + label + " inserted for date: " + reportDate + ", version: " + reportVersion);
+		}
+	}
+
+	// The form posts only the editable numbers. Labels (R<row>_NUMBER_OF_WORKING_DAYS...) and
+	// header text fields are not posted, so take them from the version being edited, and from
+	// the live summary row if that version does not have them.
+	private void carryOverBaseValues(M_SRWA_12C_RESUB_Summary_Entity target, Date reportDate,
+			BigDecimal baseVersion) {
+
+		List<M_SRWA_12C_RESUB_Summary_Entity> previousRows = getResubSummaryDataByDateAndVersion(reportDate,
+				baseVersion);
+		Object previous = previousRows.isEmpty() ? null : previousRows.get(0);
+		Object live = findByReportDate(reportDate);
+
+		List<String> props = new ArrayList<>();
+		props.add("Report_frequency");
+		props.add("Report_code");
+		props.add("Report_desc");
+		props.add("Entity_flg");
+		props.add("Modify_flg");
+		props.add("Del_flg");
+		for (java.lang.reflect.Field f : target.getClass().getDeclaredFields()) {
+			if (DATA_FIELD.matcher(f.getName()).matches() && f.getType() == String.class) {
+				props.add(f.getName());
+			}
+		}
+
+		for (String prop : props) {
+			if (invokeGetter(target, prop) != null) {
+				continue;
+			}
+			Object value = previous != null ? invokeGetter(previous, prop) : null;
+			if (value == null && live != null) {
+				value = invokeGetter(live, prop);
+			}
+			if (value != null) {
+				invokeStringSetter(target, prop, value);
+			}
+		}
+	}
+
+	// ============================
 	// SAVE/UPDATE METHODS FOR RESUB SUMMARY
 	// ============================
 
 	private void saveOrUpdateResubSummary(M_SRWA_12C_RESUB_Summary_Entity entity) {
-		String checkSql = "SELECT COUNT(*) FROM BRRS_M_SRWA_12C_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-		Integer count = jdbcTemplate.queryForObject(checkSql,
-				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
-
-		if (count > 0) {
-			String sql = "UPDATE BRRS_M_SRWA_12C_RESUB_SUMMARYTABLE SET "
-					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
-					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
-					+ "WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql, entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
-			System.out.println("✅ Resub Summary updated for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		} else {
-			String sql = "INSERT INTO BRRS_M_SRWA_12C_RESUB_SUMMARYTABLE "
-					+ "(REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, REPORT_FREQUENCY, "
-					+ "REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
-					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
-			System.out.println("✅ Resub Summary inserted for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		}
+		saveOrUpdateVersionedRow("BRRS_M_SRWA_12C_RESUB_SUMMARYTABLE", entity, "Resub Summary");
 	}
 
 	// ============================
@@ -6997,31 +7144,7 @@ public class BRRS_M_SRWA_12C_ReportService {
 	// ============================
 
 	private void saveOrUpdateResubDetail(M_SRWA_12C_RESUB_Detail_Entity entity) {
-		String checkSql = "SELECT COUNT(*) FROM BRRS_M_SRWA_12C_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-		Integer count = jdbcTemplate.queryForObject(checkSql,
-				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
-
-		if (count > 0) {
-			String sql = "UPDATE BRRS_M_SRWA_12C_RESUB_DETAILTABLE SET "
-					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
-					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
-					+ "WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql, entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
-			System.out.println("✅ Resub Detail updated for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		} else {
-			String sql = "INSERT INTO BRRS_M_SRWA_12C_RESUB_DETAILTABLE "
-					+ "(REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, REPORT_FREQUENCY, "
-					+ "REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
-					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
-			System.out.println("✅ Resub Detail inserted for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		}
+		saveOrUpdateVersionedRow("BRRS_M_SRWA_12C_RESUB_DETAILTABLE", entity, "Resub Detail");
 	}
 
 	// ============================
@@ -7029,31 +7152,7 @@ public class BRRS_M_SRWA_12C_ReportService {
 	// ============================
 
 	private void saveOrUpdateArchivalSummary(M_SRWA_12C_Archival_Summary_Entity entity) {
-		String checkSql = "SELECT COUNT(*) FROM BRRS_M_SRWA_12C_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-		Integer count = jdbcTemplate.queryForObject(checkSql,
-				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
-
-		if (count > 0) {
-			String sql = "UPDATE BRRS_M_SRWA_12C_ARCHIVALTABLE_SUMMARY SET "
-					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
-					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
-					+ "WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql, entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
-			System.out.println("✅ Archival Summary updated for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		} else {
-			String sql = "INSERT INTO BRRS_M_SRWA_12C_ARCHIVALTABLE_SUMMARY "
-					+ "(REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, REPORT_FREQUENCY, "
-					+ "REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
-					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
-			System.out.println("✅ Archival Summary inserted for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		}
+		saveOrUpdateVersionedRow("BRRS_M_SRWA_12C_ARCHIVALTABLE_SUMMARY", entity, "Archival Summary");
 	}
 
 	// ============================
@@ -7061,31 +7160,7 @@ public class BRRS_M_SRWA_12C_ReportService {
 	// ============================
 
 	private void saveOrUpdateArchivalDetail(M_SRWA_12C_Archival_Detail_Entity entity) {
-		String checkSql = "SELECT COUNT(*) FROM BRRS_M_SRWA_12C_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-		Integer count = jdbcTemplate.queryForObject(checkSql,
-				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
-
-		if (count > 0) {
-			String sql = "UPDATE BRRS_M_SRWA_12C_ARCHIVALTABLE_DETAIL SET "
-					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
-					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
-					+ "WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql, entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
-			System.out.println("✅ Archival Detail updated for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		} else {
-			String sql = "INSERT INTO BRRS_M_SRWA_12C_ARCHIVALTABLE_DETAIL "
-					+ "(REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, REPORT_FREQUENCY, "
-					+ "REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
-					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
-			System.out.println("✅ Archival Detail inserted for date: " + entity.getReport_date() + ", version: "
-					+ entity.getReport_version());
-		}
+		saveOrUpdateVersionedRow("BRRS_M_SRWA_12C_ARCHIVALTABLE_DETAIL", entity, "Archival Detail");
 	}
 
 	// ========================================

@@ -1651,7 +1651,7 @@ public class BRRS_ReportsController {
 	        if ("RESUB".equalsIgnoreCase(type)) {
 
 	            return ResponseEntity.ok(
-	                    "M_LA3 RESUB Modified Successfully.");
+	                    "Resubmission Updated Successfully");
 
 	        } else {
 
@@ -1733,6 +1733,10 @@ public class BRRS_ReportsController {
 			System.out.println("Entity Created : " + entityInstance.getClass().getSimpleName());
 
 			brrs_m_liq_reportservice.updateReport(entityInstance, type);
+
+			if (isResub) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
+			}
 
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 
@@ -6184,7 +6188,7 @@ public class BRRS_ReportsController {
 
 			// Resubmission is not part of the Maker-Checker flow (unchanged behaviour)
 			if (isResub) {
-				return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+				return ResponseEntity.ok("Resubmission Updated Successfully");
 			}
 			if (!submitted) {
 				return ResponseEntity.ok("No changes were made.");
@@ -6226,6 +6230,10 @@ public class BRRS_ReportsController {
 
 			// Call service
 			BRRS_PL_SCHS_ReportService.updateReport(request, type);
+
+			if ("RESUB".equalsIgnoreCase(type)) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
+			}
 
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 
@@ -6713,7 +6721,7 @@ public class BRRS_ReportsController {
 			SRWA12DreportService.updateReport3(request3);
 			SRWA12DreportService.updateReport4(request4);
 
-			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+			return ResponseEntity.ok("Resubmission Updated Successfully");
 
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -7759,6 +7767,10 @@ public class BRRS_ReportsController {
 
 			BRRS_CASH_FLOW_ReportService.updateReport(entityInstance, type);
 
+			if (isResub) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
+			}
+
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 
 		} catch (Exception e) {
@@ -7782,6 +7794,9 @@ public class BRRS_ReportsController {
 			@RequestParam(value = "type", required = false) String type) {
 		try {
 			BRRS_IRRBB_ADVANCES_reportservice.updateAllIrradvRows(rows, type);
+			if ("RESUB".equalsIgnoreCase(type)) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
+			}
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -7808,7 +7823,7 @@ public class BRRS_ReportsController {
 			// Resubmission data is not part of the Maker-Checker flow (unchanged behaviour)
 			if ("RESUB".equalsIgnoreCase(type)) {
 				BRRS_IRRBB_DEPOSITS_reportservice.updateAllIrrdepRows(rows, type);
-				return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+				return ResponseEntity.ok("Resubmission Updated Successfully");
 			}
 
 			// Maker: goes into BRRS_IRRBB_DEPOSITS_MOD_SUMMARYTABLE only; live tables untouched
@@ -7831,6 +7846,9 @@ public class BRRS_ReportsController {
 			@RequestParam(value = "type", required = false) String type) {
 		try {
 			BRRS_UFCE_ANNEXURE_reportservice.updateAllUfceAnnexureRows(rows, type);
+			if ("RESUB".equalsIgnoreCase(type)) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
+			}
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -7868,6 +7886,10 @@ public class BRRS_ReportsController {
 			System.out.println("Entity Created : " + entityInstance.getClass().getSimpleName());
 
 			BRRS_DBS10_FINCON_II_1A_ReportService.updateReport(entityInstance, type);
+
+			if (isResub) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
+			}
 
 			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
 
@@ -8062,7 +8084,7 @@ public class BRRS_ReportsController {
 
 			// Resubmission is not part of the Maker-Checker flow (unchanged behaviour)
 			if (isResub) {
-				return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+				return ResponseEntity.ok("Resubmission Updated Successfully");
 			}
 			if (!submitted) {
 				return ResponseEntity.ok("No changes were made.");
@@ -8169,6 +8191,9 @@ public class BRRS_ReportsController {
 
 			if (isNormalSummary) {
 				return ResponseEntity.ok("Submitted successfully. Any changes have been sent for Checker approval.");
+			}
+			if ("RESUB".equalsIgnoreCase(type)) {
+				return ResponseEntity.ok("Resubmission Updated Successfully");
 			}
 			return ResponseEntity.ok("UFCE_CALCULATION Modified Successfully.");
 

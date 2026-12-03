@@ -2989,6 +2989,9 @@ PURPOSE		: BWRBRREPORT
 							th:if="${displaymode == 'summary'}">Details</button>
 
 						<!-- Modify button -->
+						<!--/* PENDING APPROVAL (kept commented): Modify only for the highest version of the reporting date
+						     th:if="${(role == 'M' or role == 'MAN') and displaymode == 'summary' and type != 'ARCHIVAL' and (type != 'RESUB' or isLatestVersion == true)}"
+						*/-->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:if="${(role == 'M' or role == 'MAN') and displaymode == 'summary' and type != 'ARCHIVAL'}"

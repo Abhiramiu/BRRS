@@ -232,6 +232,22 @@ public class BRRS_M_SRWA_12F_ReportService {
 		return jdbcTemplate.queryForObject(sql, new Object[] { date }, BigDecimal.class);
 	}
 
+	// ---- FUTURE USE (kept commented, not active): Modify button only for the latest version ----
+	// Latest-version check (same method as the M_SRWA_12D reference):
+	// true when the opened RESUB version is the highest version of ITS OWN reporting date.
+	// A NULL version (date not resubmitted yet) is treated as latest so Modify stays available.
+	// updateResubReport() always continues from findMaxVersionResubSummary(report_date), i.e. the latest version.
+	// To enable: uncomment this method, the "isLatestVersion" model attribute block in getM_SRWA12FView,
+	// and the matching condition in the Modify button th:if of M_SRWA_12F.html.
+	//
+	// public boolean isLatestVersion(Date reportDate, BigDecimal version) {
+	// 	if (version == null) {
+	// 		return true;
+	// 	}
+	// 	BigDecimal maxVersionForDate = findMaxVersionResubSummary(reportDate);
+	// 	return maxVersionForDate != null && version.compareTo(maxVersionForDate) == 0;
+	// }
+
 	// =====================================================
 	// RESUB DETAIL REPO
 	// =====================================================
@@ -11672,6 +11688,15 @@ public class BRRS_M_SRWA_12F_ReportService {
 			e.printStackTrace();
 		}
 
+		// ---- FUTURE USE (kept commented, not active): latest-version flag for the HTML Modify button condition ----
+		// (only RESUB views need the DB check)
+		// try {
+		// 	boolean latest = !"RESUB".equalsIgnoreCase(type) || isLatestVersion(dateformat.parse(todate), version);
+		// 	md.addAttribute("isLatestVersion", latest);
+		// } catch (ParseException e) {
+		// 	md.addAttribute("isLatestVersion", true);
+		// }
+
 		mv.setViewName("BRRS/M_SRWA_12F");
 
 		System.out.println("View set to: " + mv.getViewName());
@@ -12112,19 +12137,19 @@ public class BRRS_M_SRWA_12F_ReportService {
 
 		// Save Resub Summary
 		String insertResubSummarySql = buildInsertResubSummarySql(resubSummary);
-		jdbcTemplate.update(insertResubSummarySql);
+		executeInsertWithEntityValues(insertResubSummarySql, resubSummary);
 
 		// Save Resub Detail
 		String insertResubDetailSql = buildInsertResubDetailSql(resubDetail);
-		jdbcTemplate.update(insertResubDetailSql);
+		executeInsertWithEntityValues(insertResubDetailSql, resubDetail);
 
 		// Save Archival Summary
 		String insertArchSummarySql = buildInsertArchivalSummarySql(archSummary);
-		jdbcTemplate.update(insertArchSummarySql);
+		executeInsertWithEntityValues(insertArchSummarySql, archSummary);
 
 		// Save Archival Detail
 		String insertArchDetailSql = buildInsertArchivalDetailSql(archDetail);
-		jdbcTemplate.update(insertArchDetailSql);
+		executeInsertWithEntityValues(insertArchDetailSql, archDetail);
 	}
 
 	// =====================================================
@@ -12267,6 +12292,42 @@ public class BRRS_M_SRWA_12F_ReportService {
 		String valuesStr = values.toString().replaceAll(", $", ")");
 
 		return sqlStr + valuesStr;
+	}
+
+
+	// =====================================================
+	// EXECUTE INSERT – BIND VALUES FROM THE ENTITY
+	// =====================================================
+	// The buildInsert...Sql() methods only create "INSERT ... VALUES (?, ?, ...)" and never
+	// supplied any values, so jdbcTemplate.update(sql) failed with
+	// ORA-01008: not all variables bound. The values are read here from the entity getters,
+	// in the same order as the column list that is inside the SQL itself.
+	private void executeInsertWithEntityValues(String sql, Object entity) {
+		int start = sql.indexOf('(') + 1;
+		int end = sql.indexOf(") VALUES");
+		String[] columns = sql.substring(start, end).split(",");
+
+		List<Object> args = new ArrayList<>();
+
+		for (String raw : columns) {
+			String column = raw.trim();
+			// R11_xxx -> getR11_xxx ; REPORT_DATE -> getReport_date ; ENTITY_FLG -> getEntity_flg
+			String getterName = column.matches("R\\d.*") ? "get" + column
+					: "get" + column.substring(0, 1).toUpperCase() + column.substring(1).toLowerCase();
+			try {
+				Object value = entity.getClass().getMethod(getterName).invoke(entity);
+				if (value instanceof java.util.Date && !(value instanceof java.sql.Timestamp)
+						&& !(value instanceof java.sql.Date)) {
+					value = "REPORT_DATE".equals(column) ? new java.sql.Date(((java.util.Date) value).getTime())
+							: new java.sql.Timestamp(((java.util.Date) value).getTime());
+				}
+				args.add(value);
+			} catch (Exception e) {
+				throw new RuntimeException("Unable to read value for column " + column + " using " + getterName, e);
+			}
+		}
+
+		jdbcTemplate.update(sql, args.toArray());
 	}
 
 	public List<Object[]> getM_SRWA_12FResub() {

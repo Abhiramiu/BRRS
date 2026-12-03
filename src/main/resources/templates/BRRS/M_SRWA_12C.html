@@ -1194,6 +1194,13 @@ PURPOSE		: BRFREPORT
 
 						<!-- Modify button -->
 
+						<!--/* PROPOSED (NOT ACTIVE - PENDING APPROVAL)
+							To restrict Modify to the highest version of the report date, replace the th:if of the
+							Modify button below with:
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
+							Requires the isLatestVersion model attribute (see getBRRS_M_SRWA_12CView, commented).
+						*/-->
+
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "

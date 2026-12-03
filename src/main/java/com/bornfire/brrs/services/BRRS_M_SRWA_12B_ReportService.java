@@ -73,6 +73,29 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 	private JdbcTemplate jdbcTemplate;
 
 	// ===================================================================
+	// PERFORMANCE FIX (null-bind typing)
+	// jdbcTemplate.update(sql, Object[]) binds every argument with an UNKNOWN sql type.
+	// For each null argument Spring then calls PreparedStatement.getParameterMetaData()
+	// .getParameterType(i), which on the Oracle JDBC driver costs a database round trip
+	// PER NULL COLUMN. These statements bind 750-930 columns (many null), so a single
+	// insert could take many seconds. Binding nulls with an explicit type (Types.NULL)
+	// makes Spring call ps.setNull(i, Types.NULL) directly - no metadata lookup.
+	// Non-null values are passed through untouched, so stored data is identical.
+	// ===================================================================
+	private static Object[] nullSafeArgs(Object[] args) {
+		if (args == null) {
+			return null;
+		}
+		Object[] out = new Object[args.length];
+		for (int i = 0; i < args.length; i++) {
+			out[i] = (args[i] == null)
+					? new org.springframework.jdbc.core.SqlParameterValue(java.sql.Types.NULL, (Object) null)
+					: args[i];
+		}
+		return out;
+	}
+
+	// ===================================================================
 	// JDBC QUERY/WRITE HELPER METHODS (generated) - M_SRWA_12B shards 1-8
 	// ===================================================================
 	// ===== Shard 1 shared business-field SQL fragments (business fields identical across all 6 families) =====
@@ -1305,7 +1328,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE1 SET " + R_FIELDS_SET_1 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity1 findModRecordByDate1(Date reportDate) {
@@ -1331,7 +1354,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE1 SET " + R_FIELDS_SET_1 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -1346,7 +1369,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE1 (REPORT_DATE," + R_COLS_1 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE1 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE1 updated successfully.");
@@ -1383,7 +1406,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE1 SET " + R_FIELDS_SET_1 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -1398,7 +1421,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE1 (REPORT_DATE," + R_COLS_1 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -1434,7 +1457,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY1 (" + R_COLS_1 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 1: Archival Detail =====
@@ -1458,7 +1481,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL1 (" + R_COLS_1 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 1: Resub Summary =====
@@ -1486,7 +1509,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY1 (" + R_COLS_1 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 1: Resub Detail =====
@@ -1510,7 +1533,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL1 (" + R_COLS_1 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -2775,7 +2798,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE2 SET " + R_FIELDS_SET_2 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity2 findModRecordByDate2(Date reportDate) {
@@ -2801,7 +2824,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE2 SET " + R_FIELDS_SET_2 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -2816,7 +2839,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE2 (REPORT_DATE," + R_COLS_2 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE2 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE2 updated successfully.");
@@ -2853,7 +2876,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE2 SET " + R_FIELDS_SET_2 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -2868,7 +2891,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE2 (REPORT_DATE," + R_COLS_2 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -2904,7 +2927,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY2 (" + R_COLS_2 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 2: Archival Detail =====
@@ -2928,7 +2951,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL2 (" + R_COLS_2 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 2: Resub Summary =====
@@ -2956,7 +2979,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY2 (" + R_COLS_2 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 2: Resub Detail =====
@@ -2980,7 +3003,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL2 (" + R_COLS_2 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_2 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -4252,7 +4275,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE3 SET " + R_FIELDS_SET_3 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity3 findModRecordByDate3(Date reportDate) {
@@ -4278,7 +4301,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE3 SET " + R_FIELDS_SET_3 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -4293,7 +4316,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE3 (REPORT_DATE," + R_COLS_3 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE3 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE3 updated successfully.");
@@ -4330,7 +4353,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE3 SET " + R_FIELDS_SET_3 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -4345,7 +4368,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE3 (REPORT_DATE," + R_COLS_3 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -4386,7 +4409,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY3 (" + R_COLS_3 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 3: Archival Detail =====
@@ -4410,7 +4433,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL3 (" + R_COLS_3 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 3: Resub Summary =====
@@ -4438,7 +4461,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY3 (" + R_COLS_3 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 3: Resub Detail =====
@@ -4462,7 +4485,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL3 (" + R_COLS_3 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_3 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -5544,7 +5567,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE4 SET " + R_FIELDS_SET_4 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity4 findModRecordByDate4(Date reportDate) {
@@ -5570,7 +5593,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE4 SET " + R_FIELDS_SET_4 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -5585,7 +5608,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE4 (REPORT_DATE," + R_COLS_4 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE4 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE4 updated successfully.");
@@ -5622,7 +5645,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE4 SET " + R_FIELDS_SET_4 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -5637,7 +5660,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE4 (REPORT_DATE," + R_COLS_4 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -5673,7 +5696,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY4 (" + R_COLS_4 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 4: Archival Detail =====
@@ -5697,7 +5720,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL4 (" + R_COLS_4 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 4: Resub Summary =====
@@ -5725,7 +5748,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY4 (" + R_COLS_4 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 4: Resub Detail =====
@@ -5749,7 +5772,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL4 (" + R_COLS_4 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_4 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -6792,7 +6815,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE5 SET " + R_FIELDS_SET_5 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity5 findModRecordByDate5(Date reportDate) {
@@ -6818,7 +6841,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE5 SET " + R_FIELDS_SET_5 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -6833,7 +6856,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE5 (REPORT_DATE," + R_COLS_5 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE5 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE5 updated successfully.");
@@ -6870,7 +6893,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE5 SET " + R_FIELDS_SET_5 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -6885,7 +6908,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE5 (REPORT_DATE," + R_COLS_5 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -6921,7 +6944,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY5 (" + R_COLS_5 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 5: Archival Detail =====
@@ -6945,7 +6968,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL5 (" + R_COLS_5 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 5: Resub Summary =====
@@ -6973,7 +6996,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY5 (" + R_COLS_5 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 5: Resub Detail =====
@@ -6997,7 +7020,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL5 (" + R_COLS_5 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_5 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -8040,7 +8063,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE6 SET " + R_FIELDS_SET_6 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity6 findModRecordByDate6(Date reportDate) {
@@ -8066,7 +8089,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE6 SET " + R_FIELDS_SET_6 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -8081,7 +8104,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE6 (REPORT_DATE," + R_COLS_6 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE6 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE6 updated successfully.");
@@ -8118,7 +8141,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE6 SET " + R_FIELDS_SET_6 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -8133,7 +8156,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE6 (REPORT_DATE," + R_COLS_6 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -8169,7 +8192,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY6 (" + R_COLS_6 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 6: Archival Detail =====
@@ -8193,7 +8216,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL6 (" + R_COLS_6 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 6: Resub Summary =====
@@ -8221,7 +8244,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY6 (" + R_COLS_6 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 6: Resub Detail =====
@@ -8245,7 +8268,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL6 (" + R_COLS_6 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_6 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -9326,7 +9349,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE7 SET " + R_FIELDS_SET_7 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity7 findModRecordByDate7(Date reportDate) {
@@ -9352,7 +9375,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE7 SET " + R_FIELDS_SET_7 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -9367,7 +9390,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE7 (REPORT_DATE," + R_COLS_7 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE7 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE7 updated successfully.");
@@ -9404,7 +9427,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE7 SET " + R_FIELDS_SET_7 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -9419,7 +9442,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE7 (REPORT_DATE," + R_COLS_7 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -9455,7 +9478,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY7 (" + R_COLS_7 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 7: Archival Detail =====
@@ -9479,7 +9502,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL7 (" + R_COLS_7 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 7: Resub Summary =====
@@ -9507,7 +9530,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY7 (" + R_COLS_7 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 7: Resub Detail =====
@@ -9531,7 +9554,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL7 (" + R_COLS_7 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_7 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -9718,7 +9741,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_SUMMARYTABLE8 SET " + R_FIELDS_SET_8 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE REPORT_DATE=?", params);
+			" WHERE REPORT_DATE=?", nullSafeArgs(params));
 	}
 
 	public M_SRWA_12B_Summary_Entity8 findModRecordByDate8(Date reportDate) {
@@ -9744,7 +9767,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		int updated = jdbcTemplate.update(
 			"UPDATE BRRS_M_SRWA_12B_MOD_SUMMARYTABLE8 SET " + R_FIELDS_SET_8 +
 			",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", params);
+			" WHERE TRUNC(REPORT_DATE)=TRUNC(?)", nullSafeArgs(params));
 		if (updated == 0) {
 			Object[] insParams = new Object[rVals.length + 8];
 			insParams[0] = e.getReportDate();
@@ -9759,7 +9782,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_MOD_SUMMARYTABLE8 (REPORT_DATE," + R_COLS_8 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?)", insParams);
+				R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?)", nullSafeArgs(insParams));
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE8 inserted successfully.");
 		} else {
 			System.out.println("✔ BRRS_M_SRWA_12B_MOD_SUMMARYTABLE8 updated successfully.");
@@ -9796,7 +9819,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"UPDATE BRRS_M_SRWA_12B_DETAILTABLE8 SET " + R_FIELDS_SET_8 +
 				",REPORT_VERSION=?,REPORT_FREQUENCY=?,REPORT_CODE=?,REPORT_DESC=?,ENTITY_FLG=?,MODIFY_FLG=?,DEL_FLG=?" +
-				" WHERE REPORT_DATE=?", params);
+				" WHERE REPORT_DATE=?", nullSafeArgs(params));
 		} else {
 			Object[] params = new Object[rVals.length + 8];
 			params[0] = e.getReportDate();
@@ -9811,7 +9834,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			jdbcTemplate.update(
 				"INSERT INTO BRRS_M_SRWA_12B_DETAILTABLE8 (REPORT_DATE," + R_COLS_8 +
 				",REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (?," +
-				R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?)", params);
+				R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?)", nullSafeArgs(params));
 		}
 	}
 
@@ -9847,7 +9870,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY8 (" + R_COLS_8 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 8: Archival Detail =====
@@ -9870,7 +9893,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL8 (" + R_COLS_8 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 8: Resub Summary =====
@@ -9897,7 +9920,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY8 (" + R_COLS_8 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 	// ===== Shard 8: Resub Detail =====
@@ -9920,7 +9943,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 		jdbcTemplate.update(
 			"INSERT INTO BRRS_M_SRWA_12B_RESUBTABLE_DETAIL8 (" + R_COLS_8 +
 			",REPORT_DATE,REPORT_VERSION,REPORT_FREQUENCY,REPORT_CODE,REPORT_DESC,ENTITY_FLG,MODIFY_FLG,DEL_FLG) VALUES (" +
-			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?)", params);
+			R_PLACEHOLDERS_8 + ",?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
 
@@ -175769,6 +175792,7 @@ public void updateReportReSub(
         M_SRWA_12B_Summary_Entity8 updatedEntity8) {
 
     System.out.println("Came to M_SRWA_12B Resub Service");
+    final long resubStartMs = System.currentTimeMillis();
     System.out.println("Report Date: " + updatedEntity1.getReportDate());
 
     Date reportDate = updatedEntity1.getReportDate();
@@ -175941,6 +175965,8 @@ public void updateReportReSub(
         
 
         System.out.println("Saved archival version successfully: " + newVersion);
+        System.out.println("M_SRWA_12B resubmission DB work completed in "
+                + (System.currentTimeMillis() - resubStartMs) + " ms");
 
     } catch (Exception e) {
         e.printStackTrace();
