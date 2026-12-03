@@ -3146,6 +3146,7 @@ public class BRRS_ReportsController {
 	public ResponseEntity<String> updateReportReSub(
 			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
 			@RequestParam(required = false) String type,
+			@RequestParam(required = false) BigDecimal version,
 			@ModelAttribute BRRS_M_SEC_ReportService.M_SEC_RESUB_Summary_Entity1 request1,
 			@ModelAttribute BRRS_M_SEC_ReportService.M_SEC_RESUB_Summary_Entity2 request2,
 			@ModelAttribute BRRS_M_SEC_ReportService.M_SEC_RESUB_Summary_Entity3 request3,
@@ -3162,9 +3163,20 @@ public class BRRS_ReportsController {
 				System.out.println("Set Report Date: " + asondate);
 			}
 
+			Date reportDate = (asondate != null) ? asondate : request1.getReport_date();
+			if (version != null && reportDate != null) {
+				BigDecimal maxVersion = SECreportService.findMaxVersion17(reportDate);
+				if (maxVersion != null && version.compareTo(maxVersion) < 0) {
+					return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+							.body("Only the highest version (" + maxVersion.toPlainString() + ") of this report date can be modified.");
+				}
+			}
+
 			// Call service
-			SECreportService.updateResubReport(request1, request2, request3, request4);
-			return ResponseEntity.ok("Resubmission Updated Successfully");
+			BigDecimal newVersion = SECreportService.updateResubReport(request1, request2, request3, request4);
+			return ResponseEntity.ok()
+					.header("X-New-Version", newVersion != null ? newVersion.toPlainString() : "")
+					.body("Resubmission Updated Successfully");
 
 		} catch (Exception e) {
 			e.printStackTrace();

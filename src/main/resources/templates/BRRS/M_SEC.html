@@ -367,6 +367,11 @@ PURPOSE		: BWRBRREPORT
 	<script>
 		// Show Modify (enable inputs & dropdowns)
 		function showmodify(btn) {
+			const urlType = new URLSearchParams(window.location.search).get("type");
+			if (urlType && urlType.toUpperCase() === "RESUB" && !isHighestVersion) {
+				showResultModal("Information", "Only the highest version of this report date can be modified.");
+				return;
+			}
 			//$(".Show_input").removeAttr("readonly").removeAttr("disabled");
 			$(".Show_input").not(".nonEditable").removeAttr("readonly").removeAttr("disabled");
 
@@ -2093,9 +2098,20 @@ setTimeout(function () {
 
 	<script>
 
+		let resubRedirectUrl = null;
+		let resubNavigated = false;
+
+		function navigateResub() {
+			if (resubRedirectUrl && !resubNavigated) {
+				resubNavigated = true;
+				window.location.href = resubRedirectUrl;
+			}
+		}
+
 		function fileuploads(btn) {
 			var asondate = btn.getAttribute("data-todate");
 			const type = btn.getAttribute("data-type"); // MAIN / RESUB / ARCHIVAL
+			const isResub = type && type.toUpperCase() === 'RESUB';
 
 			// ✅ Step 1: Calculate totals
 			calculateSubLiabilitiesTotal1();
@@ -2127,6 +2143,9 @@ setTimeout(function () {
 			const formData = new FormData();
 			formData.append("asondate", asondate);
 			formData.append("type", type);
+			if (isResub && currentVersion !== null && currentVersion !== "") {
+				formData.append("version", currentVersion);
+			}
 
 
 			// --- NEW: append type value (NORMAL, RESUB, ARCHIVAL) ---
@@ -2158,30 +2177,44 @@ setTimeout(function () {
 				dataType: 'text',
 				processData: false,
 				contentType: false,
-				success: function (response) {
+				success: function (response, textStatus, jqXHR) {
 					$("#resultModalLabel").text("BRRS");
 					$("#resultModalBody").text(response);
+
+					if (isResub) {
+						resubNavigated = false;
+						const newVersion = jqXHR.getResponseHeader("X-New-Version");
+						const nextUrl = new URL(window.location.href);
+						if (newVersion && newVersion.trim() !== "") {
+							nextUrl.searchParams.set("version", newVersion.trim());
+						} else {
+							const curVer = parseInt(nextUrl.searchParams.get("version"), 10);
+							if (!isNaN(curVer)) {
+								nextUrl.searchParams.set("version", String(curVer + 1));
+							}
+						}
+						resubRedirectUrl = nextUrl.toString();
+					} else {
+						resubRedirectUrl = null;
+					}
+
 					$("#resultModal").modal("show");
 
 					// Properly bind modal hidden event
 					$("#resultModal")
 						.off("hidden.bs.modal")
 						.on("hidden.bs.modal", function () {
-							if (isResub) {
-
-								if (window.previousUrl && window.previousUrl !== "") {
-									window.location.href = window.previousUrl;
-								} else {
-									window.location.href = "/BRRS/Resubmission?rptcode=M_SEC"; // ✅ removed space
-								}
+							if (isResub && resubRedirectUrl) {
+								navigateResub();
 							}
 						});
 				},
 
 				error: function (jqXHR) {
+					resubRedirectUrl = null;
 					console.log("Error response:", jqXHR.responseText);
 					$("#resultModalLabel").text("Error");
-					$("#resultModalBody").text("Update failed. Check console for details.");
+					$("#resultModalBody").text(jqXHR.responseText || "Update failed. Check console for details.");
 					$("#resultModal").modal("show");
 				},
 				complete: function () {
@@ -2340,12 +2373,14 @@ setTimeout(function () {
 		function closemodel() {
 			const modalElement = document.getElementById('resultModal');
 			const modal = bootstrap.Modal.getInstance(modalElement);
-			modal.hide();
+			if (modal) {
+				modal.hide();
+			} else {
+				$("#resultModal").modal("hide");
+			}
 
-			const message = document.getElementById("resultModalBody").innerText.toLowerCase();
-
-			if (message.includes("resubmission")) {
-				window.history.back();
+			if (resubRedirectUrl) {
+				navigateResub();
 			} else {
 				location.reload();
 			}
@@ -2677,6 +2712,8 @@ setTimeout(function () {
 	<script th:inline="javascript">
 		/*<![CDATA[*/
 		const reportId = /*[[${reportid}]]*/ null;
+		const isHighestVersion = /*[[${isHighestVersion}]]*/ true;
+		const currentVersion = /*[[${version}]]*/ null;
 		/*]]>*/
 	</script>
 
@@ -2735,7 +2772,7 @@ setTimeout(function () {
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? 'addedit'"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isHighestVersion)}"
 							id="addRecord">Modify</button>
 
 
