@@ -10,13 +10,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 
 import javax.persistence.Column;
 import javax.persistence.Id;
@@ -58,6 +61,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationAdapter;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -108,6 +112,22 @@ public class BRRS_M_DEP3_ReportService {
 
 			try {
 				Date d1 = dateformat.parse(todate);
+				T1Master = jdbcTemplate.query(
+						"select * from BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY where REPORT_DATE = ? and REPORT_VERSION = ?",
+						new Object[] { dateformat.parse(todate), version },
+						new M_DEP3_Archival_Summary_EntityRowMapper());
+			} catch (ParseException e) {
+				e.printStackTrace();
+			}
+
+			mv.addObject("reportsummary", T1Master);
+
+		} else if ("RESUB".equals(type) && version != null) {
+			// Resubmission: past months are moved to the archival table by the procedure,
+			// so read the selected report date + version from the archival summary table
+			List<M_DEP3_Archival_Summary_Entity> T1Master = new ArrayList<M_DEP3_Archival_Summary_Entity>();
+
+			try {
 				T1Master = jdbcTemplate.query(
 						"select * from BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY where REPORT_DATE = ? and REPORT_VERSION = ?",
 						new Object[] { dateformat.parse(todate), version },
@@ -567,6 +587,326 @@ public class BRRS_M_DEP3_ReportService {
 		}
 	}
 
+	// ------------------------------
+	// RESUBMISSION (entry: YES = Modify only, NO = Regenerate)
+	// Mirrors the CA2 workflow:
+	//   YES -> update the selected archival version in place (no new version)
+	//   NO  -> stage the selected archival version into the live summary, apply the edits,
+	//          restore the archival detail, run the summary procedure, then archive the
+	//          result as a NEW version (MAX+1) with REPORT_RESUBDATE = SYSDATE and clean up
+	//          the live tables. The old version is never overwritten.
+	// Everything runs inside ONE transaction: the success response is returned only after the
+	// new archival row exists, and any failure rolls everything back.
+	// ------------------------------
+	private static final String DEP3_LIVE_SUMMARY = "BRRS_M_DEP3_SUMMARYTABLE";
+	private static final String DEP3_ARCH_SUMMARY = "BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY";
+	private static final String DEP3_LIVE_DETAIL = "BRRS_M_DEP3_DETAILTABLE";
+	private static final String DEP3_ARCH_DETAIL = "BRRS_M_DEP3_ARCHIVALTABLE_DETAIL";
+
+	@Transactional
+	public ResponseEntity<?> updateResubReport(M_DEP3_Summary_Entity updatedEntity, String version, String entry) {
+		boolean procedureRan = false;
+		try {
+			if (updatedEntity == null || updatedEntity.getReportDate() == null) {
+				return ResponseEntity.badRequest().body("Report date is required for resubmission.");
+			}
+
+			final Date reportDate = updatedEntity.getReportDate();
+			final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+			final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
+			final boolean regenerate = "NO".equalsIgnoreCase(entry);
+
+			// 1. Locate the archival version being resubmitted (fallback: latest version)
+			BigDecimal srcVersion = null;
+			if (version != null && !version.trim().isEmpty()) {
+				srcVersion = new BigDecimal(version.trim());
+			}
+			List<M_DEP3_Archival_Summary_Entity> list = new ArrayList<>();
+			if (srcVersion != null) {
+				list = jdbcTemplate.query("SELECT * FROM " + DEP3_ARCH_SUMMARY
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+						new M_DEP3_Archival_Summary_EntityRowMapper(), sqlDate, srcVersion);
+			}
+			if (list.isEmpty()) {
+				srcVersion = jdbcTemplate.queryForObject("SELECT NVL(MAX(REPORT_VERSION), 0) FROM " + DEP3_ARCH_SUMMARY
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", BigDecimal.class, sqlDate);
+				list = jdbcTemplate.query("SELECT * FROM " + DEP3_ARCH_SUMMARY
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+						new M_DEP3_Archival_Summary_EntityRowMapper(), sqlDate, srcVersion);
+			}
+			if (list.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND)
+						.body("No archival record found for date " + formattedDate);
+			}
+
+			M_DEP3_Archival_Summary_Entity existing = list.get(0);
+			M_DEP3_Archival_Summary_Entity oldcopy = new M_DEP3_Archival_Summary_Entity();
+			BeanUtils.copyProperties(existing, oldcopy);
+
+			// 2. Editable cells (same cells as the Maker-Checker screen)
+			List<String> props = new ArrayList<>();
+			for (int i : new int[] { 11, 12, 13, 14, 15, 16 }) {
+				for (String f : new String[] { "ex_rate_buy", "ex_rate_mid", "ex_rate_sell" }) {
+					props.add("R" + i + "_" + f);
+				}
+			}
+			for (int i : new int[] { 11, 12, 13, 14, 15, 16, 18 }) {
+				for (String f : new String[] { "notice_0to31", "notice_32to88", "cer_of_depo" }) {
+					props.add("R" + i + "_" + f);
+				}
+			}
+			for (int i : new int[] { 28, 29, 30, 31, 32, 33, 34 }) {
+				for (String f : new String[] { "import", "investment", "other", "residents", "non_residents" }) {
+					props.add("R" + i + "_" + f);
+				}
+			}
+
+			// 3. Collect only the values that really changed (numeric compare: 13 == 13.0000)
+			StringBuilder setBuilder = new StringBuilder();
+			List<Object> editArgs = new ArrayList<>();
+			for (String p : props) {
+				try {
+					Method getter = M_DEP3_Summary_Entity.class.getMethod("get" + p);
+					Method archGetter = M_DEP3_Archival_Summary_Entity.class.getMethod("get" + p);
+					Method archSetter = M_DEP3_Archival_Summary_Entity.class.getMethod("set" + p,
+							archGetter.getReturnType());
+
+					Object newValue = getter.invoke(updatedEntity);
+					Object oldValue = archGetter.invoke(existing);
+					if (newValue == null || dep3ValueEquals(oldValue, newValue)) {
+						continue;
+					}
+					archSetter.invoke(existing, newValue);
+					setBuilder.append(setBuilder.length() > 0 ? ", " : "").append(p.toUpperCase()).append(" = ?");
+					editArgs.add(newValue);
+				} catch (NoSuchMethodException e) {
+					logger.warn("M_DEP3 resub: missing accessor for {}", p);
+				}
+			}
+			final String editSetSql = setBuilder.toString();
+			final boolean hasEdits = editSetSql.length() > 0;
+			final String changes = hasEdits ? auditService.getChanges(oldcopy, existing) : null;
+
+			// =====================================================
+			// MODIFY ONLY: update the selected archival version in place
+			// =====================================================
+			if (!regenerate) {
+				if (!hasEdits) {
+					return ResponseEntity.ok("No changes were made.");
+				}
+				List<Object> args = new ArrayList<>(editArgs);
+				args.add(sqlDate);
+				args.add(srcVersion);
+				jdbcTemplate.update("UPDATE " + DEP3_ARCH_SUMMARY + " SET " + editSetSql
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", args.toArray());
+
+				if (changes != null && !changes.isEmpty()) {
+					auditService.compareEntitiesmanual(oldcopy, existing, reportDate.toString(),
+							"M_DEP3 Resub Summary Screen", DEP3_ARCH_SUMMARY);
+				}
+				return ResponseEntity.ok("Record updated successfully!");
+			}
+
+			// =====================================================
+			// REGENERATE: create a NEW archival version
+			// =====================================================
+			// a) Stage the selected archival version into the live summary table
+			Set<String> archCols = getDep3TableColumns(DEP3_ARCH_SUMMARY);
+			Set<String> liveCols = getDep3TableColumns(DEP3_LIVE_SUMMARY);
+			List<String> stageCols = new ArrayList<>();
+			for (String c : liveCols) {
+				if (archCols.contains(c) && !"REPORT_RESUBDATE".equals(c)) {
+					stageCols.add(c);
+				}
+			}
+			String stageColsSql = String.join(", ", stageCols);
+
+			jdbcTemplate.update("DELETE FROM " + DEP3_LIVE_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			int staged = jdbcTemplate.update("INSERT INTO " + DEP3_LIVE_SUMMARY + " (" + stageColsSql + ") SELECT "
+					+ stageColsSql + " FROM " + DEP3_ARCH_SUMMARY
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", sqlDate, srcVersion);
+			if (staged == 0) {
+				throw new IllegalStateException("Unable to stage archival version " + srcVersion + " for " + formattedDate);
+			}
+
+			// b) Apply the edited values on the staged live row
+			if (hasEdits) {
+				List<Object> args = new ArrayList<>(editArgs);
+				args.add(sqlDate);
+				jdbcTemplate.update("UPDATE " + DEP3_LIVE_SUMMARY + " SET " + editSetSql
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", args.toArray());
+				if (changes != null && !changes.isEmpty()) {
+					auditService.compareEntitiesmanual(oldcopy, existing, reportDate.toString(),
+							"M_DEP3 Resub Summary Screen", DEP3_ARCH_SUMMARY);
+				}
+			}
+
+			// c) Restore archival detail rows into the live detail table
+			transferDep3ArchivalDetailsToLive(sqlDate);
+
+			// d) Normalise the date, then run the summary procedure.
+			//    The procedure reads the manual cells (ex-rate buy/sell, notice, certificate, rows 28-34) from the
+			//    LIVE summary row of this date, deletes it and re-inserts a rebuilt row (mid rate / totals are
+			//    recalculated). So the staged + edited row from step a/b is exactly what it needs.
+			jdbcTemplate.update("UPDATE " + DEP3_LIVE_SUMMARY
+					+ " SET REPORT_DATE = TRUNC(REPORT_DATE) WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+
+			// The procedure also runs: UPDATE ARCHIVALTABLE_SUMMARY SET REPORT_VERSION = '1' WHERE REPORT_DATE =
+			// <previous month end>. That would collapse every resubmitted version of the previous month to 1.
+			// Snapshot those rows first and restore their versions right after the call.
+			List<java.util.Map<String, Object>> prevMonthVersions = jdbcTemplate.queryForList(
+					"SELECT ROWIDTOCHAR(ROWID) AS RID, REPORT_VERSION FROM " + DEP3_ARCH_SUMMARY
+							+ " WHERE TRUNC(REPORT_DATE) = LAST_DAY(ADD_MONTHS(TRUNC(?), -1))",
+					sqlDate);
+
+			procedureRan = true; // the procedure COMMITs internally (see catch block)
+			logger.info("M_DEP3 resub regenerate — calling BRRS_M_DEP3_SUMMARY_PROCEDURE({})", formattedDate);
+			jdbcTemplate.update("BEGIN BRRS_M_DEP3_SUMMARY_PROCEDURE(?); END;", formattedDate);
+
+			for (java.util.Map<String, Object> row : prevMonthVersions) {
+				jdbcTemplate.update("UPDATE " + DEP3_ARCH_SUMMARY + " SET REPORT_VERSION = ? WHERE ROWID = CHARTOROWID(?)",
+						row.get("REPORT_VERSION"), row.get("RID"));
+			}
+
+			// e) Archive the regenerated summary as the NEXT version with REPORT_RESUBDATE = SYSDATE.
+			//    The procedure's re-insert leaves REPORT_VERSION / frequency / code / desc / flags empty, so those
+			//    metadata columns are carried over from the version being resubmitted (CA2 uses NVL defaults too).
+			BigDecimal maxVersion = jdbcTemplate.queryForObject("SELECT NVL(MAX(REPORT_VERSION), 0) FROM "
+					+ DEP3_ARCH_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", BigDecimal.class, sqlDate);
+			BigDecimal newVersion = (maxVersion == null ? BigDecimal.ZERO : maxVersion).add(BigDecimal.ONE);
+
+			java.util.Map<String, Object> metaDefaults = new java.util.HashMap<>();
+			metaDefaults.put("REPORT_FREQUENCY",
+					existing.getReport_frequency() != null ? existing.getReport_frequency() : "MONTHLY");
+			metaDefaults.put("REPORT_CODE", existing.getReport_code() != null ? existing.getReport_code() : "M_DEP3");
+			metaDefaults.put("REPORT_DESC",
+					existing.getReport_desc() != null ? existing.getReport_desc() : "Foreign Currency Deposits");
+			metaDefaults.put("ENTITY_FLG", existing.getEntity_flg() != null ? existing.getEntity_flg() : "N");
+			metaDefaults.put("MODIFY_FLG", existing.getModify_flg() != null ? existing.getModify_flg() : "N");
+			metaDefaults.put("DEL_FLG", existing.getDel_flg() != null ? existing.getDel_flg() : "N");
+
+			List<String> archiveCols = new ArrayList<>();
+			for (String c : stageCols) {
+				if (!"REPORT_DATE".equals(c) && !"REPORT_VERSION".equals(c)) {
+					archiveCols.add(c);
+				}
+			}
+			StringBuilder selectList = new StringBuilder();
+			List<Object> insertArgs = new ArrayList<>();
+			for (String c : archiveCols) {
+				if (selectList.length() > 0) {
+					selectList.append(", ");
+				}
+				if (metaDefaults.containsKey(c)) {
+					selectList.append("NVL(").append(c).append(", ?)");
+					insertArgs.add(metaDefaults.get(c));
+				} else {
+					selectList.append(c);
+				}
+			}
+			insertArgs.add(newVersion);
+			insertArgs.add(sqlDate);
+
+			int archived = jdbcTemplate.update("INSERT INTO " + DEP3_ARCH_SUMMARY + " ("
+					+ String.join(", ", archiveCols) + ", REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE) SELECT "
+					+ selectList + ", TRUNC(REPORT_DATE), ?, SYSDATE FROM " + DEP3_LIVE_SUMMARY
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", insertArgs.toArray());
+			if (archived == 0) {
+				throw new IllegalStateException("Regenerated summary not found for " + formattedDate
+						+ "; new version was not created.");
+			}
+			logger.info("M_DEP3 resub: archived {} row(s) as version {} for {}", archived, newVersion, formattedDate);
+
+			// f) Clean up the temporary live rows
+			jdbcTemplate.update("DELETE FROM " + DEP3_LIVE_DETAIL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			jdbcTemplate.update("DELETE FROM " + DEP3_LIVE_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+
+			return ResponseEntity.ok("Record updated and Report Regenerated successfully");
+
+		} catch (NumberFormatException e) {
+			return ResponseEntity.badRequest().body("Invalid report version: " + version);
+		} catch (Exception e) {
+			logger.error("Error updating M_DEP3 resubmission", e);
+			if (procedureRan && updatedEntity != null && updatedEntity.getReportDate() != null) {
+				// BRRS_M_DEP3_SUMMARY_PROCEDURE COMMITs internally, so a rollback can no longer undo the staging.
+				// Remove the temporary live rows instead (archival versions were never modified), and commit that.
+				try {
+					java.sql.Date d = new java.sql.Date(updatedEntity.getReportDate().getTime());
+					jdbcTemplate.update("DELETE FROM " + DEP3_LIVE_DETAIL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", d);
+					jdbcTemplate.update("DELETE FROM " + DEP3_LIVE_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", d);
+				} catch (Exception cleanupEx) {
+					logger.error("M_DEP3 resub cleanup failed", cleanupEx);
+				}
+			} else {
+				// Nothing was committed yet: roll everything back (the exception is handled here, so mark it explicitly).
+				try {
+					TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+				} catch (Exception ignore) {
+				}
+			}
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Resubmission update failed: " + e.getMessage());
+		}
+	}
+
+	private boolean dep3ValueEquals(Object a, Object b) {
+		if (a == null && b == null) {
+			return true;
+		}
+		if (a instanceof BigDecimal && b instanceof BigDecimal) {
+			return ((BigDecimal) a).compareTo((BigDecimal) b) == 0;
+		}
+		String sa = (a == null) ? "" : a.toString().trim();
+		String sb = (b == null) ? "" : b.toString().trim();
+		return sa.equals(sb);
+	}
+
+	private Set<String> getDep3TableColumns(String table) {
+		final Set<String> cols = new LinkedHashSet<>();
+		jdbcTemplate.query("SELECT * FROM " + table + " WHERE 1=0", rs -> {
+			ResultSetMetaData md = rs.getMetaData();
+			for (int i = 1; i <= md.getColumnCount(); i++) {
+				cols.add(md.getColumnName(i).toUpperCase());
+			}
+			return null;
+		});
+		return cols;
+	}
+
+	// Same behaviour as CA2.transferArchivalDetailsToLive: restore archival detail rows into the live
+	// detail table so the summary procedure can rebuild from them.
+	private void transferDep3ArchivalDetailsToLive(java.sql.Date sqlDate) {
+		Integer count = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM " + DEP3_ARCH_DETAIL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class,
+				sqlDate);
+		if (count == null || count == 0) {
+			logger.info("M_DEP3 resub: no archival detail rows for {}; skipping detail transfer", sqlDate);
+			return;
+		}
+		Set<String> archCols = getDep3TableColumns(DEP3_ARCH_DETAIL);
+		Set<String> liveCols = getDep3TableColumns(DEP3_LIVE_DETAIL);
+		List<String> common = new ArrayList<>();
+		for (String c : archCols) {
+			if (liveCols.contains(c) && !"SNO".equals(c)) {
+				common.add(c);
+			}
+		}
+		if (common.isEmpty()) {
+			return;
+		}
+		jdbcTemplate.update("DELETE FROM " + DEP3_LIVE_DETAIL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+		String cols = String.join(", ", common);
+		String sql = liveCols.contains("SNO")
+				? "INSERT INTO " + DEP3_LIVE_DETAIL + " (SNO, " + cols + ") SELECT ROWNUM AS SNO, " + cols + " FROM "
+						+ DEP3_ARCH_DETAIL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)"
+				: "INSERT INTO " + DEP3_LIVE_DETAIL + " (" + cols + ") SELECT " + cols + " FROM " + DEP3_ARCH_DETAIL
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		int rows = jdbcTemplate.update(sql, sqlDate);
+		jdbcTemplate.update("UPDATE " + DEP3_LIVE_DETAIL
+				+ " SET REPORT_DATE = TRUNC(REPORT_DATE) WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+		logger.info("M_DEP3 resub: {} detail row(s) restored from archival", rows);
+	}
+
 	@Transactional
 	public void approveReport(Date reportDate) {
 		M_DEP3_Summary_Entity modRecord = jdbcTemplate.queryForObject(
@@ -993,7 +1333,7 @@ public class BRRS_M_DEP3_ReportService {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
 			List<M_DEP3_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(
-					"SELECT * FROM BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION DESC",
+					"SELECT * FROM BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC",
 					new M_DEP3_Archival_Summary_EntityRowMapper());
 
 			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
@@ -1022,7 +1362,7 @@ public class BRRS_M_DEP3_ReportService {
 
 		try {
 			List<M_DEP3_Archival_Summary_Entity> repoData = jdbcTemplate.query(
-					"SELECT * FROM BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION DESC",
+					"SELECT * FROM BRRS_M_DEP3_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC",
 					new M_DEP3_Archival_Summary_EntityRowMapper());
 
 			if (repoData != null && !repoData.isEmpty()) {

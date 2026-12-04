@@ -1014,9 +1014,30 @@ PURPOSE		: BRRSREPORT
 			});
 		});
 
+		var isResubmissionUpdate = false;
+
 		function fileuploads(btn) {
+			const type = btn.getAttribute("data-type");
+			// Resubmission: ask whether to only modify this version or regenerate a new one
+			if (type && type.toUpperCase() === "RESUB") {
+				window._dep3ResubBtn = btn;
+				$("#resubConfirmModal").modal("show");
+				return;
+			}
+			submitDep3Form(btn, null);
+		}
+
+		function confirmResub(entry) {
+			$("#resubConfirmModal").modal("hide");
+			submitDep3Form(window._dep3ResubBtn, entry);
+		}
+
+		function submitDep3Form(btn, entry) {
 			const asondate = btn.getAttribute("data-todate");
 			const type = btn.getAttribute("data-type");
+
+			// Mark RESUB once
+			isResubmissionUpdate = (type && type.toUpperCase() === "RESUB");
 
 			$("#loader").modal("show");
 
@@ -1045,6 +1066,10 @@ PURPOSE		: BRRSREPORT
 
 				formData.append("asondate", asondate);
 				formData.append("type", type);
+				formData.append("version", btn.getAttribute("data-version") || "");
+				if (entry) {
+					formData.append("entry", entry);
+				}
 
 				console.log("✅ Serialize method executed successfully");
 
@@ -1065,12 +1090,23 @@ PURPOSE		: BRRSREPORT
 						$("#resultModalLabel").text("BRRS");
 						$("#resultModalBody").text(response || "Modified Successfully.");
 						$("#resultModal").modal("show");
+
+						$("#resultModal")
+							.off("hidden.bs.modal")
+							.on("hidden.bs.modal", function () {
+								if (isResubmissionUpdate && entry !== "NO") {
+									location.reload(); // Modify only: stay on this version
+								} else if (isResubmissionUpdate) {
+									// Regenerate: go to the Resubmission list to see the new version
+									window.location.href = "/BRRS/Resubmission?rptcode=M_DEP3";
+								}
+							});
 					},
 
 					error: function (jqXHR) {
 						console.error("Error response:", jqXHR.responseText);
 						$("#resultModalLabel").text("Error");
-						$("#resultModalBody").text("Update failed. Check console for details.");
+						$("#resultModalBody").text((isResubmissionUpdate && jqXHR.responseText) ? jqXHR.responseText : "Update failed. Check console for details.");
 						$("#resultModal").modal("show");
 					},
 
@@ -1097,6 +1133,11 @@ PURPOSE		: BRRSREPORT
 		function closemodel() {
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
+
+			// Resubmission: the success handler decides where to go (reload / Resubmission list)
+			if (window.isResubmissionUpdate) {
+				return;
+			}
 
 			// Reload the page after a short delay to ensure the modal animation completes smoothly.
 			setTimeout(function () {
@@ -2799,7 +2840,7 @@ PURPOSE		: BRRSREPORT
 							<div style="text-align: center; background-color: white; padding: 15px;">
 
 								<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-									form="fileupload" th:attr="data-todate=${asondate}" onclick="fileuploads(this);"
+									form="fileupload" th:attr="data-todate=${asondate},data-type=${type},data-version=${version != null ? version : ''}" onclick="fileuploads(this);"
 									style="display: none;">Submit</button>
 							</div>
 						</form>
@@ -2967,6 +3008,23 @@ PURPOSE		: BRRSREPORT
 		</div>
 	</div>
 
+
+	<!-- Resubmission: Modify / Regenerate choice -->
+	<div class="modal fade" id="resubConfirmModal" data-backdrop="static">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="menu-title-header">
+					<div class="modal-title" style="text-align: center; color: white;">BRRS</div>
+				</div>
+				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+					<p>Would you like to make further modifications?</p>
+					<button type="button" class="custom-tab-btn" onclick="confirmResub('YES')">Modify</button>
+					<button type="button" class="custom-tab-btn" onclick="confirmResub('NO')">Regenerate</button>
+					<button type="button" class="custom-tab-btn" data-dismiss="modal">Cancel</button>
+				</div>
+			</div>
+		</div>
+	</div>
 
 	<!-- Custom Alert/Result Modal (Matches your existing style) -->
 	<div class="modal fade" id="resultModal">

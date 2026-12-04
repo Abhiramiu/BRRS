@@ -5824,6 +5824,26 @@ public class BRRS_ReportsController {
 		}
 	}
 
+	// Resubmission (entry: YES = Modify only, NO = Regenerate). The Maker-Checker endpoint above is not touched.
+	@RequestMapping(value = "/UpdateMDEP3ReSub", method = { RequestMethod.GET, RequestMethod.POST })
+	@ResponseBody
+	public ResponseEntity<String> updateDEP3ReSub(
+			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+			@RequestParam(value = "type", required = false) String type,
+			@RequestParam(value = "version", required = false) String version,
+			@RequestParam(value = "entry", required = false) String entry,
+			@ModelAttribute M_DEP3_Summary_Entity request1) {
+		try {
+			System.out.println("Came to M_DEP3 Resub controller: type=" + type + ", version=" + version + ", entry=" + entry);
+			request1.setReportDate(asondate);
+			ResponseEntity<?> result = BRRS_M_DEP3_reportservice.updateResubReport(request1, version, entry);
+			return ResponseEntity.status(result.getStatusCode()).body(String.valueOf(result.getBody()));
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
+		}
+	}
+
 	@Autowired
 	private BRRS_M_PD_ReportService BRRS_M_PD_reportservice;
 
