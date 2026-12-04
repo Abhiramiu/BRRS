@@ -1,6 +1,7 @@
 package com.bornfire.brrs.services;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -8,10 +9,14 @@ import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import javax.persistence.Column;
 import javax.persistence.Id;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
@@ -21,9 +26,14 @@ import javax.transaction.Transactional;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -36,23 +46,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.ModelAndView;
 
 import com.bornfire.brrs.entities.UserProfileRep;
-
-import java.io.InputStream;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
-import org.springframework.web.multipart.MultipartFile;
-import java.math.BigDecimal;
-import org.springframework.http.*;
-import org.springframework.web.bind.annotation.*;
 
 @Service
 @Transactional
@@ -70,21 +67,17 @@ public class BRRS_CRB_ReportService {
 	UserProfileRep userProfileRep;
 
 	// Column names = entity field names (used for the Excel export)
-	private static final String[] CRB_COLUMNS = { "DATA_RECORD", "OMANG_ID", "PASSPORT_NUMBER", "GENDER",
-			"DATE_OF_BIRTH", "BRANCH_CODE", "ACCOUNT_NUMBER", "SUB_ACCOUNT_NUMBER", "SURNAME", "TITLE",
-			"FORENAME_OR_INITIAL_1", "FORENAME_OR_INITIAL_2", "FORENAME_OR_INITIAL_3", "RESIDENTIAL_ADDRESS_LINE_1",
-			"RESIDENTIAL_ADDRESS_LINE_2", "RESIDENTIAL_ADDRESS_LINE_3", "RESIDENTIAL_ADDRESS_LINE_4",
-			"POSTAL_CODE_RESIDENTIAL", "OWNER_TENANT", "POSTAL_ADDRESS_LINE_1", "POSTAL_ADDRESS_LINE_2",
-			"POSTAL_ADDRESS_LINE_3", "POSTAL_ADDRESS_LINE_4", "POST_CODE_POSTAL", "OWNERSHIP_TYPE", "REASON",
-			"PAYMENT_TYPE", "TYPE_OF_ACCOUNT", "DATE_ACCOUNT_OPENED", "DEFERRED_PAYMENT_START_DATE",
-			"LAST_PAYMENT_RECEIVED_DATE", "OPENING_BALANCE_CREDIT_LIMIT", "CURRENT_BALANCE",
-			"CURRENT_BALANCE_DEBIT_IND", "AMOUNT_OVERDUE", "INSTALMENT_AMOUNT", "MONTHS_IN_ARREARS", "STATUS_CODE",
-			"REPAYMENT_FREQUENCY", "TERMS", "STATUS_DATE", "OLD_SUPPLIER_BRANCH_CODE", "OLD_ACCOUNT_NUMBER",
-			"OLD_SUB_ACCOUNT_NO", "OLD_SUPPLIER_REFERENCE_NO", "H_TELEPHONE", "CELLULAR_TELEPHONE", "W_TELEPHONE",
-			"EMPLOYER_DETAIL", "INCOME", "INCOME_FREQUENCY", "OCCUPATION", "THIRD_PARTY_NAME",
-			"ACCOUNT_SOLD_TO_THIRD_PARTY", "NO_OF_PARTICIPANTS_JOINT", "FILLER", "REPORT_DATE", "REPORT_VERSION",
-			"REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG",
-			"REPORT_RESUBDATE", "SNO" };
+	private static final String[] CRB_COLUMNS = { "DATA_RECORD", "OMANG_ID", "PASSPORT_NUMBER", "GENDER", "DATE_OF_BIRTH", "BRANCH_CODE", "ACCOUNT_NUMBER", "SUB_ACCOUNT_NUMBER", "SURNAME", "TITLE", "FORENAME_OR_INITIAL_1", "FORENAME_OR_INITIAL_2", "FORENAME_OR_INITIAL_3", "RESIDENTIAL_ADDRESS_LINE_1", "RESIDENTIAL_ADDRESS_LINE_2", "RESIDENTIAL_ADDRESS_LINE_3", "RESIDENTIAL_ADDRESS_LINE_4", "POSTAL_CODE_RESIDENTIAL", "OWNER_TENANT", "POSTAL_ADDRESS_LINE_1", "POSTAL_ADDRESS_LINE_2", "POSTAL_ADDRESS_LINE_3", "POSTAL_ADDRESS_LINE_4", "POST_CODE_POSTAL", "OWNERSHIP_TYPE", "REASON", "PAYMENT_TYPE", "TYPE_OF_ACCOUNT", "DATE_ACCOUNT_OPENED", "DEFERRED_PAYMENT_START_DATE", "LAST_PAYMENT_RECEIVED_DATE", "OPENING_BALANCE_CREDIT_LIMIT", "CURRENT_BALANCE", "CURRENT_BALANCE_DEBIT_IND", "AMOUNT_OVERDUE", "INSTALMENT_AMOUNT", "MONTHS_IN_ARREARS", "STATUS_CODE", "REPAYMENT_FREQUENCY", "TERMS", "STATUS_DATE", "OLD_SUPPLIER_BRANCH_CODE", "OLD_ACCOUNT_NUMBER", "OLD_SUB_ACCOUNT_NO", "OLD_SUPPLIER_REFERENCE_NO", "H_TELEPHONE", "CELLULAR_TELEPHONE", "W_TELEPHONE", "EMPLOYER_DETAIL", "INCOME", "INCOME_FREQUENCY", "OCCUPATION", "THIRD_PARTY_NAME", "ACCOUNT_SOLD_TO_THIRD_PARTY", "NO_OF_PARTICIPANTS_JOINT", "FILLER", "REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG", "REPORT_RESUBDATE", "SNO" };
+
+	// The 56 Excel columns A..BD = the first 56 entries of CRB_COLUMNS (DATA_RECORD .. FILLER)
+	private static final String[] DATA_COLUMNS = Arrays.copyOfRange(CRB_COLUMNS, 0, 56);
+
+	// Columns that are NUMBER in the table; everything else is VARCHAR2
+	private static final Set<String> NUMERIC_COLUMNS = new HashSet<String>(Arrays.asList(
+			"OMANG_ID", "DATE_OF_BIRTH", "DATE_ACCOUNT_OPENED", "DEFERRED_PAYMENT_START_DATE",
+			"LAST_PAYMENT_RECEIVED_DATE", "OPENING_BALANCE_CREDIT_LIMIT", "CURRENT_BALANCE", "AMOUNT_OVERDUE",
+			"INSTALMENT_AMOUNT", "MONTHS_IN_ARREARS", "REPAYMENT_FREQUENCY", "TERMS", "STATUS_DATE", "INCOME",
+			"ACCOUNT_SOLD_TO_THIRD_PARTY", "NO_OF_PARTICIPANTS_JOINT"));
 
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
@@ -139,11 +132,9 @@ public class BRRS_CRB_ReportService {
 			}
 			mv.addObject("reportsummary", T1Master);
 		} else {
-			List<CRB_Summary_Entity> T1Master = new ArrayList<CRB_Summary_Entity>();
-			if (parsedDate != null) {
-				T1Master = jdbcTemplate.query("SELECT * FROM " + SUMMARY_TABLE + " WHERE REPORT_DATE = ?",
-						new Object[] { parsedDate }, new CRBSummaryRowMapper());
-			}
+			List<CRB_Summary_Entity> T1Master = jdbcTemplate.query(
+					"SELECT * FROM " + SUMMARY_TABLE + " ORDER BY LENGTH(SNO), SNO",
+					new CRBSummaryRowMapper());
 			mv.addObject("reportsummary", T1Master);
 		}
 
@@ -163,15 +154,15 @@ public class BRRS_CRB_ReportService {
 	}
 
 	// ------------------------------
-	// Generates Excel report for CRB summary (current)
+	// Generates Excel report for CRB summary (current) - all rows
 	// ------------------------------
 	public byte[] getCRBExcel(String filename, String reportId, String fromdate, String todate, String currency,
 			String dtltype, String type, BigDecimal version) throws Exception {
 		logger.info("Service: Starting CRB Excel generation.");
 
 		List<CRB_Summary_Entity> dataList = jdbcTemplate.query(
-				"SELECT * FROM " + SUMMARY_TABLE + " WHERE REPORT_DATE = ?",
-				new Object[] { parseDateRobustly(todate) }, new CRBSummaryRowMapper());
+				"SELECT * FROM " + SUMMARY_TABLE + " ORDER BY LENGTH(SNO), SNO",
+				new CRBSummaryRowMapper());
 
 		if (dataList.isEmpty()) {
 			logger.warn("Service: No data found for CRB report. Returning empty result.");
@@ -238,14 +229,14 @@ public class BRRS_CRB_ReportService {
 			}
 
 			// ---- data rows ----
-			int rowIndex = 1; // <-- this was missing
+			int rowIndex = 1;
 			for (Object record : dataList) {
 				XSSFRow row = sheet.createRow(rowIndex++);
 				for (int c = 0; c < DATA_COLUMNS.length; c++) {
 					Cell cell = row.createCell(c);
 					cell.setCellStyle(dataStyle);
 					try {
-						Field field = entityClass.getDeclaredField(DATA_COLUMNS[c]); // <-- DATA_COLUMNS, not CRB_COLUMNS
+						Field field = entityClass.getDeclaredField(DATA_COLUMNS[c]);
 						field.setAccessible(true);
 						Object value = field.get(record);
 						if (value == null) {
@@ -452,1054 +443,1058 @@ public class BRRS_CRB_ReportService {
 			return obj;
 		}
 	}
- 	public static class CRB_Archival_Summary_Entity {
- 		@Id
- 		private String SNO;
- 		private String DATA_RECORD;
- 		private BigDecimal OMANG_ID;
- 		private String PASSPORT_NUMBER;
- 		private String GENDER;
- 		private BigDecimal DATE_OF_BIRTH;
- 		private String BRANCH_CODE;
- 		private String ACCOUNT_NUMBER;
- 		private String SUB_ACCOUNT_NUMBER;
- 		private String SURNAME;
- 		private String TITLE;
- 		private String FORENAME_OR_INITIAL_1;
- 		private String FORENAME_OR_INITIAL_2;
- 		private String FORENAME_OR_INITIAL_3;
- 		private String RESIDENTIAL_ADDRESS_LINE_1;
- 		private String RESIDENTIAL_ADDRESS_LINE_2;
- 		private String RESIDENTIAL_ADDRESS_LINE_3;
- 		private String RESIDENTIAL_ADDRESS_LINE_4;
- 		private String POSTAL_CODE_RESIDENTIAL;
- 		private String OWNER_TENANT;
- 		private String POSTAL_ADDRESS_LINE_1;
- 		private String POSTAL_ADDRESS_LINE_2;
- 		private String POSTAL_ADDRESS_LINE_3;
- 		private String POSTAL_ADDRESS_LINE_4;
- 		private String POST_CODE_POSTAL;
- 		private String OWNERSHIP_TYPE;
- 		private String REASON;
- 		private String PAYMENT_TYPE;
- 		private String TYPE_OF_ACCOUNT;
- 		private BigDecimal DATE_ACCOUNT_OPENED;
- 		private BigDecimal DEFERRED_PAYMENT_START_DATE;
- 		private BigDecimal LAST_PAYMENT_RECEIVED_DATE;
- 		private BigDecimal OPENING_BALANCE_CREDIT_LIMIT;
- 		private BigDecimal CURRENT_BALANCE;
- 		private String CURRENT_BALANCE_DEBIT_IND;
- 		private BigDecimal AMOUNT_OVERDUE;
- 		private BigDecimal INSTALMENT_AMOUNT;
- 		private BigDecimal MONTHS_IN_ARREARS;
- 		private String STATUS_CODE;
- 		private BigDecimal REPAYMENT_FREQUENCY;
- 		private BigDecimal TERMS;
- 		private BigDecimal STATUS_DATE;
- 		private String OLD_SUPPLIER_BRANCH_CODE;
- 		private String OLD_ACCOUNT_NUMBER;
- 		private String OLD_SUB_ACCOUNT_NO;
- 		private String OLD_SUPPLIER_REFERENCE_NO;
- 		private String H_TELEPHONE;
- 		private String CELLULAR_TELEPHONE;
- 		private String W_TELEPHONE;
- 		private String EMPLOYER_DETAIL;
- 		private BigDecimal INCOME;
- 		private String INCOME_FREQUENCY;
- 		private String OCCUPATION;
- 		private String THIRD_PARTY_NAME;
- 		private BigDecimal ACCOUNT_SOLD_TO_THIRD_PARTY;
- 		private BigDecimal NO_OF_PARTICIPANTS_JOINT;
- 		private String FILLER;
- 		@Temporal(TemporalType.DATE)
- 		@DateTimeFormat(pattern = "dd/MM/yyyy")
- 		private Date REPORT_DATE;
- 		private BigDecimal REPORT_VERSION;
- 		private String REPORT_FREQUENCY;
- 		private String REPORT_CODE;
- 		private String REPORT_DESC;
- 		private String ENTITY_FLG;
- 		private String MODIFY_FLG;
- 		private String DEL_FLG;
- 		private Date REPORT_RESUBDATE;
+
+	// ==============================
+	// Entities
+	// ==============================
+
+	public static class CRB_Archival_Summary_Entity {
+		@Id
+		private String SNO;
+		private String DATA_RECORD;
+		private BigDecimal OMANG_ID;
+		private String PASSPORT_NUMBER;
+		private String GENDER;
+		private BigDecimal DATE_OF_BIRTH;
+		private String BRANCH_CODE;
+		private String ACCOUNT_NUMBER;
+		private String SUB_ACCOUNT_NUMBER;
+		private String SURNAME;
+		private String TITLE;
+		private String FORENAME_OR_INITIAL_1;
+		private String FORENAME_OR_INITIAL_2;
+		private String FORENAME_OR_INITIAL_3;
+		private String RESIDENTIAL_ADDRESS_LINE_1;
+		private String RESIDENTIAL_ADDRESS_LINE_2;
+		private String RESIDENTIAL_ADDRESS_LINE_3;
+		private String RESIDENTIAL_ADDRESS_LINE_4;
+		private String POSTAL_CODE_RESIDENTIAL;
+		private String OWNER_TENANT;
+		private String POSTAL_ADDRESS_LINE_1;
+		private String POSTAL_ADDRESS_LINE_2;
+		private String POSTAL_ADDRESS_LINE_3;
+		private String POSTAL_ADDRESS_LINE_4;
+		private String POST_CODE_POSTAL;
+		private String OWNERSHIP_TYPE;
+		private String REASON;
+		private String PAYMENT_TYPE;
+		private String TYPE_OF_ACCOUNT;
+		private BigDecimal DATE_ACCOUNT_OPENED;
+		private BigDecimal DEFERRED_PAYMENT_START_DATE;
+		private BigDecimal LAST_PAYMENT_RECEIVED_DATE;
+		private BigDecimal OPENING_BALANCE_CREDIT_LIMIT;
+		private BigDecimal CURRENT_BALANCE;
+		private String CURRENT_BALANCE_DEBIT_IND;
+		private BigDecimal AMOUNT_OVERDUE;
+		private BigDecimal INSTALMENT_AMOUNT;
+		private BigDecimal MONTHS_IN_ARREARS;
+		private String STATUS_CODE;
+		private BigDecimal REPAYMENT_FREQUENCY;
+		private BigDecimal TERMS;
+		private BigDecimal STATUS_DATE;
+		private String OLD_SUPPLIER_BRANCH_CODE;
+		private String OLD_ACCOUNT_NUMBER;
+		private String OLD_SUB_ACCOUNT_NO;
+		private String OLD_SUPPLIER_REFERENCE_NO;
+		private String H_TELEPHONE;
+		private String CELLULAR_TELEPHONE;
+		private String W_TELEPHONE;
+		private String EMPLOYER_DETAIL;
+		private BigDecimal INCOME;
+		private String INCOME_FREQUENCY;
+		private String OCCUPATION;
+		private String THIRD_PARTY_NAME;
+		private BigDecimal ACCOUNT_SOLD_TO_THIRD_PARTY;
+		private BigDecimal NO_OF_PARTICIPANTS_JOINT;
+		private String FILLER;
+		@Temporal(TemporalType.DATE)
+		@DateTimeFormat(pattern = "dd/MM/yyyy")
+		private Date REPORT_DATE;
+		private BigDecimal REPORT_VERSION;
+		private String REPORT_FREQUENCY;
+		private String REPORT_CODE;
+		private String REPORT_DESC;
+		private String ENTITY_FLG;
+		private String MODIFY_FLG;
+		private String DEL_FLG;
+		private Date REPORT_RESUBDATE;
+
 		public String getSNO() {
 			return SNO;
 		}
-		public void setSNO(String sNO) {
-			SNO = sNO;
+		public void setSNO(String v) {
+			SNO = v;
 		}
 		public String getDATA_RECORD() {
 			return DATA_RECORD;
 		}
-		public void setDATA_RECORD(String dATA_RECORD) {
-			DATA_RECORD = dATA_RECORD;
+		public void setDATA_RECORD(String v) {
+			DATA_RECORD = v;
 		}
 		public BigDecimal getOMANG_ID() {
 			return OMANG_ID;
 		}
-		public void setOMANG_ID(BigDecimal oMANG_ID) {
-			OMANG_ID = oMANG_ID;
+		public void setOMANG_ID(BigDecimal v) {
+			OMANG_ID = v;
 		}
 		public String getPASSPORT_NUMBER() {
 			return PASSPORT_NUMBER;
 		}
-		public void setPASSPORT_NUMBER(String pASSPORT_NUMBER) {
-			PASSPORT_NUMBER = pASSPORT_NUMBER;
+		public void setPASSPORT_NUMBER(String v) {
+			PASSPORT_NUMBER = v;
 		}
 		public String getGENDER() {
 			return GENDER;
 		}
-		public void setGENDER(String gENDER) {
-			GENDER = gENDER;
+		public void setGENDER(String v) {
+			GENDER = v;
 		}
 		public BigDecimal getDATE_OF_BIRTH() {
 			return DATE_OF_BIRTH;
 		}
-		public void setDATE_OF_BIRTH(BigDecimal dATE_OF_BIRTH) {
-			DATE_OF_BIRTH = dATE_OF_BIRTH;
+		public void setDATE_OF_BIRTH(BigDecimal v) {
+			DATE_OF_BIRTH = v;
 		}
 		public String getBRANCH_CODE() {
 			return BRANCH_CODE;
 		}
-		public void setBRANCH_CODE(String bRANCH_CODE) {
-			BRANCH_CODE = bRANCH_CODE;
+		public void setBRANCH_CODE(String v) {
+			BRANCH_CODE = v;
 		}
 		public String getACCOUNT_NUMBER() {
 			return ACCOUNT_NUMBER;
 		}
-		public void setACCOUNT_NUMBER(String aCCOUNT_NUMBER) {
-			ACCOUNT_NUMBER = aCCOUNT_NUMBER;
+		public void setACCOUNT_NUMBER(String v) {
+			ACCOUNT_NUMBER = v;
 		}
 		public String getSUB_ACCOUNT_NUMBER() {
 			return SUB_ACCOUNT_NUMBER;
 		}
-		public void setSUB_ACCOUNT_NUMBER(String sUB_ACCOUNT_NUMBER) {
-			SUB_ACCOUNT_NUMBER = sUB_ACCOUNT_NUMBER;
+		public void setSUB_ACCOUNT_NUMBER(String v) {
+			SUB_ACCOUNT_NUMBER = v;
 		}
 		public String getSURNAME() {
 			return SURNAME;
 		}
-		public void setSURNAME(String sURNAME) {
-			SURNAME = sURNAME;
+		public void setSURNAME(String v) {
+			SURNAME = v;
 		}
 		public String getTITLE() {
 			return TITLE;
 		}
-		public void setTITLE(String tITLE) {
-			TITLE = tITLE;
+		public void setTITLE(String v) {
+			TITLE = v;
 		}
 		public String getFORENAME_OR_INITIAL_1() {
 			return FORENAME_OR_INITIAL_1;
 		}
-		public void setFORENAME_OR_INITIAL_1(String fORENAME_OR_INITIAL_1) {
-			FORENAME_OR_INITIAL_1 = fORENAME_OR_INITIAL_1;
+		public void setFORENAME_OR_INITIAL_1(String v) {
+			FORENAME_OR_INITIAL_1 = v;
 		}
 		public String getFORENAME_OR_INITIAL_2() {
 			return FORENAME_OR_INITIAL_2;
 		}
-		public void setFORENAME_OR_INITIAL_2(String fORENAME_OR_INITIAL_2) {
-			FORENAME_OR_INITIAL_2 = fORENAME_OR_INITIAL_2;
+		public void setFORENAME_OR_INITIAL_2(String v) {
+			FORENAME_OR_INITIAL_2 = v;
 		}
 		public String getFORENAME_OR_INITIAL_3() {
 			return FORENAME_OR_INITIAL_3;
 		}
-		public void setFORENAME_OR_INITIAL_3(String fORENAME_OR_INITIAL_3) {
-			FORENAME_OR_INITIAL_3 = fORENAME_OR_INITIAL_3;
+		public void setFORENAME_OR_INITIAL_3(String v) {
+			FORENAME_OR_INITIAL_3 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_1() {
 			return RESIDENTIAL_ADDRESS_LINE_1;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_1(String rESIDENTIAL_ADDRESS_LINE_1) {
-			RESIDENTIAL_ADDRESS_LINE_1 = rESIDENTIAL_ADDRESS_LINE_1;
+		public void setRESIDENTIAL_ADDRESS_LINE_1(String v) {
+			RESIDENTIAL_ADDRESS_LINE_1 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_2() {
 			return RESIDENTIAL_ADDRESS_LINE_2;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_2(String rESIDENTIAL_ADDRESS_LINE_2) {
-			RESIDENTIAL_ADDRESS_LINE_2 = rESIDENTIAL_ADDRESS_LINE_2;
+		public void setRESIDENTIAL_ADDRESS_LINE_2(String v) {
+			RESIDENTIAL_ADDRESS_LINE_2 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_3() {
 			return RESIDENTIAL_ADDRESS_LINE_3;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_3(String rESIDENTIAL_ADDRESS_LINE_3) {
-			RESIDENTIAL_ADDRESS_LINE_3 = rESIDENTIAL_ADDRESS_LINE_3;
+		public void setRESIDENTIAL_ADDRESS_LINE_3(String v) {
+			RESIDENTIAL_ADDRESS_LINE_3 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_4() {
 			return RESIDENTIAL_ADDRESS_LINE_4;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_4(String rESIDENTIAL_ADDRESS_LINE_4) {
-			RESIDENTIAL_ADDRESS_LINE_4 = rESIDENTIAL_ADDRESS_LINE_4;
+		public void setRESIDENTIAL_ADDRESS_LINE_4(String v) {
+			RESIDENTIAL_ADDRESS_LINE_4 = v;
 		}
 		public String getPOSTAL_CODE_RESIDENTIAL() {
 			return POSTAL_CODE_RESIDENTIAL;
 		}
-		public void setPOSTAL_CODE_RESIDENTIAL(String pOSTAL_CODE_RESIDENTIAL) {
-			POSTAL_CODE_RESIDENTIAL = pOSTAL_CODE_RESIDENTIAL;
+		public void setPOSTAL_CODE_RESIDENTIAL(String v) {
+			POSTAL_CODE_RESIDENTIAL = v;
 		}
 		public String getOWNER_TENANT() {
 			return OWNER_TENANT;
 		}
-		public void setOWNER_TENANT(String oWNER_TENANT) {
-			OWNER_TENANT = oWNER_TENANT;
+		public void setOWNER_TENANT(String v) {
+			OWNER_TENANT = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_1() {
 			return POSTAL_ADDRESS_LINE_1;
 		}
-		public void setPOSTAL_ADDRESS_LINE_1(String pOSTAL_ADDRESS_LINE_1) {
-			POSTAL_ADDRESS_LINE_1 = pOSTAL_ADDRESS_LINE_1;
+		public void setPOSTAL_ADDRESS_LINE_1(String v) {
+			POSTAL_ADDRESS_LINE_1 = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_2() {
 			return POSTAL_ADDRESS_LINE_2;
 		}
-		public void setPOSTAL_ADDRESS_LINE_2(String pOSTAL_ADDRESS_LINE_2) {
-			POSTAL_ADDRESS_LINE_2 = pOSTAL_ADDRESS_LINE_2;
+		public void setPOSTAL_ADDRESS_LINE_2(String v) {
+			POSTAL_ADDRESS_LINE_2 = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_3() {
 			return POSTAL_ADDRESS_LINE_3;
 		}
-		public void setPOSTAL_ADDRESS_LINE_3(String pOSTAL_ADDRESS_LINE_3) {
-			POSTAL_ADDRESS_LINE_3 = pOSTAL_ADDRESS_LINE_3;
+		public void setPOSTAL_ADDRESS_LINE_3(String v) {
+			POSTAL_ADDRESS_LINE_3 = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_4() {
 			return POSTAL_ADDRESS_LINE_4;
 		}
-		public void setPOSTAL_ADDRESS_LINE_4(String pOSTAL_ADDRESS_LINE_4) {
-			POSTAL_ADDRESS_LINE_4 = pOSTAL_ADDRESS_LINE_4;
+		public void setPOSTAL_ADDRESS_LINE_4(String v) {
+			POSTAL_ADDRESS_LINE_4 = v;
 		}
 		public String getPOST_CODE_POSTAL() {
 			return POST_CODE_POSTAL;
 		}
-		public void setPOST_CODE_POSTAL(String pOST_CODE_POSTAL) {
-			POST_CODE_POSTAL = pOST_CODE_POSTAL;
+		public void setPOST_CODE_POSTAL(String v) {
+			POST_CODE_POSTAL = v;
 		}
 		public String getOWNERSHIP_TYPE() {
 			return OWNERSHIP_TYPE;
 		}
-		public void setOWNERSHIP_TYPE(String oWNERSHIP_TYPE) {
-			OWNERSHIP_TYPE = oWNERSHIP_TYPE;
+		public void setOWNERSHIP_TYPE(String v) {
+			OWNERSHIP_TYPE = v;
 		}
 		public String getREASON() {
 			return REASON;
 		}
-		public void setREASON(String rEASON) {
-			REASON = rEASON;
+		public void setREASON(String v) {
+			REASON = v;
 		}
 		public String getPAYMENT_TYPE() {
 			return PAYMENT_TYPE;
 		}
-		public void setPAYMENT_TYPE(String pAYMENT_TYPE) {
-			PAYMENT_TYPE = pAYMENT_TYPE;
+		public void setPAYMENT_TYPE(String v) {
+			PAYMENT_TYPE = v;
 		}
 		public String getTYPE_OF_ACCOUNT() {
 			return TYPE_OF_ACCOUNT;
 		}
-		public void setTYPE_OF_ACCOUNT(String tYPE_OF_ACCOUNT) {
-			TYPE_OF_ACCOUNT = tYPE_OF_ACCOUNT;
+		public void setTYPE_OF_ACCOUNT(String v) {
+			TYPE_OF_ACCOUNT = v;
 		}
 		public BigDecimal getDATE_ACCOUNT_OPENED() {
 			return DATE_ACCOUNT_OPENED;
 		}
-		public void setDATE_ACCOUNT_OPENED(BigDecimal dATE_ACCOUNT_OPENED) {
-			DATE_ACCOUNT_OPENED = dATE_ACCOUNT_OPENED;
+		public void setDATE_ACCOUNT_OPENED(BigDecimal v) {
+			DATE_ACCOUNT_OPENED = v;
 		}
 		public BigDecimal getDEFERRED_PAYMENT_START_DATE() {
 			return DEFERRED_PAYMENT_START_DATE;
 		}
-		public void setDEFERRED_PAYMENT_START_DATE(BigDecimal dEFERRED_PAYMENT_START_DATE) {
-			DEFERRED_PAYMENT_START_DATE = dEFERRED_PAYMENT_START_DATE;
+		public void setDEFERRED_PAYMENT_START_DATE(BigDecimal v) {
+			DEFERRED_PAYMENT_START_DATE = v;
 		}
 		public BigDecimal getLAST_PAYMENT_RECEIVED_DATE() {
 			return LAST_PAYMENT_RECEIVED_DATE;
 		}
-		public void setLAST_PAYMENT_RECEIVED_DATE(BigDecimal lAST_PAYMENT_RECEIVED_DATE) {
-			LAST_PAYMENT_RECEIVED_DATE = lAST_PAYMENT_RECEIVED_DATE;
+		public void setLAST_PAYMENT_RECEIVED_DATE(BigDecimal v) {
+			LAST_PAYMENT_RECEIVED_DATE = v;
 		}
 		public BigDecimal getOPENING_BALANCE_CREDIT_LIMIT() {
 			return OPENING_BALANCE_CREDIT_LIMIT;
 		}
-		public void setOPENING_BALANCE_CREDIT_LIMIT(BigDecimal oPENING_BALANCE_CREDIT_LIMIT) {
-			OPENING_BALANCE_CREDIT_LIMIT = oPENING_BALANCE_CREDIT_LIMIT;
+		public void setOPENING_BALANCE_CREDIT_LIMIT(BigDecimal v) {
+			OPENING_BALANCE_CREDIT_LIMIT = v;
 		}
 		public BigDecimal getCURRENT_BALANCE() {
 			return CURRENT_BALANCE;
 		}
-		public void setCURRENT_BALANCE(BigDecimal cURRENT_BALANCE) {
-			CURRENT_BALANCE = cURRENT_BALANCE;
+		public void setCURRENT_BALANCE(BigDecimal v) {
+			CURRENT_BALANCE = v;
 		}
 		public String getCURRENT_BALANCE_DEBIT_IND() {
 			return CURRENT_BALANCE_DEBIT_IND;
 		}
-		public void setCURRENT_BALANCE_DEBIT_IND(String cURRENT_BALANCE_DEBIT_IND) {
-			CURRENT_BALANCE_DEBIT_IND = cURRENT_BALANCE_DEBIT_IND;
+		public void setCURRENT_BALANCE_DEBIT_IND(String v) {
+			CURRENT_BALANCE_DEBIT_IND = v;
 		}
 		public BigDecimal getAMOUNT_OVERDUE() {
 			return AMOUNT_OVERDUE;
 		}
-		public void setAMOUNT_OVERDUE(BigDecimal aMOUNT_OVERDUE) {
-			AMOUNT_OVERDUE = aMOUNT_OVERDUE;
+		public void setAMOUNT_OVERDUE(BigDecimal v) {
+			AMOUNT_OVERDUE = v;
 		}
 		public BigDecimal getINSTALMENT_AMOUNT() {
 			return INSTALMENT_AMOUNT;
 		}
-		public void setINSTALMENT_AMOUNT(BigDecimal iNSTALMENT_AMOUNT) {
-			INSTALMENT_AMOUNT = iNSTALMENT_AMOUNT;
+		public void setINSTALMENT_AMOUNT(BigDecimal v) {
+			INSTALMENT_AMOUNT = v;
 		}
 		public BigDecimal getMONTHS_IN_ARREARS() {
 			return MONTHS_IN_ARREARS;
 		}
-		public void setMONTHS_IN_ARREARS(BigDecimal mONTHS_IN_ARREARS) {
-			MONTHS_IN_ARREARS = mONTHS_IN_ARREARS;
+		public void setMONTHS_IN_ARREARS(BigDecimal v) {
+			MONTHS_IN_ARREARS = v;
 		}
 		public String getSTATUS_CODE() {
 			return STATUS_CODE;
 		}
-		public void setSTATUS_CODE(String sTATUS_CODE) {
-			STATUS_CODE = sTATUS_CODE;
+		public void setSTATUS_CODE(String v) {
+			STATUS_CODE = v;
 		}
 		public BigDecimal getREPAYMENT_FREQUENCY() {
 			return REPAYMENT_FREQUENCY;
 		}
-		public void setREPAYMENT_FREQUENCY(BigDecimal rEPAYMENT_FREQUENCY) {
-			REPAYMENT_FREQUENCY = rEPAYMENT_FREQUENCY;
+		public void setREPAYMENT_FREQUENCY(BigDecimal v) {
+			REPAYMENT_FREQUENCY = v;
 		}
 		public BigDecimal getTERMS() {
 			return TERMS;
 		}
-		public void setTERMS(BigDecimal tERMS) {
-			TERMS = tERMS;
+		public void setTERMS(BigDecimal v) {
+			TERMS = v;
 		}
 		public BigDecimal getSTATUS_DATE() {
 			return STATUS_DATE;
 		}
-		public void setSTATUS_DATE(BigDecimal sTATUS_DATE) {
-			STATUS_DATE = sTATUS_DATE;
+		public void setSTATUS_DATE(BigDecimal v) {
+			STATUS_DATE = v;
 		}
 		public String getOLD_SUPPLIER_BRANCH_CODE() {
 			return OLD_SUPPLIER_BRANCH_CODE;
 		}
-		public void setOLD_SUPPLIER_BRANCH_CODE(String oLD_SUPPLIER_BRANCH_CODE) {
-			OLD_SUPPLIER_BRANCH_CODE = oLD_SUPPLIER_BRANCH_CODE;
+		public void setOLD_SUPPLIER_BRANCH_CODE(String v) {
+			OLD_SUPPLIER_BRANCH_CODE = v;
 		}
 		public String getOLD_ACCOUNT_NUMBER() {
 			return OLD_ACCOUNT_NUMBER;
 		}
-		public void setOLD_ACCOUNT_NUMBER(String oLD_ACCOUNT_NUMBER) {
-			OLD_ACCOUNT_NUMBER = oLD_ACCOUNT_NUMBER;
+		public void setOLD_ACCOUNT_NUMBER(String v) {
+			OLD_ACCOUNT_NUMBER = v;
 		}
 		public String getOLD_SUB_ACCOUNT_NO() {
 			return OLD_SUB_ACCOUNT_NO;
 		}
-		public void setOLD_SUB_ACCOUNT_NO(String oLD_SUB_ACCOUNT_NO) {
-			OLD_SUB_ACCOUNT_NO = oLD_SUB_ACCOUNT_NO;
+		public void setOLD_SUB_ACCOUNT_NO(String v) {
+			OLD_SUB_ACCOUNT_NO = v;
 		}
 		public String getOLD_SUPPLIER_REFERENCE_NO() {
 			return OLD_SUPPLIER_REFERENCE_NO;
 		}
-		public void setOLD_SUPPLIER_REFERENCE_NO(String oLD_SUPPLIER_REFERENCE_NO) {
-			OLD_SUPPLIER_REFERENCE_NO = oLD_SUPPLIER_REFERENCE_NO;
+		public void setOLD_SUPPLIER_REFERENCE_NO(String v) {
+			OLD_SUPPLIER_REFERENCE_NO = v;
 		}
 		public String getH_TELEPHONE() {
 			return H_TELEPHONE;
 		}
-		public void setH_TELEPHONE(String h_TELEPHONE) {
-			H_TELEPHONE = h_TELEPHONE;
+		public void setH_TELEPHONE(String v) {
+			H_TELEPHONE = v;
 		}
 		public String getCELLULAR_TELEPHONE() {
 			return CELLULAR_TELEPHONE;
 		}
-		public void setCELLULAR_TELEPHONE(String cELLULAR_TELEPHONE) {
-			CELLULAR_TELEPHONE = cELLULAR_TELEPHONE;
+		public void setCELLULAR_TELEPHONE(String v) {
+			CELLULAR_TELEPHONE = v;
 		}
 		public String getW_TELEPHONE() {
 			return W_TELEPHONE;
 		}
-		public void setW_TELEPHONE(String w_TELEPHONE) {
-			W_TELEPHONE = w_TELEPHONE;
+		public void setW_TELEPHONE(String v) {
+			W_TELEPHONE = v;
 		}
 		public String getEMPLOYER_DETAIL() {
 			return EMPLOYER_DETAIL;
 		}
-		public void setEMPLOYER_DETAIL(String eMPLOYER_DETAIL) {
-			EMPLOYER_DETAIL = eMPLOYER_DETAIL;
+		public void setEMPLOYER_DETAIL(String v) {
+			EMPLOYER_DETAIL = v;
 		}
 		public BigDecimal getINCOME() {
 			return INCOME;
 		}
-		public void setINCOME(BigDecimal iNCOME) {
-			INCOME = iNCOME;
+		public void setINCOME(BigDecimal v) {
+			INCOME = v;
 		}
 		public String getINCOME_FREQUENCY() {
 			return INCOME_FREQUENCY;
 		}
-		public void setINCOME_FREQUENCY(String iNCOME_FREQUENCY) {
-			INCOME_FREQUENCY = iNCOME_FREQUENCY;
+		public void setINCOME_FREQUENCY(String v) {
+			INCOME_FREQUENCY = v;
 		}
 		public String getOCCUPATION() {
 			return OCCUPATION;
 		}
-		public void setOCCUPATION(String oCCUPATION) {
-			OCCUPATION = oCCUPATION;
+		public void setOCCUPATION(String v) {
+			OCCUPATION = v;
 		}
 		public String getTHIRD_PARTY_NAME() {
 			return THIRD_PARTY_NAME;
 		}
-		public void setTHIRD_PARTY_NAME(String tHIRD_PARTY_NAME) {
-			THIRD_PARTY_NAME = tHIRD_PARTY_NAME;
+		public void setTHIRD_PARTY_NAME(String v) {
+			THIRD_PARTY_NAME = v;
 		}
 		public BigDecimal getACCOUNT_SOLD_TO_THIRD_PARTY() {
 			return ACCOUNT_SOLD_TO_THIRD_PARTY;
 		}
-		public void setACCOUNT_SOLD_TO_THIRD_PARTY(BigDecimal aCCOUNT_SOLD_TO_THIRD_PARTY) {
-			ACCOUNT_SOLD_TO_THIRD_PARTY = aCCOUNT_SOLD_TO_THIRD_PARTY;
+		public void setACCOUNT_SOLD_TO_THIRD_PARTY(BigDecimal v) {
+			ACCOUNT_SOLD_TO_THIRD_PARTY = v;
 		}
 		public BigDecimal getNO_OF_PARTICIPANTS_JOINT() {
 			return NO_OF_PARTICIPANTS_JOINT;
 		}
-		public void setNO_OF_PARTICIPANTS_JOINT(BigDecimal nO_OF_PARTICIPANTS_JOINT) {
-			NO_OF_PARTICIPANTS_JOINT = nO_OF_PARTICIPANTS_JOINT;
+		public void setNO_OF_PARTICIPANTS_JOINT(BigDecimal v) {
+			NO_OF_PARTICIPANTS_JOINT = v;
 		}
 		public String getFILLER() {
 			return FILLER;
 		}
-		public void setFILLER(String fILLER) {
-			FILLER = fILLER;
+		public void setFILLER(String v) {
+			FILLER = v;
 		}
 		public Date getREPORT_DATE() {
 			return REPORT_DATE;
 		}
-		public void setREPORT_DATE(Date rEPORT_DATE) {
-			REPORT_DATE = rEPORT_DATE;
+		public void setREPORT_DATE(Date v) {
+			REPORT_DATE = v;
 		}
 		public BigDecimal getREPORT_VERSION() {
 			return REPORT_VERSION;
 		}
-		public void setREPORT_VERSION(BigDecimal rEPORT_VERSION) {
-			REPORT_VERSION = rEPORT_VERSION;
+		public void setREPORT_VERSION(BigDecimal v) {
+			REPORT_VERSION = v;
 		}
 		public String getREPORT_FREQUENCY() {
 			return REPORT_FREQUENCY;
 		}
-		public void setREPORT_FREQUENCY(String rEPORT_FREQUENCY) {
-			REPORT_FREQUENCY = rEPORT_FREQUENCY;
+		public void setREPORT_FREQUENCY(String v) {
+			REPORT_FREQUENCY = v;
 		}
 		public String getREPORT_CODE() {
 			return REPORT_CODE;
 		}
-		public void setREPORT_CODE(String rEPORT_CODE) {
-			REPORT_CODE = rEPORT_CODE;
+		public void setREPORT_CODE(String v) {
+			REPORT_CODE = v;
 		}
 		public String getREPORT_DESC() {
 			return REPORT_DESC;
 		}
-		public void setREPORT_DESC(String rEPORT_DESC) {
-			REPORT_DESC = rEPORT_DESC;
+		public void setREPORT_DESC(String v) {
+			REPORT_DESC = v;
 		}
 		public String getENTITY_FLG() {
 			return ENTITY_FLG;
 		}
-		public void setENTITY_FLG(String eNTITY_FLG) {
-			ENTITY_FLG = eNTITY_FLG;
+		public void setENTITY_FLG(String v) {
+			ENTITY_FLG = v;
 		}
 		public String getMODIFY_FLG() {
 			return MODIFY_FLG;
 		}
-		public void setMODIFY_FLG(String mODIFY_FLG) {
-			MODIFY_FLG = mODIFY_FLG;
+		public void setMODIFY_FLG(String v) {
+			MODIFY_FLG = v;
 		}
 		public String getDEL_FLG() {
 			return DEL_FLG;
 		}
-		public void setDEL_FLG(String dEL_FLG) {
-			DEL_FLG = dEL_FLG;
+		public void setDEL_FLG(String v) {
+			DEL_FLG = v;
 		}
 		public Date getREPORT_RESUBDATE() {
 			return REPORT_RESUBDATE;
 		}
-		public void setREPORT_RESUBDATE(Date rEPORT_RESUBDATE) {
-			REPORT_RESUBDATE = rEPORT_RESUBDATE;
+		public void setREPORT_RESUBDATE(Date v) {
+			REPORT_RESUBDATE = v;
 		}
-		
- 		}
- 	
- 	
- 	public static class CRB_Summary_Entity {
- 		@Id
- 		private String SNO;
- 		private String DATA_RECORD;
- 		private BigDecimal OMANG_ID;
- 		private String PASSPORT_NUMBER;
- 		private String GENDER;
- 		private BigDecimal DATE_OF_BIRTH;
- 		private String BRANCH_CODE;
- 		private String ACCOUNT_NUMBER;
- 		private String SUB_ACCOUNT_NUMBER;
- 		private String SURNAME;
- 		private String TITLE;
- 		private String FORENAME_OR_INITIAL_1;
- 		private String FORENAME_OR_INITIAL_2;
- 		private String FORENAME_OR_INITIAL_3;
- 		private String RESIDENTIAL_ADDRESS_LINE_1;
- 		private String RESIDENTIAL_ADDRESS_LINE_2;
- 		private String RESIDENTIAL_ADDRESS_LINE_3;
- 		private String RESIDENTIAL_ADDRESS_LINE_4;
- 		private String POSTAL_CODE_RESIDENTIAL;
- 		private String OWNER_TENANT;
- 		private String POSTAL_ADDRESS_LINE_1;
- 		private String POSTAL_ADDRESS_LINE_2;
- 		private String POSTAL_ADDRESS_LINE_3;
- 		private String POSTAL_ADDRESS_LINE_4;
- 		private String POST_CODE_POSTAL;
- 		private String OWNERSHIP_TYPE;
- 		private String REASON;
- 		private String PAYMENT_TYPE;
- 		private String TYPE_OF_ACCOUNT;
- 		private BigDecimal DATE_ACCOUNT_OPENED;
- 		private BigDecimal DEFERRED_PAYMENT_START_DATE;
- 		private BigDecimal LAST_PAYMENT_RECEIVED_DATE;
- 		private BigDecimal OPENING_BALANCE_CREDIT_LIMIT;
- 		private BigDecimal CURRENT_BALANCE;
- 		private String CURRENT_BALANCE_DEBIT_IND;
- 		private BigDecimal AMOUNT_OVERDUE;
- 		private BigDecimal INSTALMENT_AMOUNT;
- 		private BigDecimal MONTHS_IN_ARREARS;
- 		private String STATUS_CODE;
- 		private BigDecimal REPAYMENT_FREQUENCY;
- 		private BigDecimal TERMS;
- 		private BigDecimal STATUS_DATE;
- 		private String OLD_SUPPLIER_BRANCH_CODE;
- 		private String OLD_ACCOUNT_NUMBER;
- 		private String OLD_SUB_ACCOUNT_NO;
- 		private String OLD_SUPPLIER_REFERENCE_NO;
- 		private String H_TELEPHONE;
- 		private String CELLULAR_TELEPHONE;
- 		private String W_TELEPHONE;
- 		private String EMPLOYER_DETAIL;
- 		private BigDecimal INCOME;
- 		private String INCOME_FREQUENCY;
- 		private String OCCUPATION;
- 		private String THIRD_PARTY_NAME;
- 		private BigDecimal ACCOUNT_SOLD_TO_THIRD_PARTY;
- 		private BigDecimal NO_OF_PARTICIPANTS_JOINT;
- 		private String FILLER;
- 		@Temporal(TemporalType.DATE)
- 		@DateTimeFormat(pattern = "dd/MM/yyyy")
- 		private Date REPORT_DATE;
- 		private BigDecimal REPORT_VERSION;
- 		private String REPORT_FREQUENCY;
- 		private String REPORT_CODE;
- 		private String REPORT_DESC;
- 		private String ENTITY_FLG;
- 		private String MODIFY_FLG;
- 		private String DEL_FLG;
- 		private Date REPORT_RESUBDATE;
+	}
+
+	public static class CRB_Summary_Entity {
+		@Id
+		private String SNO;
+		private String DATA_RECORD;
+		private BigDecimal OMANG_ID;
+		private String PASSPORT_NUMBER;
+		private String GENDER;
+		private BigDecimal DATE_OF_BIRTH;
+		private String BRANCH_CODE;
+		private String ACCOUNT_NUMBER;
+		private String SUB_ACCOUNT_NUMBER;
+		private String SURNAME;
+		private String TITLE;
+		private String FORENAME_OR_INITIAL_1;
+		private String FORENAME_OR_INITIAL_2;
+		private String FORENAME_OR_INITIAL_3;
+		private String RESIDENTIAL_ADDRESS_LINE_1;
+		private String RESIDENTIAL_ADDRESS_LINE_2;
+		private String RESIDENTIAL_ADDRESS_LINE_3;
+		private String RESIDENTIAL_ADDRESS_LINE_4;
+		private String POSTAL_CODE_RESIDENTIAL;
+		private String OWNER_TENANT;
+		private String POSTAL_ADDRESS_LINE_1;
+		private String POSTAL_ADDRESS_LINE_2;
+		private String POSTAL_ADDRESS_LINE_3;
+		private String POSTAL_ADDRESS_LINE_4;
+		private String POST_CODE_POSTAL;
+		private String OWNERSHIP_TYPE;
+		private String REASON;
+		private String PAYMENT_TYPE;
+		private String TYPE_OF_ACCOUNT;
+		private BigDecimal DATE_ACCOUNT_OPENED;
+		private BigDecimal DEFERRED_PAYMENT_START_DATE;
+		private BigDecimal LAST_PAYMENT_RECEIVED_DATE;
+		private BigDecimal OPENING_BALANCE_CREDIT_LIMIT;
+		private BigDecimal CURRENT_BALANCE;
+		private String CURRENT_BALANCE_DEBIT_IND;
+		private BigDecimal AMOUNT_OVERDUE;
+		private BigDecimal INSTALMENT_AMOUNT;
+		private BigDecimal MONTHS_IN_ARREARS;
+		private String STATUS_CODE;
+		private BigDecimal REPAYMENT_FREQUENCY;
+		private BigDecimal TERMS;
+		private BigDecimal STATUS_DATE;
+		private String OLD_SUPPLIER_BRANCH_CODE;
+		private String OLD_ACCOUNT_NUMBER;
+		private String OLD_SUB_ACCOUNT_NO;
+		private String OLD_SUPPLIER_REFERENCE_NO;
+		private String H_TELEPHONE;
+		private String CELLULAR_TELEPHONE;
+		private String W_TELEPHONE;
+		private String EMPLOYER_DETAIL;
+		private BigDecimal INCOME;
+		private String INCOME_FREQUENCY;
+		private String OCCUPATION;
+		private String THIRD_PARTY_NAME;
+		private BigDecimal ACCOUNT_SOLD_TO_THIRD_PARTY;
+		private BigDecimal NO_OF_PARTICIPANTS_JOINT;
+		private String FILLER;
+		@Temporal(TemporalType.DATE)
+		@DateTimeFormat(pattern = "dd/MM/yyyy")
+		private Date REPORT_DATE;
+		private BigDecimal REPORT_VERSION;
+		private String REPORT_FREQUENCY;
+		private String REPORT_CODE;
+		private String REPORT_DESC;
+		private String ENTITY_FLG;
+		private String MODIFY_FLG;
+		private String DEL_FLG;
+		private Date REPORT_RESUBDATE;
+
 		public String getSNO() {
 			return SNO;
 		}
-		public void setSNO(String sNO) {
-			SNO = sNO;
+		public void setSNO(String v) {
+			SNO = v;
 		}
 		public String getDATA_RECORD() {
 			return DATA_RECORD;
 		}
-		public void setDATA_RECORD(String dATA_RECORD) {
-			DATA_RECORD = dATA_RECORD;
+		public void setDATA_RECORD(String v) {
+			DATA_RECORD = v;
 		}
 		public BigDecimal getOMANG_ID() {
 			return OMANG_ID;
 		}
-		public void setOMANG_ID(BigDecimal oMANG_ID) {
-			OMANG_ID = oMANG_ID;
+		public void setOMANG_ID(BigDecimal v) {
+			OMANG_ID = v;
 		}
 		public String getPASSPORT_NUMBER() {
 			return PASSPORT_NUMBER;
 		}
-		public void setPASSPORT_NUMBER(String pASSPORT_NUMBER) {
-			PASSPORT_NUMBER = pASSPORT_NUMBER;
+		public void setPASSPORT_NUMBER(String v) {
+			PASSPORT_NUMBER = v;
 		}
 		public String getGENDER() {
 			return GENDER;
 		}
-		public void setGENDER(String gENDER) {
-			GENDER = gENDER;
+		public void setGENDER(String v) {
+			GENDER = v;
 		}
 		public BigDecimal getDATE_OF_BIRTH() {
 			return DATE_OF_BIRTH;
 		}
-		public void setDATE_OF_BIRTH(BigDecimal dATE_OF_BIRTH) {
-			DATE_OF_BIRTH = dATE_OF_BIRTH;
+		public void setDATE_OF_BIRTH(BigDecimal v) {
+			DATE_OF_BIRTH = v;
 		}
 		public String getBRANCH_CODE() {
 			return BRANCH_CODE;
 		}
-		public void setBRANCH_CODE(String bRANCH_CODE) {
-			BRANCH_CODE = bRANCH_CODE;
+		public void setBRANCH_CODE(String v) {
+			BRANCH_CODE = v;
 		}
 		public String getACCOUNT_NUMBER() {
 			return ACCOUNT_NUMBER;
 		}
-		public void setACCOUNT_NUMBER(String aCCOUNT_NUMBER) {
-			ACCOUNT_NUMBER = aCCOUNT_NUMBER;
+		public void setACCOUNT_NUMBER(String v) {
+			ACCOUNT_NUMBER = v;
 		}
 		public String getSUB_ACCOUNT_NUMBER() {
 			return SUB_ACCOUNT_NUMBER;
 		}
-		public void setSUB_ACCOUNT_NUMBER(String sUB_ACCOUNT_NUMBER) {
-			SUB_ACCOUNT_NUMBER = sUB_ACCOUNT_NUMBER;
+		public void setSUB_ACCOUNT_NUMBER(String v) {
+			SUB_ACCOUNT_NUMBER = v;
 		}
 		public String getSURNAME() {
 			return SURNAME;
 		}
-		public void setSURNAME(String sURNAME) {
-			SURNAME = sURNAME;
+		public void setSURNAME(String v) {
+			SURNAME = v;
 		}
 		public String getTITLE() {
 			return TITLE;
 		}
-		public void setTITLE(String tITLE) {
-			TITLE = tITLE;
+		public void setTITLE(String v) {
+			TITLE = v;
 		}
 		public String getFORENAME_OR_INITIAL_1() {
 			return FORENAME_OR_INITIAL_1;
 		}
-		public void setFORENAME_OR_INITIAL_1(String fORENAME_OR_INITIAL_1) {
-			FORENAME_OR_INITIAL_1 = fORENAME_OR_INITIAL_1;
+		public void setFORENAME_OR_INITIAL_1(String v) {
+			FORENAME_OR_INITIAL_1 = v;
 		}
 		public String getFORENAME_OR_INITIAL_2() {
 			return FORENAME_OR_INITIAL_2;
 		}
-		public void setFORENAME_OR_INITIAL_2(String fORENAME_OR_INITIAL_2) {
-			FORENAME_OR_INITIAL_2 = fORENAME_OR_INITIAL_2;
+		public void setFORENAME_OR_INITIAL_2(String v) {
+			FORENAME_OR_INITIAL_2 = v;
 		}
 		public String getFORENAME_OR_INITIAL_3() {
 			return FORENAME_OR_INITIAL_3;
 		}
-		public void setFORENAME_OR_INITIAL_3(String fORENAME_OR_INITIAL_3) {
-			FORENAME_OR_INITIAL_3 = fORENAME_OR_INITIAL_3;
+		public void setFORENAME_OR_INITIAL_3(String v) {
+			FORENAME_OR_INITIAL_3 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_1() {
 			return RESIDENTIAL_ADDRESS_LINE_1;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_1(String rESIDENTIAL_ADDRESS_LINE_1) {
-			RESIDENTIAL_ADDRESS_LINE_1 = rESIDENTIAL_ADDRESS_LINE_1;
+		public void setRESIDENTIAL_ADDRESS_LINE_1(String v) {
+			RESIDENTIAL_ADDRESS_LINE_1 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_2() {
 			return RESIDENTIAL_ADDRESS_LINE_2;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_2(String rESIDENTIAL_ADDRESS_LINE_2) {
-			RESIDENTIAL_ADDRESS_LINE_2 = rESIDENTIAL_ADDRESS_LINE_2;
+		public void setRESIDENTIAL_ADDRESS_LINE_2(String v) {
+			RESIDENTIAL_ADDRESS_LINE_2 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_3() {
 			return RESIDENTIAL_ADDRESS_LINE_3;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_3(String rESIDENTIAL_ADDRESS_LINE_3) {
-			RESIDENTIAL_ADDRESS_LINE_3 = rESIDENTIAL_ADDRESS_LINE_3;
+		public void setRESIDENTIAL_ADDRESS_LINE_3(String v) {
+			RESIDENTIAL_ADDRESS_LINE_3 = v;
 		}
 		public String getRESIDENTIAL_ADDRESS_LINE_4() {
 			return RESIDENTIAL_ADDRESS_LINE_4;
 		}
-		public void setRESIDENTIAL_ADDRESS_LINE_4(String rESIDENTIAL_ADDRESS_LINE_4) {
-			RESIDENTIAL_ADDRESS_LINE_4 = rESIDENTIAL_ADDRESS_LINE_4;
+		public void setRESIDENTIAL_ADDRESS_LINE_4(String v) {
+			RESIDENTIAL_ADDRESS_LINE_4 = v;
 		}
 		public String getPOSTAL_CODE_RESIDENTIAL() {
 			return POSTAL_CODE_RESIDENTIAL;
 		}
-		public void setPOSTAL_CODE_RESIDENTIAL(String pOSTAL_CODE_RESIDENTIAL) {
-			POSTAL_CODE_RESIDENTIAL = pOSTAL_CODE_RESIDENTIAL;
+		public void setPOSTAL_CODE_RESIDENTIAL(String v) {
+			POSTAL_CODE_RESIDENTIAL = v;
 		}
 		public String getOWNER_TENANT() {
 			return OWNER_TENANT;
 		}
-		public void setOWNER_TENANT(String oWNER_TENANT) {
-			OWNER_TENANT = oWNER_TENANT;
+		public void setOWNER_TENANT(String v) {
+			OWNER_TENANT = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_1() {
 			return POSTAL_ADDRESS_LINE_1;
 		}
-		public void setPOSTAL_ADDRESS_LINE_1(String pOSTAL_ADDRESS_LINE_1) {
-			POSTAL_ADDRESS_LINE_1 = pOSTAL_ADDRESS_LINE_1;
+		public void setPOSTAL_ADDRESS_LINE_1(String v) {
+			POSTAL_ADDRESS_LINE_1 = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_2() {
 			return POSTAL_ADDRESS_LINE_2;
 		}
-		public void setPOSTAL_ADDRESS_LINE_2(String pOSTAL_ADDRESS_LINE_2) {
-			POSTAL_ADDRESS_LINE_2 = pOSTAL_ADDRESS_LINE_2;
+		public void setPOSTAL_ADDRESS_LINE_2(String v) {
+			POSTAL_ADDRESS_LINE_2 = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_3() {
 			return POSTAL_ADDRESS_LINE_3;
 		}
-		public void setPOSTAL_ADDRESS_LINE_3(String pOSTAL_ADDRESS_LINE_3) {
-			POSTAL_ADDRESS_LINE_3 = pOSTAL_ADDRESS_LINE_3;
+		public void setPOSTAL_ADDRESS_LINE_3(String v) {
+			POSTAL_ADDRESS_LINE_3 = v;
 		}
 		public String getPOSTAL_ADDRESS_LINE_4() {
 			return POSTAL_ADDRESS_LINE_4;
 		}
-		public void setPOSTAL_ADDRESS_LINE_4(String pOSTAL_ADDRESS_LINE_4) {
-			POSTAL_ADDRESS_LINE_4 = pOSTAL_ADDRESS_LINE_4;
+		public void setPOSTAL_ADDRESS_LINE_4(String v) {
+			POSTAL_ADDRESS_LINE_4 = v;
 		}
 		public String getPOST_CODE_POSTAL() {
 			return POST_CODE_POSTAL;
 		}
-		public void setPOST_CODE_POSTAL(String pOST_CODE_POSTAL) {
-			POST_CODE_POSTAL = pOST_CODE_POSTAL;
+		public void setPOST_CODE_POSTAL(String v) {
+			POST_CODE_POSTAL = v;
 		}
 		public String getOWNERSHIP_TYPE() {
 			return OWNERSHIP_TYPE;
 		}
-		public void setOWNERSHIP_TYPE(String oWNERSHIP_TYPE) {
-			OWNERSHIP_TYPE = oWNERSHIP_TYPE;
+		public void setOWNERSHIP_TYPE(String v) {
+			OWNERSHIP_TYPE = v;
 		}
 		public String getREASON() {
 			return REASON;
 		}
-		public void setREASON(String rEASON) {
-			REASON = rEASON;
+		public void setREASON(String v) {
+			REASON = v;
 		}
 		public String getPAYMENT_TYPE() {
 			return PAYMENT_TYPE;
 		}
-		public void setPAYMENT_TYPE(String pAYMENT_TYPE) {
-			PAYMENT_TYPE = pAYMENT_TYPE;
+		public void setPAYMENT_TYPE(String v) {
+			PAYMENT_TYPE = v;
 		}
 		public String getTYPE_OF_ACCOUNT() {
 			return TYPE_OF_ACCOUNT;
 		}
-		public void setTYPE_OF_ACCOUNT(String tYPE_OF_ACCOUNT) {
-			TYPE_OF_ACCOUNT = tYPE_OF_ACCOUNT;
+		public void setTYPE_OF_ACCOUNT(String v) {
+			TYPE_OF_ACCOUNT = v;
 		}
 		public BigDecimal getDATE_ACCOUNT_OPENED() {
 			return DATE_ACCOUNT_OPENED;
 		}
-		public void setDATE_ACCOUNT_OPENED(BigDecimal dATE_ACCOUNT_OPENED) {
-			DATE_ACCOUNT_OPENED = dATE_ACCOUNT_OPENED;
+		public void setDATE_ACCOUNT_OPENED(BigDecimal v) {
+			DATE_ACCOUNT_OPENED = v;
 		}
 		public BigDecimal getDEFERRED_PAYMENT_START_DATE() {
 			return DEFERRED_PAYMENT_START_DATE;
 		}
-		public void setDEFERRED_PAYMENT_START_DATE(BigDecimal dEFERRED_PAYMENT_START_DATE) {
-			DEFERRED_PAYMENT_START_DATE = dEFERRED_PAYMENT_START_DATE;
+		public void setDEFERRED_PAYMENT_START_DATE(BigDecimal v) {
+			DEFERRED_PAYMENT_START_DATE = v;
 		}
 		public BigDecimal getLAST_PAYMENT_RECEIVED_DATE() {
 			return LAST_PAYMENT_RECEIVED_DATE;
 		}
-		public void setLAST_PAYMENT_RECEIVED_DATE(BigDecimal lAST_PAYMENT_RECEIVED_DATE) {
-			LAST_PAYMENT_RECEIVED_DATE = lAST_PAYMENT_RECEIVED_DATE;
+		public void setLAST_PAYMENT_RECEIVED_DATE(BigDecimal v) {
+			LAST_PAYMENT_RECEIVED_DATE = v;
 		}
 		public BigDecimal getOPENING_BALANCE_CREDIT_LIMIT() {
 			return OPENING_BALANCE_CREDIT_LIMIT;
 		}
-		public void setOPENING_BALANCE_CREDIT_LIMIT(BigDecimal oPENING_BALANCE_CREDIT_LIMIT) {
-			OPENING_BALANCE_CREDIT_LIMIT = oPENING_BALANCE_CREDIT_LIMIT;
+		public void setOPENING_BALANCE_CREDIT_LIMIT(BigDecimal v) {
+			OPENING_BALANCE_CREDIT_LIMIT = v;
 		}
 		public BigDecimal getCURRENT_BALANCE() {
 			return CURRENT_BALANCE;
 		}
-		public void setCURRENT_BALANCE(BigDecimal cURRENT_BALANCE) {
-			CURRENT_BALANCE = cURRENT_BALANCE;
+		public void setCURRENT_BALANCE(BigDecimal v) {
+			CURRENT_BALANCE = v;
 		}
 		public String getCURRENT_BALANCE_DEBIT_IND() {
 			return CURRENT_BALANCE_DEBIT_IND;
 		}
-		public void setCURRENT_BALANCE_DEBIT_IND(String cURRENT_BALANCE_DEBIT_IND) {
-			CURRENT_BALANCE_DEBIT_IND = cURRENT_BALANCE_DEBIT_IND;
+		public void setCURRENT_BALANCE_DEBIT_IND(String v) {
+			CURRENT_BALANCE_DEBIT_IND = v;
 		}
 		public BigDecimal getAMOUNT_OVERDUE() {
 			return AMOUNT_OVERDUE;
 		}
-		public void setAMOUNT_OVERDUE(BigDecimal aMOUNT_OVERDUE) {
-			AMOUNT_OVERDUE = aMOUNT_OVERDUE;
+		public void setAMOUNT_OVERDUE(BigDecimal v) {
+			AMOUNT_OVERDUE = v;
 		}
 		public BigDecimal getINSTALMENT_AMOUNT() {
 			return INSTALMENT_AMOUNT;
 		}
-		public void setINSTALMENT_AMOUNT(BigDecimal iNSTALMENT_AMOUNT) {
-			INSTALMENT_AMOUNT = iNSTALMENT_AMOUNT;
+		public void setINSTALMENT_AMOUNT(BigDecimal v) {
+			INSTALMENT_AMOUNT = v;
 		}
 		public BigDecimal getMONTHS_IN_ARREARS() {
 			return MONTHS_IN_ARREARS;
 		}
-		public void setMONTHS_IN_ARREARS(BigDecimal mONTHS_IN_ARREARS) {
-			MONTHS_IN_ARREARS = mONTHS_IN_ARREARS;
+		public void setMONTHS_IN_ARREARS(BigDecimal v) {
+			MONTHS_IN_ARREARS = v;
 		}
 		public String getSTATUS_CODE() {
 			return STATUS_CODE;
 		}
-		public void setSTATUS_CODE(String sTATUS_CODE) {
-			STATUS_CODE = sTATUS_CODE;
+		public void setSTATUS_CODE(String v) {
+			STATUS_CODE = v;
 		}
 		public BigDecimal getREPAYMENT_FREQUENCY() {
 			return REPAYMENT_FREQUENCY;
 		}
-		public void setREPAYMENT_FREQUENCY(BigDecimal rEPAYMENT_FREQUENCY) {
-			REPAYMENT_FREQUENCY = rEPAYMENT_FREQUENCY;
+		public void setREPAYMENT_FREQUENCY(BigDecimal v) {
+			REPAYMENT_FREQUENCY = v;
 		}
 		public BigDecimal getTERMS() {
 			return TERMS;
 		}
-		public void setTERMS(BigDecimal tERMS) {
-			TERMS = tERMS;
+		public void setTERMS(BigDecimal v) {
+			TERMS = v;
 		}
 		public BigDecimal getSTATUS_DATE() {
 			return STATUS_DATE;
 		}
-		public void setSTATUS_DATE(BigDecimal sTATUS_DATE) {
-			STATUS_DATE = sTATUS_DATE;
+		public void setSTATUS_DATE(BigDecimal v) {
+			STATUS_DATE = v;
 		}
 		public String getOLD_SUPPLIER_BRANCH_CODE() {
 			return OLD_SUPPLIER_BRANCH_CODE;
 		}
-		public void setOLD_SUPPLIER_BRANCH_CODE(String oLD_SUPPLIER_BRANCH_CODE) {
-			OLD_SUPPLIER_BRANCH_CODE = oLD_SUPPLIER_BRANCH_CODE;
+		public void setOLD_SUPPLIER_BRANCH_CODE(String v) {
+			OLD_SUPPLIER_BRANCH_CODE = v;
 		}
 		public String getOLD_ACCOUNT_NUMBER() {
 			return OLD_ACCOUNT_NUMBER;
 		}
-		public void setOLD_ACCOUNT_NUMBER(String oLD_ACCOUNT_NUMBER) {
-			OLD_ACCOUNT_NUMBER = oLD_ACCOUNT_NUMBER;
+		public void setOLD_ACCOUNT_NUMBER(String v) {
+			OLD_ACCOUNT_NUMBER = v;
 		}
 		public String getOLD_SUB_ACCOUNT_NO() {
 			return OLD_SUB_ACCOUNT_NO;
 		}
-		public void setOLD_SUB_ACCOUNT_NO(String oLD_SUB_ACCOUNT_NO) {
-			OLD_SUB_ACCOUNT_NO = oLD_SUB_ACCOUNT_NO;
+		public void setOLD_SUB_ACCOUNT_NO(String v) {
+			OLD_SUB_ACCOUNT_NO = v;
 		}
 		public String getOLD_SUPPLIER_REFERENCE_NO() {
 			return OLD_SUPPLIER_REFERENCE_NO;
 		}
-		public void setOLD_SUPPLIER_REFERENCE_NO(String oLD_SUPPLIER_REFERENCE_NO) {
-			OLD_SUPPLIER_REFERENCE_NO = oLD_SUPPLIER_REFERENCE_NO;
+		public void setOLD_SUPPLIER_REFERENCE_NO(String v) {
+			OLD_SUPPLIER_REFERENCE_NO = v;
 		}
 		public String getH_TELEPHONE() {
 			return H_TELEPHONE;
 		}
-		public void setH_TELEPHONE(String h_TELEPHONE) {
-			H_TELEPHONE = h_TELEPHONE;
+		public void setH_TELEPHONE(String v) {
+			H_TELEPHONE = v;
 		}
 		public String getCELLULAR_TELEPHONE() {
 			return CELLULAR_TELEPHONE;
 		}
-		public void setCELLULAR_TELEPHONE(String cELLULAR_TELEPHONE) {
-			CELLULAR_TELEPHONE = cELLULAR_TELEPHONE;
+		public void setCELLULAR_TELEPHONE(String v) {
+			CELLULAR_TELEPHONE = v;
 		}
 		public String getW_TELEPHONE() {
 			return W_TELEPHONE;
 		}
-		public void setW_TELEPHONE(String w_TELEPHONE) {
-			W_TELEPHONE = w_TELEPHONE;
+		public void setW_TELEPHONE(String v) {
+			W_TELEPHONE = v;
 		}
 		public String getEMPLOYER_DETAIL() {
 			return EMPLOYER_DETAIL;
 		}
-		public void setEMPLOYER_DETAIL(String eMPLOYER_DETAIL) {
-			EMPLOYER_DETAIL = eMPLOYER_DETAIL;
+		public void setEMPLOYER_DETAIL(String v) {
+			EMPLOYER_DETAIL = v;
 		}
 		public BigDecimal getINCOME() {
 			return INCOME;
 		}
-		public void setINCOME(BigDecimal iNCOME) {
-			INCOME = iNCOME;
+		public void setINCOME(BigDecimal v) {
+			INCOME = v;
 		}
 		public String getINCOME_FREQUENCY() {
 			return INCOME_FREQUENCY;
 		}
-		public void setINCOME_FREQUENCY(String iNCOME_FREQUENCY) {
-			INCOME_FREQUENCY = iNCOME_FREQUENCY;
+		public void setINCOME_FREQUENCY(String v) {
+			INCOME_FREQUENCY = v;
 		}
 		public String getOCCUPATION() {
 			return OCCUPATION;
 		}
-		public void setOCCUPATION(String oCCUPATION) {
-			OCCUPATION = oCCUPATION;
+		public void setOCCUPATION(String v) {
+			OCCUPATION = v;
 		}
 		public String getTHIRD_PARTY_NAME() {
 			return THIRD_PARTY_NAME;
 		}
-		public void setTHIRD_PARTY_NAME(String tHIRD_PARTY_NAME) {
-			THIRD_PARTY_NAME = tHIRD_PARTY_NAME;
+		public void setTHIRD_PARTY_NAME(String v) {
+			THIRD_PARTY_NAME = v;
 		}
 		public BigDecimal getACCOUNT_SOLD_TO_THIRD_PARTY() {
 			return ACCOUNT_SOLD_TO_THIRD_PARTY;
 		}
-		public void setACCOUNT_SOLD_TO_THIRD_PARTY(BigDecimal aCCOUNT_SOLD_TO_THIRD_PARTY) {
-			ACCOUNT_SOLD_TO_THIRD_PARTY = aCCOUNT_SOLD_TO_THIRD_PARTY;
+		public void setACCOUNT_SOLD_TO_THIRD_PARTY(BigDecimal v) {
+			ACCOUNT_SOLD_TO_THIRD_PARTY = v;
 		}
 		public BigDecimal getNO_OF_PARTICIPANTS_JOINT() {
 			return NO_OF_PARTICIPANTS_JOINT;
 		}
-		public void setNO_OF_PARTICIPANTS_JOINT(BigDecimal nO_OF_PARTICIPANTS_JOINT) {
-			NO_OF_PARTICIPANTS_JOINT = nO_OF_PARTICIPANTS_JOINT;
+		public void setNO_OF_PARTICIPANTS_JOINT(BigDecimal v) {
+			NO_OF_PARTICIPANTS_JOINT = v;
 		}
 		public String getFILLER() {
 			return FILLER;
 		}
-		public void setFILLER(String fILLER) {
-			FILLER = fILLER;
+		public void setFILLER(String v) {
+			FILLER = v;
 		}
 		public Date getREPORT_DATE() {
 			return REPORT_DATE;
 		}
-		public void setREPORT_DATE(Date rEPORT_DATE) {
-			REPORT_DATE = rEPORT_DATE;
+		public void setREPORT_DATE(Date v) {
+			REPORT_DATE = v;
 		}
 		public BigDecimal getREPORT_VERSION() {
 			return REPORT_VERSION;
 		}
-		public void setREPORT_VERSION(BigDecimal rEPORT_VERSION) {
-			REPORT_VERSION = rEPORT_VERSION;
+		public void setREPORT_VERSION(BigDecimal v) {
+			REPORT_VERSION = v;
 		}
 		public String getREPORT_FREQUENCY() {
 			return REPORT_FREQUENCY;
 		}
-		public void setREPORT_FREQUENCY(String rEPORT_FREQUENCY) {
-			REPORT_FREQUENCY = rEPORT_FREQUENCY;
+		public void setREPORT_FREQUENCY(String v) {
+			REPORT_FREQUENCY = v;
 		}
 		public String getREPORT_CODE() {
 			return REPORT_CODE;
 		}
-		public void setREPORT_CODE(String rEPORT_CODE) {
-			REPORT_CODE = rEPORT_CODE;
+		public void setREPORT_CODE(String v) {
+			REPORT_CODE = v;
 		}
 		public String getREPORT_DESC() {
 			return REPORT_DESC;
 		}
-		public void setREPORT_DESC(String rEPORT_DESC) {
-			REPORT_DESC = rEPORT_DESC;
+		public void setREPORT_DESC(String v) {
+			REPORT_DESC = v;
 		}
 		public String getENTITY_FLG() {
 			return ENTITY_FLG;
 		}
-		public void setENTITY_FLG(String eNTITY_FLG) {
-			ENTITY_FLG = eNTITY_FLG;
+		public void setENTITY_FLG(String v) {
+			ENTITY_FLG = v;
 		}
 		public String getMODIFY_FLG() {
 			return MODIFY_FLG;
 		}
-		public void setMODIFY_FLG(String mODIFY_FLG) {
-			MODIFY_FLG = mODIFY_FLG;
+		public void setMODIFY_FLG(String v) {
+			MODIFY_FLG = v;
 		}
 		public String getDEL_FLG() {
 			return DEL_FLG;
 		}
-		public void setDEL_FLG(String dEL_FLG) {
-			DEL_FLG = dEL_FLG;
+		public void setDEL_FLG(String v) {
+			DEL_FLG = v;
 		}
 		public Date getREPORT_RESUBDATE() {
 			return REPORT_RESUBDATE;
 		}
-		public void setREPORT_RESUBDATE(Date rEPORT_RESUBDATE) {
-			REPORT_RESUBDATE = rEPORT_RESUBDATE;
+		public void setREPORT_RESUBDATE(Date v) {
+			REPORT_RESUBDATE = v;
 		}
-			
- 		}
- 	
- 	
- 	
- // ---- constants (put right after CRB_COLUMNS) ----
+	}
 
- // The 56 Excel columns A..BD = the first 56 entries of CRB_COLUMNS (DATA_RECORD .. FILLER)
- private static final String[] DATA_COLUMNS = Arrays.copyOfRange(CRB_COLUMNS, 0, 56);
+	// ==============================
+	// File upload
+	// ==============================
 
- // Columns that are NUMBER in the table; everything else is VARCHAR2
- private static final Set<String> NUMERIC_COLUMNS = new HashSet<String>(Arrays.asList(
- 		"OMANG_ID", "DATE_OF_BIRTH", "DATE_ACCOUNT_OPENED", "DEFERRED_PAYMENT_START_DATE",
- 		"LAST_PAYMENT_RECEIVED_DATE", "OPENING_BALANCE_CREDIT_LIMIT", "CURRENT_BALANCE", "AMOUNT_OVERDUE",
- 		"INSTALMENT_AMOUNT", "MONTHS_IN_ARREARS", "REPAYMENT_FREQUENCY", "TERMS", "STATUS_DATE", "INCOME",
- 		"ACCOUNT_SOLD_TO_THIRD_PARTY", "NO_OF_PARTICIPANTS_JOINT"));
+	// ------------------------------
+	// Reads the uploaded Excel (output format) and stores it in CRB_SUMMARYTABLE
+	//  - row 1 is the header and is skipped
+	//  - only rows whose first column is "D" are loaded
+	//  - every row is validated by CRBUploadValidator
+	//  - SNO is left empty, REPORT_DATE = today's date
+	//  - each upload replaces ALL rows in the table
+	//  - everything is validated BEFORE the table is touched, so a bad file changes nothing
+	// ------------------------------
+	public int uploadCRBFile(MultipartFile file, String todate) throws Exception {
 
- // ---- the upload method ----
+		// ---------- 0. basic checks ----------
+		Date reportDate = parseDateRobustly(todate); // used only for validation rules, NOT stored
+		if (reportDate == null) {
+			throw new IllegalArgumentException("Invalid report date: " + todate);
+		}
+		if (file == null || file.isEmpty()) {
+			throw new IllegalArgumentException("The selected file is empty.");
+		}
+		String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase();
+		if (!(fileName.endsWith(".xlsx") || fileName.endsWith(".xls"))) {
+			throw new IllegalArgumentException("Please upload an Excel file (.xlsx or .xls).");
+		}
 
- // ------------------------------
- // Reads the uploaded Excel (output format) and stores it in CRB_SUMMARYTABLE
- //  - row 1 is the header and is skipped
- //  - only rows whose first column is "D" are loaded (the "H" header record and any trailer are skipped)
- //  - existing rows for the same REPORT_DATE are replaced (re-upload = overwrite)
- //  - everything is parsed BEFORE the table is touched, so a bad file changes nothing
- // ------------------------------
- public int uploadCRBFile(MultipartFile file, String todate) throws Exception {
+		DataFormatter fmt = new DataFormatter();
+		List<Object[]> batch = new ArrayList<Object[]>();
+		CRBUploadValidator validator = new CRBUploadValidator(reportDate);
+		java.sql.Date today = java.sql.Date.valueOf(java.time.LocalDate.now());
 
- 	Date reportDate = parseDateRobustly(todate);
- 	if (reportDate == null) {
- 		throw new IllegalArgumentException("Invalid report date: " + todate);
- 	}
- 	if (file == null || file.isEmpty()) {
- 		throw new IllegalArgumentException("The selected file is empty.");
- 	}
- 	String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase();
- 	if (!(fileName.endsWith(".xlsx") || fileName.endsWith(".xls"))) {
- 		throw new IllegalArgumentException("Please upload an Excel file (.xlsx or .xls).");
- 	}
+		// ---------- 1. parse + validate the whole file (nothing saved yet) ----------
+		try (InputStream is = file.getInputStream(); Workbook wb = WorkbookFactory.create(is)) {
+			Sheet sheet = wb.getSheetAt(0);
+			int seq = 0;
 
- 	java.sql.Date sqlReportDate = new java.sql.Date(reportDate.getTime());
- 	String datePrefix = new SimpleDateFormat("yyyyMMdd").format(reportDate);
- 	DataFormatter fmt = new DataFormatter();
- 	List<Object[]> batch = new ArrayList<Object[]>();
+			for (int r = 1; r <= sheet.getLastRowNum(); r++) { // r = 0 is the header row
+				Row row = sheet.getRow(r);
+				if (row == null) {
+					continue;
+				}
+				String recType = fmt.formatCellValue(row.getCell(0));
+				if (recType == null || !recType.trim().equalsIgnoreCase("D")) {
+					continue; // skip the "H" header record / trailer / blank rows
+				}
 
- 	// ---------- 1. parse the whole file ----------
- 	try (InputStream is = file.getInputStream(); Workbook wb = WorkbookFactory.create(is)) {
- 		Sheet sheet = wb.getSheetAt(0);
- 		int seq = 0;
+				// validate this row (r + 1 = the Excel row number shown in error messages)
+				Map<String, String> vals = new HashMap<String, String>();
+				for (int c = 0; c < DATA_COLUMNS.length; c++) {
+					vals.put(DATA_COLUMNS[c], fmt.formatCellValue(row.getCell(c)));
+				}
+				validator.validateRow(r + 1, vals);
 
- 		for (int r = 1; r <= sheet.getLastRowNum(); r++) { // r = 0 is the header row
- 			Row row = sheet.getRow(r);
- 			if (row == null) {
- 				continue;
- 			}
- 			String recType = fmt.formatCellValue(row.getCell(0));
- 			if (recType == null || !recType.trim().equalsIgnoreCase("D")) {
- 				continue; // skip the "H" header record / trailer / blank rows
- 			}
+				// build the insert parameters
+				Object[] p = new Object[1 + DATA_COLUMNS.length + 8];
+				p[0] = String.valueOf(++seq); // SNO = 1, 2, 3 ... in Excel order
 
- 			Object[] p = new Object[1 + DATA_COLUMNS.length + 8];
- 			p[0] = datePrefix + "_" + String.format("%05d", ++seq); // SNO (max 20 chars)
+				for (int c = 0; c < DATA_COLUMNS.length; c++) {
+					String raw = fmt.formatCellValue(row.getCell(c));
+					if (NUMERIC_COLUMNS.contains(DATA_COLUMNS[c])) {
+						String t = raw == null ? "" : raw.trim();
+						try {
+							p[1 + c] = t.isEmpty() ? null : new BigDecimal(t);
+						} catch (NumberFormatException nfe) {
+							p[1 + c] = null; // already reported by the validator
+						}
+					} else {
+						p[1 + c] = raw;
+					}
+				}
 
- 			for (int c = 0; c < DATA_COLUMNS.length; c++) {
- 				String raw = fmt.formatCellValue(row.getCell(c));
- 				if (NUMERIC_COLUMNS.contains(DATA_COLUMNS[c])) {
- 					String t = raw == null ? "" : raw.trim();
- 					try {
- 						p[1 + c] = t.isEmpty() ? null : new BigDecimal(t);
- 					} catch (NumberFormatException nfe) {
- 						throw new IllegalArgumentException("Row " + (r + 1) + ", column " + DATA_COLUMNS[c]
- 								+ ": '" + raw + "' is not a valid number.");
- 					}
- 				} else {
- 					p[1 + c] = raw; // keep the fixed-width text as it is in the file
- 				}
- 			}
+				int i = 1 + DATA_COLUMNS.length;
+				p[i++] = today; // REPORT_DATE = today's date (upload date)
+				p[i++] = null;  // REPORT_VERSION
+				p[i++] = null;  // REPORT_FREQUENCY
+				p[i++] = "CRB"; // REPORT_CODE
+				p[i++] = "CRB"; // REPORT_DESC
+				p[i++] = "Y";   // ENTITY_FLG
+				p[i++] = "N";   // MODIFY_FLG
+				p[i++] = "N";   // DEL_FLG
+				batch.add(p);
+			}
+		}
 
- 			int i = 1 + DATA_COLUMNS.length;
- 			p[i++] = sqlReportDate; // REPORT_DATE
- 			p[i++] = null; // REPORT_VERSION  (live table - set if you version it)
- 			p[i++] = null; // REPORT_FREQUENCY
- 			p[i++] = "CRB"; // REPORT_CODE
- 			p[i++] = "CRB"; // REPORT_DESC
- 			p[i++] = "Y"; // ENTITY_FLG
- 			p[i++] = "N"; // MODIFY_FLG
- 			p[i++] = "N"; // DEL_FLG
- 			batch.add(p);
- 		}
- 	}
+		// stop here if validation found errors (nothing is saved, old data is kept)
+		validator.throwIfErrors();
 
- 	if (batch.isEmpty()) {
- 		throw new IllegalArgumentException("No data records (rows starting with 'D') found in the file.");
- 	}
+		if (batch.isEmpty()) {
+			throw new IllegalArgumentException("No data records (rows starting with 'D') found in the file.");
+		}
 
- 	// ---------- 2. build the INSERT ----------
- 	StringBuilder cols = new StringBuilder("SNO");
- 	StringBuilder marks = new StringBuilder("?");
- 	for (String c : DATA_COLUMNS) {
- 		cols.append(", ").append(c);
- 		marks.append(", ?");
- 	}
- 	cols.append(", REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG");
- 	marks.append(", ?, ?, ?, ?, ?, ?, ?, ?");
- 	String insertSql = "INSERT INTO " + SUMMARY_TABLE + " (" + cols + ") VALUES (" + marks + ")";
+		// ---------- 2. build the INSERT ----------
+		StringBuilder cols = new StringBuilder("SNO");
+		StringBuilder marks = new StringBuilder("?");
+		for (String c : DATA_COLUMNS) {
+			cols.append(", ").append(c);
+			marks.append(", ?");
+		}
+		cols.append(", REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG");
+		marks.append(", ?, ?, ?, ?, ?, ?, ?, ?");
+		String insertSql = "INSERT INTO " + SUMMARY_TABLE + " (" + cols + ") VALUES (" + marks + ")";
 
- 	// ---------- 3. replace the data for this report date ----------
- 	jdbcTemplate.update("DELETE FROM " + SUMMARY_TABLE + " WHERE REPORT_DATE = ?", sqlReportDate);
- 	jdbcTemplate.batchUpdate(insertSql, batch);
+		// ---------- 3. replace ALL existing data with this upload ----------
+		jdbcTemplate.update("DELETE FROM " + SUMMARY_TABLE);
+		jdbcTemplate.batchUpdate(insertSql, batch);
 
- 	logger.info("CRB upload: {} records stored for {}", batch.size(), todate);
- 	return batch.size();
- }
-
+		logger.info("CRB upload: {} records stored (table replaced)", batch.size());
+		return batch.size();
+	}
 }

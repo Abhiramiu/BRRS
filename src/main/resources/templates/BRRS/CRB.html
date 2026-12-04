@@ -20,51 +20,54 @@
 	<script th:src="@{/webjars/datatables/1.10.19/js/dataTables.bootstrap4.min.js}"></script>
 
 	<style>
-		div span {font-weight: bold; color: white !important;}
-		.card {box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); border-radius: 8px;}
+			div span {font-weight: bold; color: white !important;}
+			.card {box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); border-radius: 8px;}
 
-		.custom-tab-btn {
-			background-color: transparent; color: white; border: 2px solid white;
-			border-radius: 20px; padding: 6px 16px; margin-left: 8px;
-			font-family: Arial; font-weight: bold; cursor: pointer;
-			transition: background-color 0.2s, color 0.2s;
-		}
-		.custom-tab-btn:hover, .custom-tab-btn.active {background-color: white; color: #6b7a8f;}
+			.custom-tab-btn {
+				background-color: transparent; color: white; border: 2px solid white;
+				border-radius: 20px; padding: 6px 16px; margin-left: 8px;
+				font-family: Arial; font-weight: bold; cursor: pointer;
+				transition: background-color 0.2s, color 0.2s;
+			}
+			.custom-tab-btn:hover, .custom-tab-btn.active {background-color: white; color: #6b7a8f;}
 
-		.left-arrow-circle {
-			width: 36px; height: 36px; border-radius: 50%; border: 2px solid white;
-			display: flex; align-items: center; justify-content: center;
-			cursor: pointer; margin-right: 10px; color: white;
-		}
+			.left-arrow-circle {
+				width: 36px; height: 36px; border-radius: 50%; border: 2px solid white;
+				display: flex; align-items: center; justify-content: center;
+				cursor: pointer; margin-right: 10px; color: white;
+			}
 
-		div.dataTables_scrollBody {border-bottom: 1px solid #dee2e6;}
-		div.dataTables_wrapper div.dataTables_paginate {text-align: right !important; float: right !important; width: auto; margin-top: 10px;}
-		div.dataTables_wrapper div.dataTables_info {float: left !important; margin-top: 10px;}
-		.pagination {margin: 0;}
-		.page-item.active .page-link {background-color: #386276; border-color: #386276;}
-		.page-link {color: #386276;}
-		.page-link:hover {color: #2a4a5c;}
+			div.dataTables_scrollBody {border-bottom: 1px solid #dee2e6;}
+			div.dataTables_wrapper div.dataTables_paginate {text-align: right !important; float: right !important; width: auto; margin-top: 10px;}
+			div.dataTables_wrapper div.dataTables_info {float: left !important; margin-top: 10px;}
+			.pagination {margin: 0;}
+			.page-item.active .page-link {background-color: #386276; border-color: #386276;}
+			.page-link {color: #386276;}
+			.page-link:hover {color: #2a4a5c;}
 
-		#crbTbl td {white-space: nowrap;}
-		#crbTbl th {vertical-align: middle;}
+			#crbTbl td {white-space: nowrap;}
+			#crbTbl th {vertical-align: middle;}
 
-		/* Download split button */
-		.dl-split-wrap {position: relative; display: inline-flex; margin-left: 8px;}
-		.dl-main-btn {border-radius: 20px 0 0 20px !important; margin-left: 0 !important; border-right: none !important;}
-		.dl-caret-btn {
-			background-color: transparent; color: white; border: 2px solid white;
-			border-radius: 0 20px 20px 0; padding: 6px 10px; font-weight: bold;
-			cursor: pointer; transition: background-color 0.2s, color 0.2s;
-		}
-		.dl-caret-btn:hover {background-color: white; color: #6b7a8f;}
-		.dl-dropdown-menu {
-			display: none; position: absolute; top: 110%; right: 0; background: white;
-			border: 1px solid #ccc; border-radius: 6px; min-width: 200px; z-index: 999;
-			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15); padding: 6px 0;
-		}
-		.dl-dropdown-menu a {display: block; padding: 8px 16px; color: #333; text-decoration: none; font-size: 13px; font-family: Arial;}
-		.dl-dropdown-menu a:hover {background-color: #f5f5f5; color: #E77400;}
-	</style>
+			/* Download split button */
+			.dl-split-wrap {position: relative; display: inline-flex; margin-left: 8px;}
+			.dl-main-btn {border-radius: 20px 0 0 20px !important; margin-left: 0 !important; border-right: none !important;}
+			.dl-caret-btn {
+				background-color: transparent; color: white; border: 2px solid white;
+				border-radius: 0 20px 20px 0; padding: 6px 10px; font-weight: bold;
+				cursor: pointer; transition: background-color 0.2s, color 0.2s;
+			}
+			.dl-caret-btn:hover {background-color: white; color: #6b7a8f;}
+			.dl-dropdown-menu {
+				display: none; position: absolute; top: 110%; right: 0; background: white;
+				border: 1px solid #ccc; border-radius: 6px; min-width: 200px; z-index: 999;
+				box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15); padding: 6px 0;
+			}
+			.dl-dropdown-menu a {display: block; padding: 8px 16px; color: #333; text-decoration: none; font-size: 13px; font-family: Arial;}
+			.dl-dropdown-menu a:hover {background-color: #f5f5f5; color: #E77400;}
+
+			/* Upload result pop-up: show one validation error per line */
+			#resultModalBody {white-space: pre-line; text-align: left; max-height: 60vh; overflow-y: auto;}
+		</style>
 
 	<script>
 		function back() {
@@ -108,6 +111,7 @@
 		// File upload (Excel -> CRB table)
 		// ============================================================
 		var reloadAfterModal = false;
+		var goToListAfterModal = false;
 
 		function showResultModal(title, message) {
 			$('#resultModalLabel').text(title);
@@ -144,6 +148,7 @@
 				error: function (jqXHR) {
 					$('#loader').modal('hide');
 					var msg = jqXHR.responseText || ('Upload failed (HTTP ' + jqXHR.status + ').');
+					goToListAfterModal = true;
 					setTimeout(function () {showResultModal('Upload Failed', msg);}, 400);
 				},
 				complete: function () {input.value = '';}
@@ -186,10 +191,10 @@
 					</div>
 
 					<div style="display:flex; color:white; align-items:center;">
-						<span style="color:white !important; font-size:16px; margin-right:20px;">
+						<!--<span style="color:white !important; font-size:16px; margin-right:20px;">
 							Report Date:
 							<span th:text="${#strings.replace(asondate,'/','-')}">2025-07-04</span>
-						</span>
+						</span>-->
 
 						<input type="hidden" id="hdnFromdate" th:value="${fromdate}" />
 						<input type="hidden" id="hdnTodate" th:value="${todate}" />
@@ -397,13 +402,18 @@
 
 	<script>
 		$('#resultModal').on('hidden.bs.modal', function () {
-			if (reloadAfterModal) {window.location.reload();}
+			if (reloadAfterModal) {
+				window.location.reload();
+			} else if (goToListAfterModal) {
+				goToListAfterModal = false;
+				back();
+			}
 		});
 
 		$(document).ready(function () {
 			if ($('#crbTbl').length) {
 				$('#crbTbl').DataTable({
-					"pageLength": 25,
+					"pageLength": 15,
 					"lengthChange": false,   // removes the "10 entries per page" dropdown
 					"searching": false,      // removes the Search box
 					"order": [],
