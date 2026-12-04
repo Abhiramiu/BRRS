@@ -675,6 +675,26 @@ public class BRRS_ReportsController {
 		}
 	}
 
+	// Resubmission (entry: YES = Modify only, NO = Regenerate). The Maker-Checker endpoint above is not touched.
+	@RequestMapping(value = "/UpdateM_IRB_ReSub", method = { RequestMethod.GET, RequestMethod.POST })
+	@ResponseBody
+	public ResponseEntity<String> updateIRBReSub(
+			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+			@RequestParam(value = "type", required = false) String type,
+			@RequestParam(value = "version", required = false) String version,
+			@RequestParam(value = "entry", required = false) String entry,
+			@ModelAttribute M_IRB_Summary_Entity request1) {
+		try {
+			System.out.println("Came to M_IRB Resub controller: type=" + type + ", version=" + version + ", entry=" + entry);
+			request1.setReportDate(asondate);
+			ResponseEntity<?> result = M_IRB_Service.updateResubReport(request1, version, entry);
+			return ResponseEntity.status(result.getStatusCode()).body(String.valueOf(result.getBody()));
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
+		}
+	}
+
 	/*
 	 * @RequestMapping(value = "/updateReportMDISB1", method = { RequestMethod.GET,
 	 * RequestMethod.POST })

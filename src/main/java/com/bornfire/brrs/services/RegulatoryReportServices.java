@@ -6241,6 +6241,17 @@ public class RegulatoryReportServices {
 			}
 			break;
 
+		case "M_IRB":
+			try {
+				List<Object[]> resubList = brrs_m_irb_reportService.getM_IRBResub();
+				resubmissionData.addAll(resubList);
+				System.out.println("Resubmission data fetched for M_IRB: " + resubList.size());
+			} catch (Exception e) {
+				System.err.println("Error fetching resubmission data for M_IRB: " + e.getMessage());
+				e.printStackTrace();
+			}
+			break;
+
 		default:
 			System.out.println("Unsupported report code: " + rptcode);
 		}

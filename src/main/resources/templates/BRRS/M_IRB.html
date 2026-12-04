@@ -935,12 +935,28 @@ PURPOSE		: BRRS REPORT
 
 
 		function fileuploads(btn) {
-
+			const type = btn.getAttribute("data-type"); // MAIN / RESUB / ARCHIVAL
+			// Resubmission: ask whether to only modify this version or regenerate a new one
+			if (type && type.toUpperCase() === 'RESUB') {
+				window._irbResubBtn = btn;
+				$("#resubConfirmModal").modal("show");
+				return;
+			}
+			submitIrbForm(btn, null);
+		}
+		function confirmResub(entry) {
+			$("#resubConfirmModal").modal("hide");
+			submitIrbForm(window._irbResubBtn, entry);
+		}
+		function submitIrbForm(btn, entry) {
 			var asondate = btn.getAttribute("data-todate");
 			const type = btn.getAttribute("data-type"); // MAIN / RESUB / ARCHIVAL
 
 			// Mark RESUB once
 			isResubmissionUpdate = (type && type.toUpperCase() === 'RESUB');
+
+			// Where to go after the success dialog is closed (Regenerate -> Resubmission list, as in M_GMIRT)
+			const irbResubListUrl = "/BRRS/Resubmission?rptcode=M_IRB";
 
 			// Show loader
 			$('#loader').modal('show');
@@ -968,7 +984,9 @@ PURPOSE		: BRRS REPORT
 				const formData =
 					$('#fileupload').serialize()
 					+ '&asondate=' + encodeURIComponent(asondate)
-					+ '&type=' + encodeURIComponent(type);
+					+ '&type=' + encodeURIComponent(type)
+					+ '&version=' + encodeURIComponent(btn.getAttribute("data-version") || '')
+					+ (entry ? '&entry=' + entry : '');
 
 				console.log("✅ Form data prepared");
 
@@ -999,10 +1017,11 @@ PURPOSE		: BRRS REPORT
 									location.reload();   // ✅ Reload page
 								}
 
-								if (isResubmissionUpdate) {
-									window.location.href = previousUrl
-										? previousUrl
-										: "/BRRS/Resubmission?rptcode=M_IRB";
+								if (isResubmissionUpdate && entry !== 'NO') {
+									location.reload();   // Modify only: stay on this version
+								} else if (isResubmissionUpdate) {
+									// Regenerate (entry = NO): always land on the Resubmission list to see the new version
+									window.location.href = irbResubListUrl;
 								}
 							});
 					},
@@ -1012,9 +1031,8 @@ PURPOSE		: BRRS REPORT
 						console.error("Error response:", jqXHR.responseText);
 
 						$("#resultModalLabel").text("Error");
-						$("#resultModalBody").text("Update failed. Check console for details.");
+						$("#resultModalBody").text((isResubmissionUpdate && jqXHR.responseText) ? jqXHR.responseText : "Update failed. Check console for details.");
 						$("#resultModal").modal("show");
-
 						$("#resultModal")
 							.off("hidden.bs.modal")
 							.on("hidden.bs.modal", function () {
@@ -1342,7 +1360,7 @@ translateX
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or allowdetail == 'YES')}"
 							id="addRecord">Modify</button>
 
 
@@ -5700,7 +5718,7 @@ translateX
 								<div style="text-align: center; margin-top: 10px;">
 
 									<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-										form="fileupload" th:attr="data-todate=${asondate}" onclick="fileuploads(this);"
+										form="fileupload" th:attr="data-todate=${asondate},data-type=${type},data-version=${version != null ? version : ''}" onclick="fileuploads(this);"
 										style="display: none;">Submit</button>
 								</div>
 							</form>
@@ -5887,6 +5905,23 @@ translateX
 	</div>
 
 
+
+	<!-- Resubmission: Modify / Regenerate choice -->
+	<div class="modal fade" id="resubConfirmModal" data-backdrop="static">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="menu-title-header">
+					<div class="modal-title" style="text-align: center; color: white;">BRRS</div>
+				</div>
+				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+					<p>Would you like to make further modifications?</p>
+					<button type="button" class="custom-tab-btn" onclick="confirmResub('YES')">Modify</button>
+					<button type="button" class="custom-tab-btn" onclick="confirmResub('NO')">Regenerate</button>
+					<button type="button" class="custom-tab-btn" data-dismiss="modal">Cancel</button>
+				</div>
+			</div>
+		</div>
+	</div>
 
 	<!-- Custom Alert/Result Modal (Matches your existing style) -->
 	<div class="modal fade" id="resultModal">

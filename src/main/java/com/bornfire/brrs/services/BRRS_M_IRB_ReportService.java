@@ -48,7 +48,13 @@ import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronizationAdapter;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.ui.Model;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -658,8 +664,17 @@ public class BRRS_M_IRB_ReportService {
 			}
 
 			mv.addObject("reportsummary", T1Master);
+		} else if ("RESUB".equals(type) && version != null) {
+			List<M_IRB_Archival_Summary_Entity> T1Master = new ArrayList<M_IRB_Archival_Summary_Entity>();
+			try {
+				Date d1 = dateformat.parse(todate);
+				T1Master = getArchivalSummaryByDateAndVersion(d1, version);
+				mv.addObject("allowdetail", getishighestversion(d1, version));
+			} catch (ParseException e) {
+				e.printStackTrace();
+			}
+			mv.addObject("reportsummary", T1Master);
 		} else {
-
 			List<M_IRB_Summary_Entity> T1Master = new ArrayList<M_IRB_Summary_Entity>();
 			try {
 				Date d1 = dateformat.parse(todate);
@@ -736,6 +751,16 @@ public class BRRS_M_IRB_ReportService {
 				mv.addObject("reportmaster12", T1Dt1);
 				System.out.println("ARCHIVAL COUNT: " + (T1Dt1 != null ? T1Dt1.size() : 0));
 
+			} else if ("RESUB".equals(type) && version != null) {
+				// Detail rows are archived once per month (DATA_ENTRY_VERSION = '1') and shared by all summary versions
+				List<M_IRB_Archival_Detail_Entity> T1Dt1;
+				if (reportLable != null && reportAddlCriteria_1 != null) {
+					T1Dt1 = getArchivalDetailByRowIdAndColumnId(reportLable, reportAddlCriteria_1, parsedDate, "1");
+				} else {
+					T1Dt1 = getArchivalDetailByDateAndVersion(parsedDate, "1");
+				}
+				mv.addObject("reportdetails", T1Dt1);
+				mv.addObject("reportmaster12", T1Dt1);
 			} else {
 				// 🔹 Current branch
 				List<M_IRB_Detail_Entity> T1Dt1;
@@ -812,9 +837,9 @@ public class BRRS_M_IRB_ReportService {
 		try {
 			logger.info("Generating Excel for BRRS_M_IRB Details...");
 			System.out.println("came to Detail download service");
-			if (type.equals("ARCHIVAL") & version != null) {
+			if ((type.equals("ARCHIVAL") || type.equals("RESUB")) & version != null) {
 				byte[] ARCHIVALreport = getDetailExcelARCHIVAL(filename, fromdate, todate, currency, dtltype, type,
-						version);
+						type.equals("RESUB") ? "1" : version);
 				return ARCHIVALreport;
 			}
 			XSSFWorkbook workbook = new XSSFWorkbook();
@@ -920,7 +945,7 @@ public class BRRS_M_IRB_ReportService {
 	public byte[] getDetailExcelARCHIVAL(String filename, String fromdate, String todate, String currency,
 			String dtltype, String type, String version) {
 		try {
-			logger.info("Generating Excel for BRRS_M_PI ARCHIVAL Details...");
+			logger.info("Generating Excel for BRRS_M_IRB ARCHIVAL Details...");
 			System.out.println("came to Detail download service");
 			if (type.equals("ARCHIVAL") & version != null) {
 
@@ -1037,6 +1062,283 @@ public class BRRS_M_IRB_ReportService {
 		} catch (Exception e) {
 			logger.error("Error generating BRRS_M_PIExcel", e);
 			return new byte[0];
+		}
+	}
+
+	// =====================================================================
+	// RESUBMISSION (same approach as M_CA2)
+	// Every version lives in BRRS_M_IRB_ARCHIVALTABLE_SUMMARY.
+	// The Maker-Checker (MOD) table is never written from this flow.
+	// =====================================================================
+	private static final String IRB_LIVE_SUM = "BRRS_M_IRB_SUMMARYTABLE";
+	private static final String IRB_ARCH_SUM = "BRRS_M_IRB_ARCHIVALTABLE_SUMMARY";
+	private static final String IRB_LIVE_DTL = "BRRS_M_IRB_DETAILTABLE";
+	private static final String IRB_ARCH_DTL = "BRRS_M_IRB_ARCHIVALTABLE_DETAIL";
+	private static final String IRB_MOD_SUM = "BRRS_M_IRB_MOD_SUMMARYTABLE";
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	private volatile String irbDataColumnsCache;
+
+	// The summary tables have ~820 R<row>_<column> columns with an irregular layout, so the list is read once from the
+	// data dictionary (columns present in BOTH the live and the archival table) instead of being hard-coded.
+	private String irbDataColumns() {
+		String cached = irbDataColumnsCache;
+		if (cached == null) {
+			List<String> names = jdbcTemplate.queryForList(
+					"SELECT a.COLUMN_NAME FROM USER_TAB_COLUMNS a JOIN USER_TAB_COLUMNS l "
+							+ "ON l.COLUMN_NAME = a.COLUMN_NAME AND l.TABLE_NAME = ? "
+							+ "WHERE a.TABLE_NAME = ? AND REGEXP_LIKE(a.COLUMN_NAME, '^R[0-9]+_') ORDER BY a.COLUMN_ID",
+					String.class, IRB_LIVE_SUM, IRB_ARCH_SUM);
+			if (names == null || names.isEmpty()) {
+				throw new IllegalStateException("M_IRB summary columns could not be read from the data dictionary");
+			}
+			StringBuilder sb = new StringBuilder();
+			for (String n : names) {
+				sb.append(n).append(", ");
+			}
+			cached = sb.toString();
+			irbDataColumnsCache = cached;
+		}
+		return cached;
+	}
+
+	public String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+		String sql = "SELECT CASE WHEN ? = MAX(REPORT_VERSION) THEN 'YES' ELSE 'NO' END AS is_highest "
+				+ "FROM BRRS_M_IRB_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
+
+	// Resubmission list: every archived version, newest report date first, then highest version
+	public List<Object[]> getM_IRBResub() {
+		List<Object[]> resubList = new ArrayList<>();
+		try {
+			List<M_IRB_Archival_Summary_Entity> list = jdbcTemplate.query(
+					"SELECT * FROM BRRS_M_IRB_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE DESC, REPORT_VERSION DESC",
+					new M_IRBArchivalSummaryRowMapper());
+			if (list != null && !list.isEmpty()) {
+				for (M_IRB_Archival_Summary_Entity entity : list) {
+					resubList.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
+							entity.getReportResubDate() });
+				}
+				System.out.println("Fetched " + resubList.size() + " record(s)");
+			} else {
+				System.out.println("No archival data found.");
+			}
+		} catch (Exception e) {
+			System.err.println("Error fetching M_IRB Resub data: " + e.getMessage());
+			e.printStackTrace();
+		}
+		return resubList;
+	}
+
+	// Applies only the Maker-editable manual cells (same rows/columns as the Maker flow); TOTAL = sum of the 9 cells
+	private boolean applyIrbResubEdits(M_IRB_Summary_Entity from, M_IRB_Archival_Summary_Entity to) {
+		boolean changed = false;
+		for (int row : IRB_MANUAL_ROWS) {
+			boolean rowChanged = false;
+			for (int i = 0; i < IRB_PROPS.length - 1; i++) {
+				String name = "R" + row + "_" + IRB_PROPS[i];
+				Object newVal = irbGet(from, name);
+				if (newVal == null) {
+					continue;
+				}
+				if (!irbSameValue(irbGet(to, name), newVal)) {
+					irbSet(to, name, BigDecimal.class, newVal);
+					rowChanged = true;
+				}
+			}
+			if (rowChanged) {
+				BigDecimal total = BigDecimal.ZERO;
+				for (int i = 0; i < IRB_PROPS.length - 1; i++) {
+					Object v = irbGet(to, "R" + row + "_" + IRB_PROPS[i]);
+					if (v != null) {
+						total = total.add((BigDecimal) v);
+					}
+				}
+				irbSet(to, "R" + row + "_total", BigDecimal.class, total);
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	// "COL = ?, COL = ?, ..." for every manual cell (incl. TOTAL); values are appended to params in the same order
+	private String irbManualSetClause(M_IRB_Archival_Summary_Entity e, List<Object> params) {
+		StringBuilder set = new StringBuilder();
+		for (int row : IRB_MANUAL_ROWS) {
+			for (int i = 0; i < IRB_PROPS.length; i++) {
+				if (set.length() > 0) {
+					set.append(", ");
+				}
+				set.append("R").append(row).append("_").append(IRB_COLS[i]).append(" = ?");
+				params.add(irbGet(e, "R" + row + "_" + IRB_PROPS[i]));
+			}
+		}
+		return set.toString();
+	}
+
+	// entry = "YES" -> Modify only (edit the manual cells of this version in place)
+	// entry = "NO"  -> Regenerate (new version = highest + 1, previous versions preserved)
+	@Transactional
+	public ResponseEntity<?> updateResubReport(M_IRB_Summary_Entity updatedEntity, String version, String entry) {
+		try {
+			boolean regenerate = "NO".equalsIgnoreCase(entry);
+			Date reportDate = updatedEntity.getReportDate();
+			if (reportDate == null) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report Date is required.");
+			}
+			java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+
+			// Maker-Checker protection: never resubmit while a Maker change awaits the Checker
+			Integer pending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + IRB_MOD_SUM
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'", Integer.class, sqlDate);
+			if (pending != null && pending > 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
+			}
+
+			BigDecimal maxVer = jdbcTemplate.queryForObject(
+					"SELECT MAX(REPORT_VERSION) FROM " + IRB_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+					BigDecimal.class, sqlDate);
+			if (maxVer == null) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No archived report found for " + reportDate);
+			}
+			BigDecimal ver = (version != null && !version.trim().isEmpty() && !"null".equalsIgnoreCase(version.trim()))
+					? new BigDecimal(version.trim())
+					: maxVer;
+			if (ver.compareTo(maxVer) != 0) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+						.body("Only the highest report version can be modified.");
+			}
+
+			List<M_IRB_Archival_Summary_Entity> list = jdbcTemplate.query(
+					"SELECT * FROM " + IRB_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+					new M_IRBArchivalSummaryRowMapper(), sqlDate, ver);
+			if (list.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Report version " + ver + " not found.");
+			}
+			M_IRB_Archival_Summary_Entity existing = list.get(0);
+
+			boolean isChanged = applyIrbResubEdits(updatedEntity, existing);
+
+			if (!regenerate) {
+				// ---------------- MODIFY ONLY: update this version in place ----------------
+				if (!isChanged) {
+					return ResponseEntity.ok("No changes detected");
+				}
+				List<Object> params = new ArrayList<>();
+				String set = irbManualSetClause(existing, params);
+				params.add(sqlDate);
+				params.add(ver);
+				jdbcTemplate.update("UPDATE " + IRB_ARCH_SUM + " SET " + set
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", params.toArray());
+				return ResponseEntity.ok("Record updated successfully!");
+			}
+
+			// ---------------- REGENERATE ----------------
+			// Mapped rows are rebuilt from the detail table, so the archived detail rows must exist.
+			// Checked before any write so that nothing is half-staged.
+			Integer dtlCount = jdbcTemplate.queryForObject(
+					"SELECT COUNT(*) FROM " + IRB_ARCH_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class,
+					sqlDate);
+			if (dtlCount == null || dtlCount == 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"Archived detail rows were not found for this date, so the report cannot be regenerated.");
+			}
+
+			String cols = irbDataColumns();
+			jdbcTemplate.update("DELETE FROM " + IRB_LIVE_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			jdbcTemplate.update("INSERT INTO " + IRB_LIVE_SUM + " (" + cols
+					+ "REPORT_DATE, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
+					+ "SELECT " + cols
+					+ "TRUNC(REPORT_DATE), REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG "
+					+ "FROM " + IRB_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", sqlDate,
+					ver);
+			if (isChanged) {
+				List<Object> params = new ArrayList<>();
+				String set = irbManualSetClause(existing, params);
+				params.add(sqlDate);
+				jdbcTemplate.update("UPDATE " + IRB_LIVE_SUM + " SET " + set + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+						params.toArray());
+			}
+
+			// restore the archived detail rows so the procedure can rebuild the mapped rows
+			String dcols = "ACCT_NUMBER, CUST_ID, ACCT_BALANCE_IN_PULA, REPORT_LABEL, REPORT_ADDL_CRITERIA_1, "
+					+ "REPORT_NAME, REPORT_REMARKS";
+			jdbcTemplate.update("DELETE FROM " + IRB_LIVE_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			jdbcTemplate.update("INSERT INTO " + IRB_LIVE_DTL + " (" + dcols + ", DEL_FLG, REPORT_DATE) SELECT "
+					+ dcols + ", 'N', TRUNC(REPORT_DATE) FROM " + IRB_ARCH_DTL
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+
+			final Date finalDate = reportDate;
+			if (TransactionSynchronizationManager.isSynchronizationActive()) {
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
+					@Override
+					public void afterCommit() {
+						executeIrbResubRegen(finalDate);
+					}
+				});
+			} else {
+				executeIrbResubRegen(finalDate);
+			}
+			return ResponseEntity.ok("Record updated and Report Regenerated successfully!");
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			try {
+				TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+			} catch (Exception ignore) {
+			}
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error updating M_IRB resubmission : " + e.getMessage());
+		}
+	}
+
+	// Runs after the staging commit: procedure -> archive as highest+1 -> remove the temporary live rows
+	private void executeIrbResubRegen(Date reportDate) {
+		try {
+			final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
+			final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+			final String cols = irbDataColumns();
+
+			TransactionTemplate tt = new TransactionTemplate(transactionManager);
+			tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			tt.execute(status -> {
+				jdbcTemplate.update("BEGIN BRRS_M_IRB_SUMMARY_PROCEDURE(?); END;", formattedDate);
+
+				BigDecimal maxV = jdbcTemplate.queryForObject("SELECT MAX(REPORT_VERSION) FROM " + IRB_ARCH_SUM
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", BigDecimal.class, sqlDate);
+				BigDecimal newV = (maxV == null ? BigDecimal.ZERO : maxV).add(BigDecimal.ONE);
+
+				// carry the report meta data over from the version being replaced
+				java.util.Map<String, Object> meta = jdbcTemplate.queryForMap(
+						"SELECT REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG FROM "
+								+ IRB_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+						sqlDate, maxV);
+
+				int archived = jdbcTemplate.update("INSERT INTO " + IRB_ARCH_SUM + " (" + cols
+						+ "REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+						+ "SELECT " + cols + "TRUNC(REPORT_DATE), ?, ?, ?, ?, ?, ?, ?, SYSDATE FROM " + IRB_LIVE_SUM
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", newV, meta.get("REPORT_FREQUENCY"),
+						meta.get("REPORT_CODE"), meta.get("REPORT_DESC"), meta.get("ENTITY_FLG"),
+						meta.get("MODIFY_FLG"), meta.get("DEL_FLG"), sqlDate);
+
+				if (archived > 0) {
+					jdbcTemplate.update("DELETE FROM " + IRB_LIVE_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+							sqlDate);
+					// detail rows of an already archived month do not belong in the live detail table
+					jdbcTemplate.update("DELETE FROM " + IRB_LIVE_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+							sqlDate);
+					System.out.println("M_IRB resubmission archived as version " + newV);
+				} else {
+					logger.error("M_IRB regenerate: nothing archived for {} - live rows kept", formattedDate);
+				}
+				return null;
+			});
+		} catch (Exception e) {
+			logger.error("M_IRB resubmission regenerate failed", e);
 		}
 	}
 
@@ -1206,7 +1508,7 @@ public class BRRS_M_IRB_ReportService {
 		logger.info("Service: Starting Excel generation process in memory.");
 		System.out.println(type);
 		System.out.println(version);
-		if ("ARCHIVAL".equals(type) && version != null) {
+		if (("ARCHIVAL".equals(type) || "RESUB".equals(type)) && version != null) {
 			byte[] ARCHIVALreport = getExcelM_IRBARCHIVAL(filename, reportId, fromdate, todate, currency, dtltype, type,
 					version);
 			return ARCHIVALreport;
@@ -5977,7 +6279,7 @@ public class BRRS_M_IRB_ReportService {
 				version);
 
 		if (dataList.isEmpty()) {
-			logger.warn("Service: No data found for M_PI report. Returning empty result.");
+			logger.warn("Service: No data found for M_IRB archival report. Returning empty result.");
 			return new byte[0];
 		}
 
