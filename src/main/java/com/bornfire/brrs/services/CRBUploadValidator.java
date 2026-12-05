@@ -149,35 +149,28 @@ public class CRBUploadValidator {
 
 	/** Throws IllegalArgumentException (shown in the upload pop-up) when any ERROR was found. */
 	public void throwIfErrors() {
-		int errors = errorCount();
-		for (Issue i : issues) {
-			if (i.error) {
-				logger.error("CRB upload validation - {}", i);
-			} else {
-				logger.warn("CRB upload validation - {}", i);
-			}
-		}
-		if (errors == 0) {
-			if (warningCount() > 0) {
-				logger.warn("CRB upload: {} warning(s), upload continues.", warningCount());
-			}
-			return;
-		}
-		StringBuilder sb = new StringBuilder();
-		sb.append("Upload rejected - ").append(errors).append(" validation error(s) found. Nothing was saved.");
-		int shown = 0;
-		for (Issue i : issues) {
-			if (!i.error) {
-				continue;
-			}
-			if (shown == MAX_SHOWN) {
-				sb.append("\n... and ").append(errors - MAX_SHOWN).append(" more (see the server log).");
-				break;
-			}
-			sb.append("\n").append(i);
-			shown++;
-		}
-		throw new IllegalArgumentException(sb.toString());
+	    int errors = errorCount();
+	    for (Issue i : issues) {
+	        if (i.error) {
+	            logger.error("CRB upload validation - {}", i);
+	        } else {
+	            logger.warn("CRB upload validation - {}", i);
+	        }
+	    }
+	    if (errors == 0) {
+	        if (warningCount() > 0) {
+	            logger.warn("CRB upload: {} warning(s), upload continues.", warningCount());
+	        }
+	        return;
+	    }
+	    StringBuilder sb = new StringBuilder();
+	    sb.append("Upload rejected - ").append(errors).append(" validation error(s) found. Nothing was saved.");
+	    for (Issue i : issues) {
+	        if (i.error) {
+	            sb.append("\n").append(i);   // every error is shown, nothing is cut off
+	        }
+	    }
+	    throw new IllegalArgumentException(sb.toString());
 	}
 
 	// ------------------------------------------------------------------

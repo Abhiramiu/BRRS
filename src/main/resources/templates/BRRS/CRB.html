@@ -30,6 +30,7 @@
 				transition: background-color 0.2s, color 0.2s;
 			}
 			.custom-tab-btn:hover, .custom-tab-btn.active {background-color: white; color: #6b7a8f;}
+			#resultOkBtn:hover {background-color: #6b7a8f !important; color: white !important;}
 
 			.left-arrow-circle {
 				width: 36px; height: 36px; border-radius: 50%; border: 2px solid white;
@@ -111,7 +112,25 @@
 		// File upload (Excel -> CRB table)
 		// ============================================================
 		var reloadAfterModal = false;
-		var goToListAfterModal = false;
+
+		// OK button: go back to the CRB list page (reload) after an upload, otherwise just close the pop-up
+		function onResultOk() {
+			if (reloadAfterModal) {
+				window.location.href = window.location.href;   // reload the CRB list page
+				return;
+			}
+			$('#resultModal').modal('hide');
+		}
+
+		// Bootstrap 4 ignores hide() while the modal is still fading in; wait for it (a fast failed upload hits this)
+		function hideLoader() {
+			var m = $('#loader').data('bs.modal');
+			if (m && m._isTransitioning) {
+				$('#loader').one('shown.bs.modal', function () {$('#loader').modal('hide');});
+			} else {
+				$('#loader').modal('hide');
+			}
+		}
 
 		function showResultModal(title, message) {
 			$('#resultModalLabel').text(title);
@@ -141,14 +160,14 @@
 				processData: false,
 				contentType: false,
 				success: function (msg) {
-					$('#loader').modal('hide');
+					hideLoader();
 					reloadAfterModal = true;
 					setTimeout(function () {showResultModal('Upload Successful', msg);}, 400);
 				},
 				error: function (jqXHR) {
-					$('#loader').modal('hide');
+					hideLoader();
 					var msg = jqXHR.responseText || ('Upload failed (HTTP ' + jqXHR.status + ').');
-					goToListAfterModal = true;
+					reloadAfterModal = true;   // OK on a failed upload also returns to the CRB list
 					setTimeout(function () {showResultModal('Upload Failed', msg);}, 400);
 				},
 				complete: function () {input.value = '';}
@@ -386,14 +405,14 @@
 
 	<!-- Result modal -->
 	<div class="modal fade" id="resultModal">
-		<div class="modal-dialog modal-dialog-centered">
+		<div class="modal-dialog modal-dialog-centered modal-lg">
 			<div class="modal-content">
 				<div class="menu-title-header">
 					<div class="modal-title" id="resultModalLabel" style="text-align:center; color:white;"></div>
 				</div>
 				<div class="modal-body" style="text-align:center; font-size:1.1rem;">
 					<p id="resultModalBody"></p>
-					<button type="button" class="custom-tab-btn" data-dismiss="modal"
+					<button type="button" id="resultOkBtn" class="custom-tab-btn" onclick="onResultOk()"
 						style="color:#6b7a8f; border-color:#6b7a8f;">OK</button>
 				</div>
 			</div>
@@ -402,12 +421,7 @@
 
 	<script>
 		$('#resultModal').on('hidden.bs.modal', function () {
-			if (reloadAfterModal) {
-				window.location.reload();
-			} else if (goToListAfterModal) {
-				goToListAfterModal = false;
-				back();
-			}
+			if (reloadAfterModal) {window.location.reload();}
 		});
 
 		$(document).ready(function () {
