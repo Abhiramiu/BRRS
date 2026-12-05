@@ -1345,6 +1345,8 @@ function fileuploads(btn) {
     try {
 
         const asondate = btn.getAttribute("data-todate");
+        // Version of the RESUB screen being modified (backend accepts only the latest version of the date)
+        const reportVersion = btn.getAttribute("data-version") || '';
 
         $('#loader').modal('show');
 
@@ -1375,7 +1377,8 @@ function fileuploads(btn) {
         const formData =
             $('#fileupload').serialize()
             + '&asondate=' + encodeURIComponent(asondate)
-            + '&type=' + encodeURIComponent(urlType || '');
+            + '&type=' + encodeURIComponent(urlType || '')
+            + ((isResub && reportVersion !== '') ? '&reportVersion=' + encodeURIComponent(reportVersion) : '');
 
         console.log("✅ Form data prepared");
 
@@ -1509,7 +1512,7 @@ function fileuploads(btn) {
 						<button type="button" class="custom-tab-btn"
 							onclick="showmodify(this);" title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and isLatestVersion == true}"
 							id="addRecord">Modify</button>
 
 						<!-- Cancel button (hidden initially) -->
@@ -4625,7 +4628,7 @@ function fileuploads(btn) {
 
 									<button id="submitButton" type="button"
 										class="custom-tab-btn Show_input" form="fileupload"
-										th:attr="data-todate=${asondate}" onclick="fileuploads(this);"
+										th:attr="data-todate=${asondate}, data-version=${version != null ? version : ''}" onclick="fileuploads(this);"
 										style="display: none;">Submit</button>
 								</div>
 

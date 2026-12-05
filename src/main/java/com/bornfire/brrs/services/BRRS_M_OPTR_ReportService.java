@@ -2845,18 +2845,18 @@ public class BRRS_M_OPTR_ReportService {
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
 
-//			// Modify is allowed only on the highest version of the report date.
-//			// Non-RESUB screens are not version-restricted.
-//			boolean isLatestVersion = true;
-//			if ("RESUB".equalsIgnoreCase(type)) {
-//				BigDecimal highestVersion = getMaxVersionAcrossTables1(dt);
-//				if (highestVersion == null) {
-//					isLatestVersion = (version == null);
-//				} else {
-//					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
-//				}
-//			}
-//			mv.addObject("isLatestVersion", isLatestVersion);
+			// Modify is allowed only on the highest version of the report date.
+			// Non-RESUB screens are not version-restricted.
+			boolean isLatestVersion = true;
+			if ("RESUB".equalsIgnoreCase(type)) {
+				BigDecimal highestVersion = getMaxVersionAcrossTables1(dt);
+				if (highestVersion == null) {
+					isLatestVersion = (version == null);
+				} else {
+					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+				}
+			}
+			mv.addObject("isLatestVersion", isLatestVersion);
 
 			// ===========================================================
 			// SUMMARY SECTION
@@ -3286,12 +3286,35 @@ public class BRRS_M_OPTR_ReportService {
 		}
 
 		// ====================================================
-		// 2. FETCH MAX VERSION
+		// 2. LATEST-VERSION GUARD + FETCH MAX VERSION
 		// ====================================================
+
+		// ----------------------------------------------------
+		// 0️⃣ LATEST-VERSION GUARD (backend enforcement of the Modify rule)
+		// ----------------------------------------------------
+		// The version the user opened (posted by the screen) must still be the highest
+		// version of this REPORT_DATE. Rows of the date are locked first so a concurrent
+		// regeneration of the same date waits, then sees the new version and is rejected.
+		BigDecimal requestedVersion = updatedEntity.getREPORT_VERSION();
+
+		jdbcTemplate.query("SELECT REPORT_DATE FROM BRRS_M_OPTR_ARCHIVALTABLE_SUMMARY "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), reportDate);
+
+		BigDecimal highestVersion = getMaxVersionAcrossTables1(reportDate);
+		boolean isLatestVersion;
+		if (highestVersion == null) {
+			isLatestVersion = (requestedVersion == null);
+		} else {
+			isLatestVersion = (requestedVersion != null && requestedVersion.compareTo(highestVersion) == 0);
+		}
+		if (!isLatestVersion) {
+			throw new RuntimeException("Modification rejected: version " + requestedVersion + " of " + reportDate
+					+ " is not the latest version (latest = " + highestVersion + ")");
+		}
 
 		// Version must continue from the latest version already present in ARCHIVAL
 		// or RESUB (the resubmission list is driven by ARCHIVAL), not RESUB alone.
-		BigDecimal maxVersion = getMaxVersionAcrossTables1(reportDate);
+		BigDecimal maxVersion = highestVersion;
 
 		if (maxVersion == null) {
 			maxVersion = BigDecimal.ZERO;

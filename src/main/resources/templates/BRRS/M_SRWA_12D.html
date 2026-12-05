@@ -2759,6 +2759,10 @@ PURPOSE		: BWRBRREPORT
 			const formData = new FormData();
 			formData.append("asondate", asondate);
 			formData.append("reportType", reportId);
+			// Version of the RESUB screen being modified (backend accepts only the latest version of the date)
+			if (reportId && reportId.toUpperCase() === 'RESUB' && btn.getAttribute("data-version")) {
+				formData.append("reportVersion", btn.getAttribute("data-version"));
+			}
 			$('#fileupload :input[name]').each(function () {
 				formData.append($(this).attr('name'), $(this).val());
 			});
@@ -2989,12 +2993,10 @@ PURPOSE		: BWRBRREPORT
 							th:if="${displaymode == 'summary'}">Details</button>
 
 						<!-- Modify button -->
-						<!--/* PENDING APPROVAL (kept commented): Modify only for the highest version of the reporting date
-						     th:if="${(role == 'M' or role == 'MAN') and displaymode == 'summary' and type != 'ARCHIVAL' and (type != 'RESUB' or isLatestVersion == true)}"
-						*/-->
+						<!-- Modify only for the highest version of the report date in RESUB mode (isLatestVersion comes from getBRRS_M_SRWA_12D_View) -->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:if="${(role == 'M' or role == 'MAN') and displaymode == 'summary' and type != 'ARCHIVAL'}"
+							th:if="${(role == 'M' or role == 'MAN') and displaymode == 'summary' and type != 'ARCHIVAL' and (type != 'RESUB' or isLatestVersion == true)}"
 							id="addRecord">
 							Modify
 						</button>
@@ -6104,7 +6106,7 @@ PURPOSE		: BWRBRREPORT
 								<div style="text-align: center; margin-top: 10px;">
 
 									<button id="submitButton" type="button" class="custom-tab-btn" form="fileupload"
-										th:attr="data-todate=${asondate},data-reporttype=${type}"
+										th:attr="data-todate=${asondate},data-reporttype=${type},data-version=${version != null ? version : ''}"
 										onclick="fileuploads(this);" style="display: none;">
 										Submit
 									</button>

@@ -976,6 +976,8 @@ PURPOSE		: BRRS MANUAL REPORT
 			try {
 
 				const asondate = btn.getAttribute("data-todate");
+				// Version of the RESUB screen being modified (backend accepts only the latest version of the date)
+				const reportVersion = btn.getAttribute("data-version") || '';
 
 				$('#loader').modal('show');
 
@@ -1009,7 +1011,8 @@ PURPOSE		: BRRS MANUAL REPORT
 				const formData =
 					$('#fileupload').serialize()
 					+ '&asondate=' + encodeURIComponent(asondate)
-					+ '&type=' + encodeURIComponent(urlType || '');
+					+ '&type=' + encodeURIComponent(urlType || '')
+					+ ((isResub && reportVersion !== '') ? '&reportVersion=' + encodeURIComponent(reportVersion) : '');
 
 				console.log("Form data prepared");
 				console.log("URL TYPE:", urlType);
@@ -1145,7 +1148,7 @@ PURPOSE		: BRRS MANUAL REPORT
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and isLatestVersion == true}"
 							id="addRecord">Modify</button>
 
 						<!-- Cancel button (hidden initially) -->
@@ -12418,7 +12421,7 @@ data-version=${version != null ? version : ''}" style="font-family: Arial; font-
 									<div style="text-align: center; margin-top: 10px;">
 
 										<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-											form="fileupload" th:attr="data-todate=${asondate}"
+											form="fileupload" th:attr="data-todate=${asondate}, data-version=${version != null ? version : ''}"
 											onclick="fileuploads(this);" style="display: none;">Submit</button>
 									</div>
 

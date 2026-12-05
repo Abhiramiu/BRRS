@@ -75,12 +75,12 @@ PURPOSE		: BRRS_M_SRWA_12B_REPORT
 			border-color: #0c0c0c;
 		}
 
-		.btn-primary:not (:disabled):not (.disabled).active,
-		.btn-primary:not (:disabled):not (.disabled):active,
-		.show>.btn-primary.dropdown-toggle {
-			color: #fff;
-			background-color: #cc000000;
-			border-color: #161617;
+		.btn-primary:not(:disabled):not(.disabled).active,
+		.btn-primary:not(:disabled):not(.disabled):active,
+		.show > .btn-primary.dropdown-toggle {
+		    color: #fff;
+		    background-color: #cc000000;
+		    border-color: #161617;
 		}
 
 		#finusertb {
@@ -25643,6 +25643,7 @@ calculater248();
 			const formData = new FormData();
 			formData.append("asondate", asondate);
 			formData.append("type", type);
+			formData.append("version", btn.getAttribute("data-version") || ""); // server re-checks this is the latest version
 			// ...
 			// --- Entity 1 fields (R15-R50) ---
 			for (let i = 15; i <= 50; i++) {
@@ -26221,7 +26222,7 @@ function showdetailsbyRowAndColumn(a) {
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 							id="addRecord">Modify</button>
 
 
@@ -77796,7 +77797,7 @@ px; background-color:lightgrey;"></th>
 							<div style="text-align: center; margin-top: 0px; background-color:white; padding:10px;">
 
 								<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-									form="fileupload" th:attr="data-todate=${asondate}, data-type=${type}"
+									form="fileupload" th:attr="data-todate=${asondate}, data-type=${type}, data-version=${version}"
 									onclick="fileuploads(this);" style="display: none; ">
 									Submit
 								</button>

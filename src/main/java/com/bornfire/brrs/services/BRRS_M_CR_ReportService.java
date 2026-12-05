@@ -111,6 +111,16 @@ public class BRRS_M_CR_ReportService {
 		return jdbcTemplate.queryForObject(sql, BigDecimal.class, reportDate);
 	}
 
+	// Highest REPORT_VERSION of a reporting date across ARCHIVAL + RESUB summary tables.
+	// NULL versions (base rows) are ignored by MAX; returns NULL when no version exists yet.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		String sql = "SELECT MAX(V) FROM ("
+				+ "SELECT REPORT_VERSION AS V FROM " + TBL_ARCH_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION AS V FROM " + TBL_RESUB_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?))";
+		return jdbcTemplate.queryForObject(sql, BigDecimal.class, reportDate, reportDate);
+	}
+
 	private void saveEntity(String tableName, Object entity, String... keyFields) {
 		List<Field> fields = getPersistentFields(entity.getClass());
 		List<Object> values = new ArrayList<>();
@@ -226,6 +236,19 @@ public class BRRS_M_CR_ReportService {
 			System.out.println("DATE      : " + d1);
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
+
+			// Modify is allowed only on the highest version of the report date.
+			// Non-RESUB screens are not version-restricted.
+			boolean isLatestVersion = true;
+			if ("RESUB".equalsIgnoreCase(type)) {
+				BigDecimal highestVersion = getMaxVersionAcrossTables1(d1);
+				if (highestVersion == null) {
+					isLatestVersion = (version == null);
+				} else {
+					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+				}
+			}
+			mv.addObject("isLatestVersion", isLatestVersion);
 
 			// ===========================================================
 			// SUMMARY SECTION
@@ -622,11 +645,40 @@ public class BRRS_M_CR_ReportService {
 
 		Date reportDate = updatedEntity.getReportDate();
 
+		if (reportDate == null) {
+			throw new RuntimeException("Report date cannot be null");
+		}
+
+		// ----------------------------------------------------
+		// 0️⃣ LATEST-VERSION GUARD (backend enforcement of the Modify rule)
+		// ----------------------------------------------------
+		// The version the user opened (posted by the screen) must still be the highest
+		// version of this REPORT_DATE. Rows of the date are locked first so a concurrent
+		// regeneration of the same date waits, then sees the new version and is rejected.
+		BigDecimal requestedVersion = updatedEntity.getReportVersion();
+
+		jdbcTemplate.query("SELECT REPORT_DATE FROM " + TBL_ARCH_SUMMARY
+				+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), reportDate);
+
+		BigDecimal highestVersion = getMaxVersionAcrossTables1(reportDate);
+		boolean isLatestVersion;
+		if (highestVersion == null) {
+			isLatestVersion = (requestedVersion == null);
+		} else {
+			isLatestVersion = (requestedVersion != null && requestedVersion.compareTo(highestVersion) == 0);
+		}
+		if (!isLatestVersion) {
+			throw new RuntimeException("Modification rejected: version " + requestedVersion + " of " + reportDate
+					+ " is not the latest version (latest = " + highestVersion + ")");
+		}
+
 		// ----------------------------------------------------
 		// 1️⃣ GET CURRENT VERSION FROM RESUB TABLE
 		// ----------------------------------------------------
 
-		BigDecimal maxResubVer = findMaxResubVersion(reportDate);
+		// New version continues from the highest version in ARCHIVAL or RESUB (the
+		// resubmission list is driven by ARCHIVAL), not from RESUB alone.
+		BigDecimal maxResubVer = highestVersion;
 
 		// First resubmission of this reporting date (only the base row with NULL version exists) -> start from version 1
 		// if (maxResubVer == null)

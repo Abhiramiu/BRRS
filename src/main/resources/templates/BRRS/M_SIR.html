@@ -1001,6 +1001,10 @@ PURPOSE		: BRFREPORT
 
 			formData += "&asondate=" + encodeURIComponent(asondate);
 			formData += "&type=" + encodeURIComponent(type);
+			// Version of the RESUB screen being modified (backend accepts only the latest version of the date)
+			if (type.toUpperCase() === 'RESUB' && btn.getAttribute("data-version")) {
+				formData += "&reportVersion=" + encodeURIComponent(btn.getAttribute("data-version"));
+			}
 
 			console.log("✅ Serialized data prepared");
 
@@ -1282,7 +1286,7 @@ PURPOSE		: BRFREPORT
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 							id="addRecord">Modify</button>
 
 
@@ -3431,7 +3435,7 @@ PURPOSE		: BRFREPORT
 								<div style="text-align: center; margin-top: 10px;">
 
 									<button id="submitButton" type="button" class="custom-tab-btn" form="fileupload"
-										th:attr="data-todate=${asondate},data-type=${type}"
+										th:attr="data-todate=${asondate},data-type=${type},data-version=${version != null ? version : ''}"
 										onclick="fileuploads(this);" style="display: none;">
 										Submit
 									</button>

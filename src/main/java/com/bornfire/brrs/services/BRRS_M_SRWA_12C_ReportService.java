@@ -339,6 +339,23 @@ public class BRRS_M_SRWA_12C_ReportService {
 		return jdbcTemplate.query(sql, new M_SRWA_12C_RESUB_Detail_EntityRowMapper());
 	}
 
+// ✅ Highest REPORT_VERSION for ONE report date across the RESUB and ARCHIVAL tables (summary + detail).
+// MAX() ignores NULL versions; returns null when the date has no versioned row at all.
+// The result is per REPORT_DATE (never across the whole table) and is never hardcoded.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		if (reportDate == null) {
+			return null;
+		}
+		String sql = "SELECT MAX(V) FROM ("
+				+ "SELECT MAX(TO_NUMBER(REPORT_VERSION)) AS V FROM BRRS_M_SRWA_12C_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? "
+				+ "UNION ALL SELECT MAX(TO_NUMBER(REPORT_VERSION)) FROM BRRS_M_SRWA_12C_RESUB_DETAILTABLE WHERE REPORT_DATE = ? "
+				+ "UNION ALL SELECT MAX(TO_NUMBER(REPORT_VERSION)) FROM BRRS_M_SRWA_12C_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ? "
+				+ "UNION ALL SELECT MAX(TO_NUMBER(REPORT_VERSION)) FROM BRRS_M_SRWA_12C_ARCHIVALTABLE_DETAIL WHERE REPORT_DATE = ?"
+				+ ") T";
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportDate, reportDate, reportDate, reportDate },
+				BigDecimal.class);
+	}
+
 	// ==============================
 	// Get Latest Available Date
 	// ==============================
@@ -6433,11 +6450,11 @@ public class BRRS_M_SRWA_12C_ReportService {
 				}
 			}
 
-			// PROPOSED (NOT ACTIVE - PENDING APPROVAL): expose latest-version flag to the HTML.
+			// ACTIVE: expose latest-version flag to the HTML.
 			// Only RESUB screens are restricted; other screens are unaffected.
-			// if ("RESUB".equalsIgnoreCase(type)) {
-			// 	mv.addObject("isLatestVersion", isLatestVersion(d1, version));
-			// }
+			if ("RESUB".equalsIgnoreCase(type)) {
+				mv.addObject("isLatestVersion", isLatestVersion(d1, version));
+			}
 
 		} catch (ParseException e) {
 			e.printStackTrace();
@@ -6501,28 +6518,28 @@ public class BRRS_M_SRWA_12C_ReportService {
 	}
 
 	// ========================================================================
-	// PROPOSED (NOT ACTIVE - PENDING APPROVAL): Modify button only for the highest
+	// ACTIVE: Modify button only for the highest
 	// version of a report date.
-	// Highest version is taken per REPORT_DATE (never across the whole table) from
-	// the RESUB summary table, which is the table the Resubmission list is built from.
-	// Reuses the existing findMaxResubSummaryVersion(Date). One query per screen open.
+	// Highest version is taken per REPORT_DATE (never across the whole table) across the
+	// RESUB and ARCHIVAL tables via getMaxVersionAcrossTables1(Date), so a version that exists
+	// only in the archival tables is also counted. One query per screen open.
 	// Returns false when the date or version is missing/invalid or has no versions.
 	// ========================================================================
-	// public boolean isLatestVersion(Date reportDate, BigDecimal version) {
-	//
-	// 	if (reportDate == null || version == null) {
-	// 		return false;
-	// 	}
-	//
-	// 	BigDecimal highestVersion = findMaxResubSummaryVersion(reportDate);
-	//
-	// 	if (highestVersion == null) {
-	// 		return false;
-	// 	}
-	//
-	// 	// numeric comparison (compareTo), not equals/string comparison
-	// 	return version.compareTo(highestVersion) == 0;
-	// }
+	public boolean isLatestVersion(Date reportDate, BigDecimal version) {
+
+		if (reportDate == null || version == null) {
+			return false;
+		}
+
+		BigDecimal highestVersion = getMaxVersionAcrossTables1(reportDate);
+
+		if (highestVersion == null) {
+			return false;
+		}
+
+		// numeric comparison (compareTo), not equals/string comparison
+		return version.compareTo(highestVersion) == 0;
+	}
 
 	// ========================================
 	// UPDATE REPORT METHOD
@@ -6914,6 +6931,7 @@ public class BRRS_M_SRWA_12C_ReportService {
 	// UPDATE RESUB REPORT METHOD
 	// ========================================
 
+	@Transactional
 	public void updateResubReport(M_SRWA_12C_RESUB_Summary_Entity updatedEntity) {
 
 		Date reportDate = updatedEntity.getReport_date();
@@ -6921,11 +6939,11 @@ public class BRRS_M_SRWA_12C_ReportService {
 		// ----------------------------------------------------
 		// 1️⃣ GET CURRENT VERSION FROM RESUB TABLE USING JDBC
 		// ----------------------------------------------------
+		// Only the latest version of the report date may be modified. The version being edited
+		// (posted as report_version) is locked, then compared with the highest version found
+		// across the RESUB/ARCHIVAL tables. Older versions are rejected here, whatever the HTML showed.
 
-		BigDecimal maxResubVer = findMaxResubSummaryVersion(reportDate);
-
-		if (maxResubVer == null)
-			throw new RuntimeException("No record for: " + reportDate);
+		BigDecimal maxResubVer = assertLatestVersionForResubUpdate(reportDate, updatedEntity.getReport_version());
 
 		BigDecimal newVersion = maxResubVer.add(BigDecimal.ONE);
 
@@ -6990,6 +7008,50 @@ public class BRRS_M_SRWA_12C_ReportService {
 		saveOrUpdateResubDetail(resubDetail);
 		saveOrUpdateArchivalSummary(archSummary);
 		saveOrUpdateArchivalDetail(archDetail);
+	}
+
+	// Version guard for updateResubReport(): returns the latest version when requestedVersion is that
+	// version, otherwise throws (the surrounding @Transactional rolls everything back).
+	// 1) the requested version row in the RESUB summary table is locked FOR UPDATE, so two concurrent
+	//    submits of the same version are serialised; the second one waits, then sees the newly created
+	//    version as the maximum and is rejected;
+	// 2) the maximum is read AFTER the lock, so it includes anything committed while waiting.
+	private BigDecimal assertLatestVersionForResubUpdate(Date reportDate, BigDecimal requestedVersion) {
+
+		if (reportDate == null) {
+			throw new IllegalArgumentException("Report date is required for a resubmission update.");
+		}
+
+		String shownDate = new SimpleDateFormat("dd-MMM-yyyy").format(reportDate);
+
+		if (requestedVersion == null) {
+			throw new IllegalStateException(
+					"Modification rejected: REPORT_VERSION was not supplied for report date " + shownDate + ".");
+		}
+
+		List<BigDecimal> locked = jdbcTemplate.queryForList(
+				"SELECT REPORT_VERSION FROM BRRS_M_SRWA_12C_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ? FOR UPDATE WAIT 10",
+				new Object[] { reportDate, requestedVersion }, BigDecimal.class);
+
+		if (locked.isEmpty()) {
+			throw new IllegalStateException("Modification rejected: version " + requestedVersion.toPlainString()
+					+ " does not exist for report date " + shownDate + ".");
+		}
+
+		BigDecimal latestVersion = getMaxVersionAcrossTables1(reportDate);
+
+		if (latestVersion == null) {
+			throw new RuntimeException("No record for: " + reportDate);
+		}
+
+		// numeric comparison (compareTo), not equals/string comparison
+		if (requestedVersion.compareTo(latestVersion) != 0) {
+			throw new IllegalStateException("Modification rejected: version " + requestedVersion.toPlainString()
+					+ " of report date " + shownDate + " is not the latest version (latest is "
+					+ latestVersion.toPlainString() + "). Only the latest version can be modified.");
+		}
+
+		return latestVersion;
 	}
 
 	// ============================

@@ -1164,7 +1164,7 @@ PURPOSE		: BRRS MANUAL REPORT
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 							id="addRecord">Modify</button>
 
 
@@ -1271,6 +1271,8 @@ PURPOSE		: BRRS MANUAL REPORT
 						<div class="col-sm-12">
 							<form action="#" method="POST" id="fileupload">
 								<input type="hidden" name="asondate" id="asondate" th:value="${asondate}" />
+								<!-- Version opened on screen; validated again by the backend before saving -->
+								<input type="hidden" name="REPORT_VERSION" id="reportVersion" th:value="${version}" />
 								<div class="table-wrapper table-responsive scrollable-table-container"
 									style="border-right: 1px solid #dee2e6; ">
 									<table

@@ -1194,17 +1194,17 @@ PURPOSE		: BRFREPORT
 
 						<!-- Modify button -->
 
-						<!--/* PROPOSED (NOT ACTIVE - PENDING APPROVAL)
-							To restrict Modify to the highest version of the report date, replace the th:if of the
-							Modify button below with:
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
-							Requires the isLatestVersion model attribute (see getBRRS_M_SRWA_12CView, commented).
+						<!--/* ACTIVE
+							Modify is restricted to the highest version of the report date: the th:if of the
+							Modify button below includes
+							(type != 'RESUB' or isLatestVersion == true)
+							Requires the isLatestVersion model attribute (see getBRRS_M_SRWA_12CView).
 						*/-->
 
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' }"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 							id="addRecord">Modify</button>
 
 						<!-- Cancel button (hidden initially) -->
@@ -1336,6 +1336,8 @@ PURPOSE		: BRFREPORT
 					<div class="row">
 						<div class="col-sm-12">
 							<form action="#" method="POST" id="fileupload">
+								<!-- Version being edited: lets the backend reject a submit for an older version (RESUB only) -->
+								<input type="hidden" name="report_version" th:if="${type == 'RESUB' and version != null}" th:value="${version}" />
 								<div class="table-wrapper table-responsive scrollable-table-container"
 									style="border-right: 1px solid #dee2e6; ">
 									<!-- 1st table -->

@@ -5664,43 +5664,48 @@ public class BRRS_ReportsController {
 	 * ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 	 * .body("Resubmission Update Failed: " + e.getMessage()); } }
 	 */
+	
 	@RequestMapping(value = "/UpdateM_SRWA_12B_ReSub", method = { RequestMethod.GET, RequestMethod.POST })
-	@ResponseBody
-	public ResponseEntity<String> updateReportReSubAll(
-			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
-			@ModelAttribute M_SRWA_12B_Summary_Entity1 request1, @ModelAttribute M_SRWA_12B_Summary_Entity2 request2,
-			@ModelAttribute M_SRWA_12B_Summary_Entity3 request3, @ModelAttribute M_SRWA_12B_Summary_Entity4 request4,
-			@ModelAttribute M_SRWA_12B_Summary_Entity5 request5, @ModelAttribute M_SRWA_12B_Summary_Entity6 request6,
-			@ModelAttribute M_SRWA_12B_Summary_Entity7 request7, @ModelAttribute M_SRWA_12B_Summary_Entity8 request8,
-			HttpServletRequest req) {
+@ResponseBody
+public ResponseEntity<String> updateReportReSubAll(
+        @RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+        @RequestParam(value = "version", required = false) BigDecimal version,
+        @ModelAttribute M_SRWA_12B_Summary_Entity1 request1, @ModelAttribute M_SRWA_12B_Summary_Entity2 request2,
+        @ModelAttribute M_SRWA_12B_Summary_Entity3 request3, @ModelAttribute M_SRWA_12B_Summary_Entity4 request4,
+        @ModelAttribute M_SRWA_12B_Summary_Entity5 request5, @ModelAttribute M_SRWA_12B_Summary_Entity6 request6,
+        @ModelAttribute M_SRWA_12B_Summary_Entity7 request7, @ModelAttribute M_SRWA_12B_Summary_Entity8 request8,
+        HttpServletRequest req) {
+    try {
+        System.out.println("Came to M_SRWA_12B Resub Controller");
 
-		try {
-			System.out.println("Came to M_SRWA_!2B Resub Controller");
+        if (asondate != null) {
+            request1.setReportDate(asondate);
+            request2.setReportDate(asondate);
+            request3.setReportDate(asondate);
+            request4.setReportDate(asondate);
+            request5.setReportDate(asondate);
+            request6.setReportDate(asondate);
+            request7.setReportDate(asondate);
+            request8.setReportDate(asondate);
+            System.out.println("🗓 Set Report Date: " + asondate);
+        }
 
-			if (asondate != null) {
-				request1.setReportDate(asondate);
-				request2.setReportDate(asondate);
-				request3.setReportDate(asondate);
-				request4.setReportDate(asondate);
-				request5.setReportDate(asondate);
-				request6.setReportDate(asondate);
-				request7.setReportDate(asondate);
-				request8.setReportDate(asondate);
+        // The service only allows the latest version to be modified, so version is mandatory
+        if (version == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("REPORT_VERSION was not supplied for the resubmission.");
+        }
 
-				System.out.println("🗓 Set Report Date: " + asondate);
-			}
+        brrs_m_srwa_12b_reportservice.updateReportReSub(version, request1, request2, request3, request4,
+                request5, request6, request7, request8);
 
-			brrs_m_srwa_12b_reportservice.updateReportReSub(request1, request2, request3, request4, request5, request6,
-					request7, request8);
-
-			return ResponseEntity.ok("Resubmission Updated Successfully");
-
-		} catch (Exception e) {
-			e.printStackTrace();
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body("M_SRWA_12B Resubmission Update Failed: " + e.getMessage());
-		}
-	}
+        return ResponseEntity.ok("Resubmission Updated Successfully");
+    } catch (Exception e) {
+        e.printStackTrace();
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body("M_SRWA_12B Resubmission Update Failed: " + e.getMessage());
+    }
+}
 
 	@RequestMapping(value = "/NOSVOSupdateAll", method = { RequestMethod.GET, RequestMethod.POST })
 	@ResponseBody

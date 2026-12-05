@@ -126,6 +126,22 @@ public class BRRS_M_CA3_ReportService {
 			new Object[]{reportDate}, BigDecimal.class);
 	}
 
+	// Single rule used by the screen (Modify button) AND by the backend guard (updateResubReport):
+	// a version is the highest one of its REPORT_DATE when it equals MAX(REPORT_VERSION) of that date.
+	// maxVersion == null -> date not resubmitted yet: only the base row (version NULL) counts as latest.
+	// compareTo (not equals) on purpose: BigDecimal.equals treats 1 and 1.0 as different values.
+	private static boolean isHighestVersion(BigDecimal maxVersion, BigDecimal version) {
+		if (maxVersion == null) {
+			return version == null;
+		}
+		return version != null && version.compareTo(maxVersion) == 0;
+	}
+
+	// True when 'version' is the highest REPORT_VERSION of 'reportDate' (each REPORT_DATE is evaluated independently)
+	public boolean isLatestResubVersion(Date reportDate, BigDecimal version) {
+		return isHighestVersion(findMaxResubVersion(reportDate), version);
+	}
+
 	// =========================================================
 	// JDBC WRITE METHODS
 	// =========================================================
@@ -450,6 +466,11 @@ public class BRRS_M_CA3_ReportService {
 
 			// Parse only once
 			Date d1 = dateformat.parse(todate);
+
+			// Modify button gate: in RESUB mode the screen is modifiable only for the highest REPORT_VERSION
+			// of this REPORT_DATE. NORMAL / ARCHIVAL views are not version-gated here -> true (behaviour unchanged).
+			boolean isLatestVersion = !"RESUB".equalsIgnoreCase(type) || isLatestResubVersion(d1, version);
+			mv.addObject("isLatestVersion", isLatestVersion);
 
 			System.out.println("======= VIEW SCREEN =======");
 			System.out.println("TYPE      : " + type);
@@ -848,12 +869,42 @@ public class BRRS_M_CA3_ReportService {
 		// Consolidated into updateReport()
 	}
 
+	// Version the maker was looking at when pressing Submit: taken from the bound entity, otherwise from the
+	// "reportVersion" request parameter posted by M_CA3.html. null = base row (date not resubmitted yet).
+	private BigDecimal resolveRequestedResubVersion(M_CA3_Resub_Summary_Entity updatedEntity) {
+		if (updatedEntity.getReportVersion() != null) {
+			return updatedEntity.getReportVersion();
+		}
+		ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+		if (attrs != null) {
+			String param = attrs.getRequest().getParameter("reportVersion");
+			if (param != null && !param.trim().isEmpty()) {
+				try {
+					return new BigDecimal(param.trim());
+				} catch (NumberFormatException e) {
+					throw new RuntimeException("Invalid report version : " + param);
+				}
+			}
+		}
+		return null;
+	}
+
 	public void updateResubReport(M_CA3_Resub_Summary_Entity updatedEntity) {
 
 		   System.out.println("Came toM_C Resub Service");
 		Date reportDate = updatedEntity.getReportDate();
 
 		BigDecimal maxResubVer = findMaxResubVersion(reportDate);
+
+		// Version guard: only the highest REPORT_VERSION of this REPORT_DATE may be modified (resubmitted).
+		// Rejects older versions (stale page / direct request) before anything is written.
+		BigDecimal requestedVersion = resolveRequestedResubVersion(updatedEntity);
+		if (!isHighestVersion(maxResubVer, requestedVersion)) {
+			throw new RuntimeException("Only the latest version of this report date can be modified. Requested version: "
+					+ (requestedVersion == null ? "none" : requestedVersion.toPlainString()) + ", latest version: "
+					+ (maxResubVer == null ? "none (not resubmitted yet)" : maxResubVer.toPlainString()));
+		}
+
 		// First resubmission for this reporting date (only the base row with NULL version exists) -> start from version 1
 		// if (maxResubVer == null) {
 		// 	throw new RuntimeException("No record for report date: " + reportDate);
@@ -908,30 +959,34 @@ public class BRRS_M_CA3_ReportService {
 	}
 
 	public List<Object[]> getM_CA3Resub() {
-		List<Object[]> resubList = new ArrayList<>();
-		try {
-			// All reporting dates from the RESUB summary table with the latest version of each date
-			// (version / resub date stay NULL for dates not resubmitted yet)
-			String sql = "SELECT REPORT_DATE, MAX(REPORT_VERSION) AS REPORT_VERSION, "
-					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE "
-					+ "FROM BRRS_M_CA3_RESUB_SUMMARYTABLE "
-					+ "GROUP BY REPORT_DATE "
-					+ "ORDER BY REPORT_DATE";
+	    List<Object[]> resubList = new ArrayList<>();
+	    try {
+	        // Every version of every reporting date is listed (v1, v2, v3 ... as in the DB), so the older versions
+	        // can be opened read-only (no Modify button) and only the highest one shows Modify on its screen.
+	        // A date that was never resubmitted (only NULL-version base rows) is listed once with version NULL.
+	        // The NULL base row of a date that already has versions is skipped (it is not a separate version).
+	        String sql = "SELECT t.REPORT_DATE, t.REPORT_VERSION, MAX(t.REPORT_RESUBDATE) AS REPORT_RESUBDATE "
+	                + "FROM BRRS_M_CA3_RESUB_SUMMARYTABLE t "
+	                + "WHERE t.REPORT_VERSION IS NOT NULL "
+	                + "OR NOT EXISTS (SELECT 1 FROM BRRS_M_CA3_RESUB_SUMMARYTABLE x "
+	                + "WHERE x.REPORT_DATE = t.REPORT_DATE AND x.REPORT_VERSION IS NOT NULL) "
+	                + "GROUP BY t.REPORT_DATE, t.REPORT_VERSION "
+	                + "ORDER BY t.REPORT_DATE, t.REPORT_VERSION";
 
-			resubList = jdbcTemplate.query(sql,
-					(rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
-							rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
+	        resubList = jdbcTemplate.query(sql,
+	                (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+	                        rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
 
-			if (resubList != null && !resubList.isEmpty()) {
-				System.out.println("Fetched " + resubList.size() + " record(s)");
-			} else {
-				System.out.println("No resubmission data found.");
-			}
-		} catch (Exception e) {
-			System.err.println("Error fetching M_CA3 Resub data: " + e.getMessage());
-			e.printStackTrace();
-		}
-		return resubList;
+	        if (resubList != null && !resubList.isEmpty()) {
+	            System.out.println("Fetched " + resubList.size() + " record(s)");
+	        } else {
+	            System.out.println("No resubmission data found.");
+	        }
+	    } catch (Exception e) {
+	        System.err.println("Error fetching M_CA3 Resub data: " + e.getMessage());
+	        e.printStackTrace();
+	    }
+	    return resubList;
 	}
 
 	public List<Object[]> getM_CA3Archival() {

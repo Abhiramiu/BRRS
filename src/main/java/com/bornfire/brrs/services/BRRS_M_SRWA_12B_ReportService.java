@@ -1484,6 +1484,21 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 			R_PLACEHOLDERS_1 + ",?,?,?,?,?,?,?,?,?)", nullSafeArgs(params));
 	}
 
+	// ===== Latest-version lookup (per REPORT_DATE) =====
+	// Highest REPORT_VERSION across every archival / resubmission table that updateReportReSub()
+	// writes for this report. REPORT_VERSION is stored as text in these tables, so it is converted
+	// with TO_NUMBER (the same conversion getLatestArchivalVersion1 already uses) and compared as
+	// BigDecimal. NULL versions are ignored. Returns null when the date has no versioned rows.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		String sql = "SELECT MAX(TO_NUMBER(REPORT_VERSION)) FROM ("
+			+ " SELECT REPORT_DATE, REPORT_VERSION FROM BRRS_M_SRWA_12B_ARCHIVALTABLE_SUMMARY1"
+			+ " UNION ALL SELECT REPORT_DATE, REPORT_VERSION FROM BRRS_M_SRWA_12B_ARCHIVALTABLE_DETAIL1"
+			+ " UNION ALL SELECT REPORT_DATE, REPORT_VERSION FROM BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY1"
+			+ " UNION ALL SELECT REPORT_DATE, REPORT_VERSION FROM BRRS_M_SRWA_12B_RESUBTABLE_DETAIL1"
+			+ ") WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NOT NULL";
+		return jdbcTemplate.queryForObject(sql, new Object[]{reportDate}, BigDecimal.class);
+	}
+
 	// ===== Shard 1: Resub Summary =====
 	public java.util.List<M_SRWA_12B_Resub_Summary_Entity1> getResubSummaryByDateVersion1(Date reportDate, BigDecimal version) {
 		return jdbcTemplate.query("SELECT * FROM BRRS_M_SRWA_12B_RESUBTABLE_SUMMARY1 WHERE REPORT_DATE = ? AND REPORT_VERSION = ?", new Object[]{reportDate, version}, new M_SRWA_12BResubSummaryRowMapper1());
@@ -9981,9 +9996,18 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 				System.out.println("Testing: Came to M_SRWA_12B view method");
 				System.out.println("Version: " + version);
 				System.out.println(type+"     --------    Type");
-				
+
+				// Modify button is offered only on the highest REPORT_VERSION of this REPORT_DATE.
+				boolean isLatestVersion = false;
+
 		        try {
 		            Date d1 = dateformat.parse(todate);
+
+		            if ("RESUB".equalsIgnoreCase(type) && version != null) {
+		            	BigDecimal maxVersion = getMaxVersionAcrossTables1(d1);
+		            	isLatestVersion = maxVersion != null && version.compareTo(maxVersion) == 0;
+		            	System.out.println("Max version for " + todate + " = " + maxVersion + ", selected = " + version + ", isLatestVersion = " + isLatestVersion);
+		            }
 
 		            // ---------- CASE 1: ARCHIVAL ----------
 		            if ( ( "ARCHIVAL".equalsIgnoreCase(type) && "summary".equalsIgnoreCase(dtltype) && version != null ) || ( "ARCHIVAL".equalsIgnoreCase(type) && !"detail".equalsIgnoreCase(dtltype) && version != null) ) {
@@ -10124,6 +10148,7 @@ private static final Logger logger = LoggerFactory.getLogger(BRRS_M_SRWA_12B_Rep
 
 		        mv.setViewName("BRRS/M_SRWA_12B1");
 		        mv.addObject("displaymode", displayMode);
+		        mv.addObject("isLatestVersion", isLatestVersion);
 		        System.out.println("View set to: " + mv.getViewName());
 		        return mv;
 				}
@@ -175782,6 +175807,7 @@ public List<Object[]> getM_SRWA_12BArchival() {
 }
 
 public void updateReportReSub(
+        BigDecimal requestedVersion,
         M_SRWA_12B_Summary_Entity1 updatedEntity1,
         M_SRWA_12B_Summary_Entity2 updatedEntity2,
         M_SRWA_12B_Summary_Entity3 updatedEntity3,
@@ -175797,6 +175823,21 @@ public void updateReportReSub(
 
     Date reportDate = updatedEntity1.getReportDate();
     int newVersion = 1;
+
+    // 🔒 Latest-version guard: only the highest REPORT_VERSION of this REPORT_DATE may be modified.
+    // The lock below serialises concurrent resubmissions of the same date until this transaction
+    // commits (the class is @Transactional), so the check and the inserts cannot interleave.
+    if (requestedVersion == null) {
+        throw new RuntimeException("Resubmission rejected: REPORT_VERSION was not supplied for report date " + reportDate);
+    }
+    jdbcTemplate.queryForList(
+        "SELECT REPORT_DATE FROM BRRS_M_SRWA_12B_SUMMARYTABLE1 WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE",
+        new Object[]{reportDate});
+    BigDecimal currentMaxVersion = getMaxVersionAcrossTables1(reportDate);
+    if (currentMaxVersion != null && requestedVersion.compareTo(currentMaxVersion) != 0) {
+        throw new RuntimeException("Resubmission rejected: version " + requestedVersion.toPlainString()
+                + " is not the latest version (" + currentMaxVersion.toPlainString() + ") for report date " + reportDate);
+    }
 
     try {
         // 🔹 Fetch the latest archival version for this report date from Entity1

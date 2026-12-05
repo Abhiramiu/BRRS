@@ -528,6 +528,45 @@ public class BRRS_M_SRWA_12D_ReportService {
 		}
 	}
 
+	// Highest REPORT_VERSION of a REPORT_DATE in the RESUB summary table (NULL when the date was never resubmitted).
+	// Unlike getSrw12dMaxResubSummaryVersionByDate() this does NOT turn "no version" into 0, so the screen and
+	// the backend guard can tell "not resubmitted yet" from a real version. updateReport1() writes only this table.
+	public BigDecimal findMaxResubVersion(Date reportDate) {
+		return jdbcTemplate.queryForObject(
+				"SELECT MAX(TO_NUMBER(REPORT_VERSION)) FROM BRRS_M_SRWA_12D_RESUBTABLE_SUMMARY "
+						+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				new Object[] { reportDate }, BigDecimal.class);
+	}
+
+	// Serialises concurrent resubmissions of the same REPORT_DATE: the row locks are held until the surrounding
+	// transaction ends, so check-max -> insert-new-version cannot interleave with another regeneration.
+	// (MAX() cannot be combined with FOR UPDATE in Oracle, hence the plain row lock on the date's rows.)
+	private void lockResubReportDate(Date reportDate) {
+		jdbcTemplate.query(
+				"SELECT REPORT_VERSION FROM BRRS_M_SRWA_12D_RESUBTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE",
+				new Object[] { reportDate }, (rs, rowNum) -> rs.getBigDecimal(1));
+	}
+
+	// Version the maker was looking at when pressing Submit: taken from the bound entity, otherwise from the
+	// "reportVersion" request parameter posted by M_SRWA_12D.html. null = no version supplied.
+	private BigDecimal resolveRequestedResubVersion(M_SRWA_12D_Resub_Summary_Entity updatedEntity) {
+		if (updatedEntity.getReport_version() != null) {
+			return updatedEntity.getReport_version();
+		}
+		ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+		if (attrs != null) {
+			String param = attrs.getRequest().getParameter("reportVersion");
+			if (param != null && !param.trim().isEmpty()) {
+				try {
+					return new BigDecimal(param.trim());
+				} catch (NumberFormatException e) {
+					throw new RuntimeException("Invalid report version : " + param);
+				}
+			}
+		}
+		return null;
+	}
+
 	// ✅ Get latest report date from resub summary
 	public Date getSrw12dLatestResubSummaryReportDate() {
 		String sql = "SELECT MAX(REPORT_DATE) FROM BRRS_M_SRWA_12D_RESUBTABLE_SUMMARY";
@@ -18344,10 +18383,18 @@ public class BRRS_M_SRWA_12D_ReportService {
 			e.printStackTrace();
 		}
 
-		// ---- PENDING APPROVAL (kept commented): Modify button only for the highest version of the reporting date ----
-		// try {
-		// 	md.addAttribute("isLatestVersion", isLatestVersion(dateformat.parse(todate), version));
-		// } catch (ParseException e) {
+		// Modify button gate: in RESUB mode the screen is modifiable only for the highest REPORT_VERSION
+		// of this REPORT_DATE. NORMAL / ARCHIVAL views are not version-gated here -> true (behaviour unchanged).
+		boolean isLatestVersion = true;
+		if ("RESUB".equalsIgnoreCase(type)) {
+			try {
+				isLatestVersion = isLatestResubVersion(dateformat.parse(todate), version);
+			} catch (ParseException e) {
+				e.printStackTrace();
+				isLatestVersion = false; // fail closed: never offer Modify when the date cannot be resolved
+			}
+		}
+		mv.addObject("isLatestVersion", isLatestVersion);
 		// 	e.printStackTrace();
 		// }
 
@@ -18356,17 +18403,22 @@ public class BRRS_M_SRWA_12D_ReportService {
 		return mv;
 	}
 
-	// ---- PENDING APPROVAL (kept commented) ----
-	// True when the opened RESUB version is the highest available version of its own reporting date.
-	// Reporting dates without any version yet (version NULL) are treated as latest so Modify stays available.
-	//
-	// public boolean isLatestVersion(Date reportDate, BigDecimal version) {
-	// 	if (version == null) {
-	// 		return true;
-	// 	}
-	// 	BigDecimal maxVersionForDate = getSrw12dMaxResubSummaryVersionByDate(reportDate);
-	// 	return maxVersionForDate != null && version.compareTo(maxVersionForDate) == 0;
-	// }
+	// Single rule used by the screen (Modify button) AND by the backend guard (updateResubReport):
+	// a version is the highest one of its REPORT_DATE when it equals MAX(REPORT_VERSION) of that date.
+	// maxVersion == null -> date has no version yet: only a NULL version counts as latest.
+	// compareTo (not equals) on purpose: BigDecimal.equals treats 1 and 1.0 as different values.
+	private static boolean isHighestVersion(BigDecimal maxVersion, BigDecimal version) {
+		if (maxVersion == null) {
+			return version == null;
+		}
+		return version != null && version.compareTo(maxVersion) == 0;
+	}
+
+	// True when 'version' is the highest REPORT_VERSION of 'reportDate' (each REPORT_DATE is evaluated independently)
+	public boolean isLatestResubVersion(Date reportDate, BigDecimal version) {
+		return isHighestVersion(findMaxResubVersion(reportDate), version);
+	}
+
 
 //=========================================
 //UPDATE REPORT METHOD - JDBC VERSION
@@ -19365,36 +19417,20 @@ public class BRRS_M_SRWA_12D_ReportService {
 
 	public List<Object[]> getM_SRWA_12DResub() {
 		try {
-			// ✅ Using JDBC method instead of JPA
-			List<Object[]> repoData = getSrw12dResubSummaryDataWithResubDate();
+			// Every version of every reporting date is listed (v1, v2, v3 ... as in the DB), so the older versions
+			// can be opened read-only (no Modify button) and only the highest one shows Modify on its screen.
+			// A date that was never resubmitted (only NULL-version base rows) is listed once with version NULL.
+			// The NULL base row of a date that already has versions is skipped (it is not a separate version).
+			String sql = "SELECT t.REPORT_DATE, t.REPORT_VERSION, MAX(t.REPORT_RESUBDATE) AS REPORT_RESUBDATE "
+					+ "FROM BRRS_M_SRWA_12D_RESUBTABLE_SUMMARY t "
+					+ "WHERE t.REPORT_VERSION IS NOT NULL "
+					+ "OR NOT EXISTS (SELECT 1 FROM BRRS_M_SRWA_12D_RESUBTABLE_SUMMARY x "
+					+ "WHERE TRUNC(x.REPORT_DATE) = TRUNC(t.REPORT_DATE) AND x.REPORT_VERSION IS NOT NULL) "
+					+ "GROUP BY t.REPORT_DATE, t.REPORT_VERSION "
+					+ "ORDER BY t.REPORT_DATE, TO_NUMBER(t.REPORT_VERSION)";
 
-			if (repoData == null || repoData.isEmpty()) {
-				return Collections.emptyList();
-			}
-
-			// One row per reporting date, carrying the LATEST version (and its resub date)
-			// of that date. Versions are independent for every reporting date.
-			Map<String, Object[]> latestPerDate = new java.util.TreeMap<>();
-
-			for (Object[] e : repoData) {
-				Date reportDate = e[0] != null ? (Date) e[0] : null;
-				BigDecimal reportVersion = e[1] != null ? (BigDecimal) e[1] : null;
-				Date reportResubDate = e[2] != null ? (Date) e[2] : null;
-
-				if (reportDate == null) {
-					continue;
-				}
-				String key = new java.text.SimpleDateFormat("yyyy-MM-dd").format(reportDate);
-				Object[] existing = latestPerDate.get(key);
-				BigDecimal existingVersion = existing != null ? (BigDecimal) existing[1] : null;
-
-				if (existing == null || (reportVersion != null
-						&& (existingVersion == null || reportVersion.compareTo(existingVersion) > 0))) {
-					latestPerDate.put(key, new Object[] { reportDate, reportVersion, reportResubDate });
-				}
-			}
-
-			return new ArrayList<>(latestPerDate.values());
+			return jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
+					rs.getBigDecimal("REPORT_VERSION"), rs.getDate("REPORT_RESUBDATE") });
 
 		} catch (Exception ex) {
 			ex.printStackTrace();
@@ -19408,6 +19444,19 @@ public class BRRS_M_SRWA_12D_ReportService {
 
 	@Transactional
 	public void updateReport1(M_SRWA_12D_Resub_Summary_Entity updatedEntity) {
+
+		// Lock first, then read the max version, so the guard below and the inserts are one atomic unit
+		lockResubReportDate(updatedEntity.getReport_date());
+		BigDecimal currentMaxVersion = findMaxResubVersion(updatedEntity.getReport_date());
+
+		// Version guard: only the highest REPORT_VERSION of this REPORT_DATE may be modified (resubmitted).
+		// Rejects older versions (stale page / direct request) before anything is written.
+		BigDecimal requestedVersion = resolveRequestedResubVersion(updatedEntity);
+		if (!isHighestVersion(currentMaxVersion, requestedVersion)) {
+			throw new RuntimeException("Only the latest version of this report date can be modified. Requested version: "
+					+ (requestedVersion == null ? "none" : requestedVersion.toPlainString()) + ", latest version: "
+					+ (currentMaxVersion == null ? "none" : currentMaxVersion.toPlainString()));
+		}
 
 		System.out.println("Came to services");
 		System.out.println("report_date: " + updatedEntity.getReport_date());

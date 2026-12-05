@@ -120,9 +120,58 @@ public class BRRS_M_CA7_ReportService {
 		return jdbcTemplate.query(sql, new M_CA7ResubSummaryRowMapper());
 	}
 
+	// Highest REPORT_VERSION of a REPORT_DATE across the RESUB and ARCHIVAL summary tables (NULL versions are ignored by MAX).
+	// Both tables are written together by updateResubReport(), but reading both keeps the rule correct even if they drift.
 	public BigDecimal findMaxResubVersion(Date reportDate) {
-		String sql = "SELECT MAX(REPORT_VERSION) FROM BRRS_M_CA7_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ?";
-		return jdbcTemplate.queryForObject(sql, new Object[] { reportDate }, BigDecimal.class);
+		String sql = "SELECT MAX(REPORT_VERSION) FROM ("
+				+ "SELECT REPORT_VERSION FROM BRRS_M_CA7_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION FROM BRRS_M_CA7_ARCHIVALTABLE_SUMMARY WHERE REPORT_DATE = ?)";
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportDate, reportDate }, BigDecimal.class);
+	}
+
+	// Serialises concurrent resubmissions of the same REPORT_DATE: the row locks are held until the surrounding
+	// transaction ends, so check-max -> insert-new-version cannot interleave with another regeneration.
+	// (MAX() cannot be combined with FOR UPDATE in Oracle, hence the plain row lock on the date's rows.)
+	private void lockResubReportDate(Date reportDate) {
+		jdbcTemplate.query("SELECT REPORT_VERSION FROM BRRS_M_CA7_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? FOR UPDATE",
+				new Object[] { reportDate }, (rs, rowNum) -> rs.getBigDecimal(1));
+	}
+
+	// Single rule used by the screen (Modify button) AND by the backend guard (updateResubReport):
+	// a version is the highest one of its REPORT_DATE when it equals MAX(REPORT_VERSION) of that date.
+	// maxVersion == null -> date has no version yet: only a NULL version counts as latest.
+	// compareTo (not equals) on purpose: BigDecimal.equals treats 1 and 1.0 as different values.
+	private static boolean isHighestVersion(BigDecimal maxVersion, BigDecimal version) {
+		if (maxVersion == null) {
+			return version == null;
+		}
+		return version != null && version.compareTo(maxVersion) == 0;
+	}
+
+	// True when 'version' is the highest REPORT_VERSION of 'reportDate' (each REPORT_DATE is evaluated independently)
+	public boolean isLatestResubVersion(Date reportDate, BigDecimal version) {
+		return isHighestVersion(findMaxResubVersion(reportDate), version);
+	}
+
+	// Version the maker was looking at when pressing Submit: taken from the bound entity, otherwise from the
+	// "reportVersion" request parameter posted by M_CA7.html. null = no version supplied.
+	private BigDecimal resolveRequestedResubVersion(M_CA7_RESUB_Summary_Entity updatedEntity) {
+		if (updatedEntity.getReportVersion() != null) {
+			return updatedEntity.getReportVersion();
+		}
+		ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+		if (attrs != null) {
+			String param = attrs.getRequest().getParameter("reportVersion");
+			if (param != null && !param.trim().isEmpty()) {
+				try {
+					return new BigDecimal(param.trim());
+				} catch (NumberFormatException e) {
+					throw new RuntimeException("Invalid report version : " + param);
+				}
+			}
+		}
+		return null;
 	}
 
 	public List<M_CA7_RESUB_Detail_Entity> getResubDetailByDateAndVersion(Date reportDate, BigDecimal version) {
@@ -148,6 +197,11 @@ public class BRRS_M_CA7_ReportService {
 
 		try {
 			Date d1 = dateformat.parse(todate);
+
+			// Modify button gate: in RESUB mode the screen is modifiable only for the highest REPORT_VERSION
+			// of this REPORT_DATE. NORMAL / ARCHIVAL views are not version-gated here -> true (behaviour unchanged).
+			boolean isLatestVersion = !"RESUB".equalsIgnoreCase(type) || isLatestResubVersion(d1, version);
+			mv.addObject("isLatestVersion", isLatestVersion);
 
 			System.out.println("======= VIEW SCREEN =======");
 			System.out.println("TYPE      : " + type);
@@ -601,7 +655,18 @@ public class BRRS_M_CA7_ReportService {
 		Date reportDate = updatedEntity.getReportDate();
 
 		// 1. GET CURRENT VERSION FROM RESUB TABLE
+		// Lock first, then read the max version, so the guard below and the inserts are one atomic unit
+		lockResubReportDate(reportDate);
 		BigDecimal maxResubVer = findMaxResubVersion(reportDate);
+
+		// Version guard: only the highest REPORT_VERSION of this REPORT_DATE may be modified (resubmitted).
+		// Rejects older versions (stale page / direct request) before anything is written.
+		BigDecimal requestedVersion = resolveRequestedResubVersion(updatedEntity);
+		if (!isHighestVersion(maxResubVer, requestedVersion)) {
+			throw new RuntimeException("Only the latest version of this report date can be modified. Requested version: "
+					+ (requestedVersion == null ? "none" : requestedVersion.toPlainString()) + ", latest version: "
+					+ (maxResubVer == null ? "none" : maxResubVer.toPlainString()));
+		}
 
 		if (maxResubVer == null)
 			throw new RuntimeException("No record for: " + reportDate);

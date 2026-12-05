@@ -1015,13 +1015,13 @@ PURPOSE		: M_SRWA_12F BRRSREPORT
        th:if="${type == 'RESUB' or displaymode == 'summary' and type != 'ARCHIVAL'}"
        th:classappend="${session.PERMISSIONS == 'W'} and ${dtltype == 'report'} ? 'addedit' " id="addRecord">Modify</button> -->
 
-						<!--/* FUTURE USE (kept commented, not active): Modify only for the latest version of the reporting date.
-						     Needs the isLatestVersion method and model attribute in BRRS_M_SRWA_12F_ReportService to be enabled first.
+						<!--/* ACTIVE: Modify only for the latest version of the reporting date.
+						     Uses the isLatestVersion method and model attribute in BRRS_M_SRWA_12F_ReportService.
 						     th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 						*/-->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 							th:classappend="${session.PERMISSIONS == 'W'} and ${dtltype == 'report'} ? 'addedit'"
 							id="addRecord">
 							Modify
@@ -1131,6 +1131,8 @@ PURPOSE		: M_SRWA_12F BRRSREPORT
 						<div class="col-sm-12">
 							<form action="#" method="POST" id="fileupload">
 								<input type="hidden" name="asondate" id="asondate" th:value="${asondate}" />
+								<!-- Version being edited: lets the backend reject a submit for an older version (RESUB only) -->
+								<input type="hidden" name="report_version" th:if="${type == 'RESUB' and version != null}" th:value="${version}" />
 								<div class="table-wrapper table-responsive scrollable-table-container"
 									style="border-right: 1px solid #dee2e6; ">
 									<table
