@@ -552,6 +552,16 @@
 							onclick="runProcedure(this)">
 							▶
 						</button>
+						
+						<!-- RBR Common Procedure -->
+						   <span class="report-label" style="margin-left: 40px; padding-left: 25px; border-left: 2px solid #cbd5e1;">
+						       RBR Common Procedure
+						   </span>
+						   <button class="run-btn" id="rbrCommonRunBtn" style="margin-left: 10px; padding: 4px 10px;"
+						       th:attr="title='Click to run RBR Common Procedure for ' + ${LastUploadedDate}, data-reportdate=${LastUploadedDate}"
+						       onclick="runRbrCommonProcedure(this)">
+						       ▶
+						   </button>
 					</td>
 					<td style="text-align:right;font-size: 15px;">
 						<div style="display: inline-flex; align-items: center; gap: 8px;">
@@ -1011,6 +1021,35 @@
 						msg = jqXHR.responseText;
 					}
 					$('#alertmsg').text(msg);
+					$('#alert').modal('show');
+				}
+			});
+		}
+		
+		
+		function runRbrCommonProcedure(button) {
+			var reportDate = button.getAttribute('data-reportdate'); // dd-MM-yyyy
+			if (!reportDate || reportDate.trim() === '') {
+				$('#alertmsg').text('Source file uploaded date is not available.');
+				$('#alert').modal('show');
+				return;
+			}
+
+			button.disabled = true;
+			$('#loader').modal("toggle");
+
+			$.ajax({
+				url: '/BRRS/TriggerRbrCommonProcedure?reportDate=' + encodeURIComponent(reportDate),
+				type: 'POST',
+				success: function (response) {
+					$('#alertmsg').text(response);
+				},
+				error: function (jqXHR) {
+					$('#alertmsg').text(jqXHR.responseText || '❌ Error while running RBR Common Procedure');
+				},
+				complete: function () {
+					button.disabled = false;
+					$('#loader').modal("toggle");
 					$('#alert').modal('show');
 				}
 			});

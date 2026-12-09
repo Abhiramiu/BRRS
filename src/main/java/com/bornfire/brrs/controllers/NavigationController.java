@@ -229,6 +229,23 @@ public class NavigationController {
 		return "Reports Generated for " + reportDate + " Successfully.";
 
 	}
+	
+	@RequestMapping(value = "TriggerRbrCommonProcedure", method = RequestMethod.POST)
+	@ResponseBody
+	public String callRbrCommonProcedure(@RequestParam("reportDate") String reportDate) {
+
+		System.out.println("came to RBR Common Procedure calling : " + reportDate);
+
+		String sql = "{ call BRRS_RBR_COMMON_PROCEDURE(?) }";
+
+		jdbcTemplate.update(connection -> {
+			CallableStatement cs = connection.prepareCall(sql);
+			cs.setString(1, reportDate); // already DD-MM-YYYY
+			return cs;
+		});
+
+		return "RBR Common Procedure executed for " + reportDate + " Successfully.";
+	}
 
 	@RequestMapping(value = "AccessandRoles", method = { RequestMethod.GET, RequestMethod.POST })
 	public String IPSAccessandRoles(@RequestParam(required = false) String formmode,
@@ -2593,7 +2610,7 @@ public class NavigationController {
 	        @RequestParam("todate") String todate) {
 	    try {
 	        int count = brrs_crb_reportservice.uploadCRBFile(file, todate);
-	        return ResponseEntity.ok(count + " records uploaded successfully for " + todate + ".");
+	        return ResponseEntity.ok(count + " records uploaded successfully.");
 	    } catch (IllegalArgumentException e) {
 	        return ResponseEntity.badRequest().body(e.getMessage());
 	    } catch (Exception e) {
