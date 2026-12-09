@@ -15,6 +15,10 @@ import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Date;
 import java.util.List;
 import java.util.LinkedHashSet;
@@ -106,6 +110,24 @@ public class BRRS_M_DEP3_ReportService {
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
 		System.out.println("Role: " + role);
+
+		// Modify is allowed only on the highest version of the report date.
+		// Non-RESUB screens are not version-restricted.
+		boolean isLatestVersion = true;
+		if ("RESUB".equalsIgnoreCase(type)) {
+			try {
+				BigDecimal highestVersion = getMaxVersionAcrossTables1(dateformat.parse(todate));
+				if (highestVersion == null) {
+					isLatestVersion = (version == null);
+				} else {
+					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+				}
+			} catch (ParseException e) {
+				e.printStackTrace();
+				isLatestVersion = false; // unreadable date: keep the screen read-only
+			}
+		}
+		mv.addObject("isLatestVersion", isLatestVersion);
 
 		if (type.equals("ARCHIVAL") & version != null) {
 			List<M_DEP3_Archival_Summary_Entity> T1Master = new ArrayList<M_DEP3_Archival_Summary_Entity>();
@@ -327,8 +349,9 @@ public class BRRS_M_DEP3_ReportService {
 				}
 			}
 
-			// ✅ Loop for exchange rate fields (Rows 11 to 16)
-			int[] rows1 = { 11, 12, 13, 14, 15, 16 };
+			// ✅ Loop for exchange rate fields (Row 16 only - rows 11 to 15 are derived by
+			// BRRS_M_DEP3_SUMMARY_PROCEDURE: Mid from MCBL, Buy/Sell = Mid -/+ monthly spread)
+			int[] rows1 = { 16 };
 			for (int i : rows1) {
 				String prefix = "R" + i + "_";
 				String[] fields = { "ex_rate_buy", "ex_rate_mid", "ex_rate_sell" };
@@ -603,6 +626,14 @@ public class BRRS_M_DEP3_ReportService {
 	private static final String DEP3_LIVE_DETAIL = "BRRS_M_DEP3_DETAILTABLE";
 	private static final String DEP3_ARCH_DETAIL = "BRRS_M_DEP3_ARCHIVALTABLE_DETAIL";
 
+	// Highest REPORT_VERSION of a reporting date. Every M_DEP3 version lives in the ARCHIVAL summary
+	// table (there is no separate RESUB table). NULL versions (base rows) are ignored by MAX;
+	// returns NULL when the date has no version yet.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		String sql = "SELECT MAX(REPORT_VERSION) FROM " + DEP3_ARCH_SUMMARY + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		return jdbcTemplate.queryForObject(sql, BigDecimal.class, reportDate);
+	}
+
 	@Transactional
 	public ResponseEntity<?> updateResubReport(M_DEP3_Summary_Entity updatedEntity, String version, String entry) {
 		boolean procedureRan = false;
@@ -615,6 +646,32 @@ public class BRRS_M_DEP3_ReportService {
 			final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
 			final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
 			final boolean regenerate = "NO".equalsIgnoreCase(entry);
+
+			// 0. Latest-version guard (backend enforcement of the Modify rule): lock the archival rows of this
+			//    date so a concurrent modify / regenerate of the same date waits, then re-read the highest
+			//    version. Only the highest version may be modified or regenerated, and the version the
+			//    screen was opened on must be sent - it is never assumed to be the latest.
+			jdbcTemplate.query("SELECT REPORT_DATE FROM " + DEP3_ARCH_SUMMARY
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), sqlDate);
+
+			final BigDecimal highestVersion = getMaxVersionAcrossTables1(sqlDate);
+			if (highestVersion == null) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND)
+						.body("No archival record found for date " + formattedDate);
+			}
+			if (version == null || version.trim().isEmpty() || "null".equalsIgnoreCase(version.trim())) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report version is required.");
+			}
+			final BigDecimal requestedVersion;
+			try {
+				requestedVersion = new BigDecimal(version.trim());
+			} catch (NumberFormatException nfe) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid report version.");
+			}
+			if (requestedVersion.compareTo(highestVersion) != 0) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+						.body("Only the highest report version can be modified.");
+			}
 
 			// 1. Locate the archival version being resubmitted (fallback: latest version)
 			BigDecimal srcVersion = null;
@@ -645,7 +702,7 @@ public class BRRS_M_DEP3_ReportService {
 
 			// 2. Editable cells (same cells as the Maker-Checker screen)
 			List<String> props = new ArrayList<>();
-			for (int i : new int[] { 11, 12, 13, 14, 15, 16 }) {
+			for (int i : new int[] { 16 }) {
 				for (String f : new String[] { "ex_rate_buy", "ex_rate_mid", "ex_rate_sell" }) {
 					props.add("R" + i + "_" + f);
 				}
@@ -1329,6 +1386,96 @@ public class BRRS_M_DEP3_ReportService {
 	// ------------------------------
 	// GET RESUBMISSION DATA
 	// ------------------------------
+	// ------------------------------
+	// M_DEP3 FCY SPREAD (Buy = Mid - spread, Sell = Mid + spread)
+	// Table BRRS_M_DEP3_FCY_SPREAD (REPORT_DATE DATE, CCY VARCHAR2, SPREAD NUMBER), one row per
+	// month-end date and currency. No row = spread not entered (procedure then reports Buy/Sell as 0).
+	// ------------------------------
+	private static final String DEP3_SPREAD_TABLE = "BRRS_M_DEP3_FCY_SPREAD";
+
+	/** Currencies of M-DEP3 rows 11-15 in screen order. Codes match the procedure (EUR, not EURO). */
+	public static final List<String> DEP3_SPREAD_CURRENCIES = Collections
+			.unmodifiableList(Arrays.asList("USD", "ZAR", "GBP", "EUR", "AUD"));
+
+	private static final BigDecimal DEP3_MAX_SPREAD = new BigDecimal("100");
+
+	/** "yyyy-MM" from the month picker to the month-end date used as REPORT_DATE. */
+	public java.sql.Date dep3SpreadMonthEnd(String month) {
+		if (month == null || month.trim().isEmpty()) {
+			throw new IllegalArgumentException("Month is required.");
+		}
+		try {
+			return java.sql.Date.valueOf(java.time.YearMonth.parse(month.trim()).atEndOfMonth());
+		} catch (java.time.format.DateTimeParseException e) {
+			throw new IllegalArgumentException("Month must be in yyyy-MM format.");
+		}
+	}
+
+	/** Spreads saved for the month; a currency never entered maps to null. */
+	public Map<String, BigDecimal> getDep3Spreads(java.sql.Date reportDate) {
+		Map<String, BigDecimal> result = new LinkedHashMap<>();
+		for (String ccy : DEP3_SPREAD_CURRENCIES) {
+			result.put(ccy, null);
+		}
+		jdbcTemplate.query("SELECT CCY, SPREAD FROM " + DEP3_SPREAD_TABLE + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				rs -> {
+					String ccy = rs.getString("CCY");
+					if (result.containsKey(ccy)) {
+						result.put(ccy, rs.getBigDecimal("SPREAD"));
+					}
+				}, reportDate);
+		return result;
+	}
+
+	/** Saves typed spreads (currency -> text). Blank text removes that currency's saved spread. */
+	@Transactional
+	public int saveDep3Spreads(java.sql.Date reportDate, Map<String, String> spreads, String userId) {
+
+		// 1. Validate everything first so nothing is half-saved
+		Map<String, BigDecimal> parsed = new LinkedHashMap<>();
+		for (String ccy : DEP3_SPREAD_CURRENCIES) {
+			String raw = spreads.get(ccy);
+			if (raw == null || raw.trim().isEmpty()) {
+				parsed.put(ccy, null);
+				continue;
+			}
+			BigDecimal value;
+			try {
+				value = new BigDecimal(raw.trim().replace(",", ""));
+			} catch (NumberFormatException e) {
+				throw new IllegalArgumentException("Spread for " + ccy + " is not a valid number.");
+			}
+			if (value.signum() < 0) {
+				throw new IllegalArgumentException("Spread for " + ccy + " cannot be negative.");
+			}
+			if (value.compareTo(DEP3_MAX_SPREAD) > 0) {
+				throw new IllegalArgumentException("Spread for " + ccy + " is unrealistically large: " + value);
+			}
+			if (value.stripTrailingZeros().scale() > 4) {
+				throw new IllegalArgumentException("Spread for " + ccy + " can have at most 4 decimals.");
+			}
+			parsed.put(ccy, value.setScale(4, BigDecimal.ROUND_HALF_UP));
+		}
+
+		// 2. Save (MERGE) or clear (DELETE) one row per currency
+		int changed = 0;
+		for (Map.Entry<String, BigDecimal> e : parsed.entrySet()) {
+			if (e.getValue() == null) {
+				changed += jdbcTemplate.update("DELETE FROM " + DEP3_SPREAD_TABLE
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND CCY = ?", reportDate, e.getKey());
+			} else {
+				changed += jdbcTemplate.update("MERGE INTO " + DEP3_SPREAD_TABLE + " T "
+						+ "USING (SELECT ? AS REPORT_DATE, ? AS CCY, ? AS SPREAD FROM DUAL) S "
+						+ "ON (TRUNC(T.REPORT_DATE) = TRUNC(S.REPORT_DATE) AND T.CCY = S.CCY) "
+						+ "WHEN MATCHED THEN UPDATE SET T.SPREAD = S.SPREAD "
+						+ "WHEN NOT MATCHED THEN INSERT (REPORT_DATE, CCY, SPREAD) "
+						+ "VALUES (S.REPORT_DATE, S.CCY, S.SPREAD)", reportDate, e.getKey(), e.getValue());
+			}
+		}
+		logger.info("M_DEP3 spread saved by {} for {}: {}", userId, reportDate, parsed);
+		return changed;
+	}
+
 	public List<Object[]> getM_DEP3Resub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
@@ -1500,6 +1647,10 @@ public class BRRS_M_DEP3_ReportService {
 					numberStyle.setBorderLeft(BorderStyle.THIN);
 					numberStyle.setBorderRight(BorderStyle.THIN);
 					numberStyle.setFont(font);
+					// Exchange rates (Buy / Mid / Sell) are shown to 4 decimals
+					CellStyle rateStyle = workbook.createCellStyle();
+					rateStyle.cloneStyleFrom(numberStyle);
+					rateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("0.0000"));
 					// NORMAL
 // --- End of Style Definitions ---
 					int startRow = 6;
@@ -1533,7 +1684,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R11cell1 = row.createCell(1);
 							if (record.getR11_ex_rate_buy() != null) {
 								R11cell1.setCellValue(record.getR11_ex_rate_buy().doubleValue());
-								R11cell1.setCellStyle(numberStyle);
+								R11cell1.setCellStyle(rateStyle);
 							} else {
 								R11cell1.setCellValue("");
 								R11cell1.setCellStyle(textStyle);
@@ -1543,7 +1694,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R11cell2 = row.createCell(2);
 							if (record.getR11_ex_rate_mid() != null) {
 								R11cell2.setCellValue(record.getR11_ex_rate_mid().doubleValue());
-								R11cell2.setCellStyle(numberStyle);
+								R11cell2.setCellStyle(rateStyle);
 							} else {
 								R11cell2.setCellValue("");
 								R11cell2.setCellStyle(textStyle);
@@ -1553,7 +1704,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R11cell3 = row.createCell(3);
 							if (record.getR11_ex_rate_sell() != null) {
 								R11cell3.setCellValue(record.getR11_ex_rate_sell().doubleValue());
-								R11cell3.setCellStyle(numberStyle);
+								R11cell3.setCellStyle(rateStyle);
 							} else {
 								R11cell3.setCellValue("");
 								R11cell3.setCellStyle(textStyle);
@@ -1716,7 +1867,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R12cell1 = row.createCell(1);
 							if (record.getR12_ex_rate_buy() != null) {
 								R12cell1.setCellValue(record.getR12_ex_rate_buy().doubleValue());
-								R12cell1.setCellStyle(numberStyle);
+								R12cell1.setCellStyle(rateStyle);
 							} else {
 								R12cell1.setCellValue("");
 								R12cell1.setCellStyle(textStyle);
@@ -1726,7 +1877,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R12cell2 = row.createCell(2);
 							if (record.getR12_ex_rate_mid() != null) {
 								R12cell2.setCellValue(record.getR12_ex_rate_mid().doubleValue());
-								R12cell2.setCellStyle(numberStyle);
+								R12cell2.setCellStyle(rateStyle);
 							} else {
 								R12cell2.setCellValue("");
 								R12cell2.setCellStyle(textStyle);
@@ -1736,7 +1887,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R12cell3 = row.createCell(3);
 							if (record.getR12_ex_rate_sell() != null) {
 								R12cell3.setCellValue(record.getR12_ex_rate_sell().doubleValue());
-								R12cell3.setCellStyle(numberStyle);
+								R12cell3.setCellStyle(rateStyle);
 							} else {
 								R12cell3.setCellValue("");
 								R12cell3.setCellStyle(textStyle);
@@ -1899,7 +2050,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R13cell1 = row.createCell(1);
 							if (record.getR13_ex_rate_buy() != null) {
 								R13cell1.setCellValue(record.getR13_ex_rate_buy().doubleValue());
-								R13cell1.setCellStyle(numberStyle);
+								R13cell1.setCellStyle(rateStyle);
 							} else {
 								R13cell1.setCellValue("");
 								R13cell1.setCellStyle(textStyle);
@@ -1909,7 +2060,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R13cell2 = row.createCell(2);
 							if (record.getR13_ex_rate_mid() != null) {
 								R13cell2.setCellValue(record.getR13_ex_rate_mid().doubleValue());
-								R13cell2.setCellStyle(numberStyle);
+								R13cell2.setCellStyle(rateStyle);
 							} else {
 								R13cell2.setCellValue("");
 								R13cell2.setCellStyle(textStyle);
@@ -1919,7 +2070,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R13cell3 = row.createCell(3);
 							if (record.getR13_ex_rate_sell() != null) {
 								R13cell3.setCellValue(record.getR13_ex_rate_sell().doubleValue());
-								R13cell3.setCellStyle(numberStyle);
+								R13cell3.setCellStyle(rateStyle);
 							} else {
 								R13cell3.setCellValue("");
 								R13cell3.setCellStyle(textStyle);
@@ -2082,7 +2233,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R14cell1 = row.createCell(1);
 							if (record.getR14_ex_rate_buy() != null) {
 								R14cell1.setCellValue(record.getR14_ex_rate_buy().doubleValue());
-								R14cell1.setCellStyle(numberStyle);
+								R14cell1.setCellStyle(rateStyle);
 							} else {
 								R14cell1.setCellValue("");
 								R14cell1.setCellStyle(textStyle);
@@ -2092,7 +2243,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R14cell2 = row.createCell(2);
 							if (record.getR14_ex_rate_mid() != null) {
 								R14cell2.setCellValue(record.getR14_ex_rate_mid().doubleValue());
-								R14cell2.setCellStyle(numberStyle);
+								R14cell2.setCellStyle(rateStyle);
 							} else {
 								R14cell2.setCellValue("");
 								R14cell2.setCellStyle(textStyle);
@@ -2102,7 +2253,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R14cell3 = row.createCell(3);
 							if (record.getR14_ex_rate_sell() != null) {
 								R14cell3.setCellValue(record.getR14_ex_rate_sell().doubleValue());
-								R14cell3.setCellStyle(numberStyle);
+								R14cell3.setCellStyle(rateStyle);
 							} else {
 								R14cell3.setCellValue("");
 								R14cell3.setCellStyle(textStyle);
@@ -2265,7 +2416,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R15cell1 = row.createCell(1);
 							if (record.getR15_ex_rate_buy() != null) {
 								R15cell1.setCellValue(record.getR15_ex_rate_buy().doubleValue());
-								R15cell1.setCellStyle(numberStyle);
+								R15cell1.setCellStyle(rateStyle);
 							} else {
 								R15cell1.setCellValue("");
 								R15cell1.setCellStyle(textStyle);
@@ -2275,7 +2426,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R15cell2 = row.createCell(2);
 							if (record.getR15_ex_rate_mid() != null) {
 								R15cell2.setCellValue(record.getR15_ex_rate_mid().doubleValue());
-								R15cell2.setCellStyle(numberStyle);
+								R15cell2.setCellStyle(rateStyle);
 							} else {
 								R15cell2.setCellValue("");
 								R15cell2.setCellStyle(textStyle);
@@ -2285,7 +2436,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R15cell3 = row.createCell(3);
 							if (record.getR15_ex_rate_sell() != null) {
 								R15cell3.setCellValue(record.getR15_ex_rate_sell().doubleValue());
-								R15cell3.setCellStyle(numberStyle);
+								R15cell3.setCellStyle(rateStyle);
 							} else {
 								R15cell3.setCellValue("");
 								R15cell3.setCellStyle(textStyle);
@@ -2448,7 +2599,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R16cell1 = row.createCell(1);
 							if (record.getR16_ex_rate_buy() != null) {
 								R16cell1.setCellValue(record.getR16_ex_rate_buy().doubleValue());
-								R16cell1.setCellStyle(numberStyle);
+								R16cell1.setCellStyle(rateStyle);
 							} else {
 								R16cell1.setCellValue("");
 								R16cell1.setCellStyle(textStyle);
@@ -2458,7 +2609,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R16cell2 = row.createCell(2);
 							if (record.getR16_ex_rate_mid() != null) {
 								R16cell2.setCellValue(record.getR16_ex_rate_mid().doubleValue());
-								R16cell2.setCellStyle(numberStyle);
+								R16cell2.setCellStyle(rateStyle);
 							} else {
 								R16cell2.setCellValue("");
 								R16cell2.setCellStyle(textStyle);
@@ -2468,7 +2619,7 @@ public class BRRS_M_DEP3_ReportService {
 							Cell R16cell3 = row.createCell(3);
 							if (record.getR16_ex_rate_sell() != null) {
 								R16cell3.setCellValue(record.getR16_ex_rate_sell().doubleValue());
-								R16cell3.setCellStyle(numberStyle);
+								R16cell3.setCellStyle(rateStyle);
 							} else {
 								R16cell3.setCellValue("");
 								R16cell3.setCellStyle(textStyle);
@@ -3255,6 +3406,10 @@ public class BRRS_M_DEP3_ReportService {
 				numberStyle.setBorderLeft(BorderStyle.THIN);
 				numberStyle.setBorderRight(BorderStyle.THIN);
 				numberStyle.setFont(font);
+				// Exchange rates (Buy / Mid / Sell) are shown to 4 decimals
+				CellStyle rateStyle = workbook.createCellStyle();
+				rateStyle.cloneStyleFrom(numberStyle);
+				rateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("0.0000"));
 				// --- End of Style Definitions ---
 
 				int startRow = 6;
@@ -3288,7 +3443,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R11cell1 = row.createCell(1);
 						if (record.getR11_ex_rate_buy() != null) {
 							R11cell1.setCellValue(record.getR11_ex_rate_buy().doubleValue());
-							R11cell1.setCellStyle(numberStyle);
+							R11cell1.setCellStyle(rateStyle);
 						} else {
 							R11cell1.setCellValue("");
 							R11cell1.setCellStyle(textStyle);
@@ -3298,7 +3453,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R11cell2 = row.createCell(2);
 						if (record.getR11_ex_rate_mid() != null) {
 							R11cell2.setCellValue(record.getR11_ex_rate_mid().doubleValue());
-							R11cell2.setCellStyle(numberStyle);
+							R11cell2.setCellStyle(rateStyle);
 						} else {
 							R11cell2.setCellValue("");
 							R11cell2.setCellStyle(textStyle);
@@ -3308,7 +3463,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R11cell3 = row.createCell(3);
 						if (record.getR11_ex_rate_sell() != null) {
 							R11cell3.setCellValue(record.getR11_ex_rate_sell().doubleValue());
-							R11cell3.setCellStyle(numberStyle);
+							R11cell3.setCellStyle(rateStyle);
 						} else {
 							R11cell3.setCellValue("");
 							R11cell3.setCellStyle(textStyle);
@@ -3471,7 +3626,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R12cell1 = row.createCell(1);
 						if (record.getR12_ex_rate_buy() != null) {
 							R12cell1.setCellValue(record.getR12_ex_rate_buy().doubleValue());
-							R12cell1.setCellStyle(numberStyle);
+							R12cell1.setCellStyle(rateStyle);
 						} else {
 							R12cell1.setCellValue("");
 							R12cell1.setCellStyle(textStyle);
@@ -3481,7 +3636,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R12cell2 = row.createCell(2);
 						if (record.getR12_ex_rate_mid() != null) {
 							R12cell2.setCellValue(record.getR12_ex_rate_mid().doubleValue());
-							R12cell2.setCellStyle(numberStyle);
+							R12cell2.setCellStyle(rateStyle);
 						} else {
 							R12cell2.setCellValue("");
 							R12cell2.setCellStyle(textStyle);
@@ -3491,7 +3646,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R12cell3 = row.createCell(3);
 						if (record.getR12_ex_rate_sell() != null) {
 							R12cell3.setCellValue(record.getR12_ex_rate_sell().doubleValue());
-							R12cell3.setCellStyle(numberStyle);
+							R12cell3.setCellStyle(rateStyle);
 						} else {
 							R12cell3.setCellValue("");
 							R12cell3.setCellStyle(textStyle);
@@ -3654,7 +3809,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R13cell1 = row.createCell(1);
 						if (record.getR13_ex_rate_buy() != null) {
 							R13cell1.setCellValue(record.getR13_ex_rate_buy().doubleValue());
-							R13cell1.setCellStyle(numberStyle);
+							R13cell1.setCellStyle(rateStyle);
 						} else {
 							R13cell1.setCellValue("");
 							R13cell1.setCellStyle(textStyle);
@@ -3664,7 +3819,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R13cell2 = row.createCell(2);
 						if (record.getR13_ex_rate_mid() != null) {
 							R13cell2.setCellValue(record.getR13_ex_rate_mid().doubleValue());
-							R13cell2.setCellStyle(numberStyle);
+							R13cell2.setCellStyle(rateStyle);
 						} else {
 							R13cell2.setCellValue("");
 							R13cell2.setCellStyle(textStyle);
@@ -3674,7 +3829,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R13cell3 = row.createCell(3);
 						if (record.getR13_ex_rate_sell() != null) {
 							R13cell3.setCellValue(record.getR13_ex_rate_sell().doubleValue());
-							R13cell3.setCellStyle(numberStyle);
+							R13cell3.setCellStyle(rateStyle);
 						} else {
 							R13cell3.setCellValue("");
 							R13cell3.setCellStyle(textStyle);
@@ -3837,7 +3992,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R14cell1 = row.createCell(1);
 						if (record.getR14_ex_rate_buy() != null) {
 							R14cell1.setCellValue(record.getR14_ex_rate_buy().doubleValue());
-							R14cell1.setCellStyle(numberStyle);
+							R14cell1.setCellStyle(rateStyle);
 						} else {
 							R14cell1.setCellValue("");
 							R14cell1.setCellStyle(textStyle);
@@ -3847,7 +4002,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R14cell2 = row.createCell(2);
 						if (record.getR14_ex_rate_mid() != null) {
 							R14cell2.setCellValue(record.getR14_ex_rate_mid().doubleValue());
-							R14cell2.setCellStyle(numberStyle);
+							R14cell2.setCellStyle(rateStyle);
 						} else {
 							R14cell2.setCellValue("");
 							R14cell2.setCellStyle(textStyle);
@@ -3857,7 +4012,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R14cell3 = row.createCell(3);
 						if (record.getR14_ex_rate_sell() != null) {
 							R14cell3.setCellValue(record.getR14_ex_rate_sell().doubleValue());
-							R14cell3.setCellStyle(numberStyle);
+							R14cell3.setCellStyle(rateStyle);
 						} else {
 							R14cell3.setCellValue("");
 							R14cell3.setCellStyle(textStyle);
@@ -4020,7 +4175,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R15cell1 = row.createCell(1);
 						if (record.getR15_ex_rate_buy() != null) {
 							R15cell1.setCellValue(record.getR15_ex_rate_buy().doubleValue());
-							R15cell1.setCellStyle(numberStyle);
+							R15cell1.setCellStyle(rateStyle);
 						} else {
 							R15cell1.setCellValue("");
 							R15cell1.setCellStyle(textStyle);
@@ -4030,7 +4185,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R15cell2 = row.createCell(2);
 						if (record.getR15_ex_rate_mid() != null) {
 							R15cell2.setCellValue(record.getR15_ex_rate_mid().doubleValue());
-							R15cell2.setCellStyle(numberStyle);
+							R15cell2.setCellStyle(rateStyle);
 						} else {
 							R15cell2.setCellValue("");
 							R15cell2.setCellStyle(textStyle);
@@ -4040,7 +4195,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R15cell3 = row.createCell(3);
 						if (record.getR15_ex_rate_sell() != null) {
 							R15cell3.setCellValue(record.getR15_ex_rate_sell().doubleValue());
-							R15cell3.setCellStyle(numberStyle);
+							R15cell3.setCellStyle(rateStyle);
 						} else {
 							R15cell3.setCellValue("");
 							R15cell3.setCellStyle(textStyle);
@@ -4203,7 +4358,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R16cell1 = row.createCell(1);
 						if (record.getR16_ex_rate_buy() != null) {
 							R16cell1.setCellValue(record.getR16_ex_rate_buy().doubleValue());
-							R16cell1.setCellStyle(numberStyle);
+							R16cell1.setCellStyle(rateStyle);
 						} else {
 							R16cell1.setCellValue("");
 							R16cell1.setCellStyle(textStyle);
@@ -4213,7 +4368,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R16cell2 = row.createCell(2);
 						if (record.getR16_ex_rate_mid() != null) {
 							R16cell2.setCellValue(record.getR16_ex_rate_mid().doubleValue());
-							R16cell2.setCellStyle(numberStyle);
+							R16cell2.setCellStyle(rateStyle);
 						} else {
 							R16cell2.setCellValue("");
 							R16cell2.setCellStyle(textStyle);
@@ -4223,7 +4378,7 @@ public class BRRS_M_DEP3_ReportService {
 						Cell R16cell3 = row.createCell(3);
 						if (record.getR16_ex_rate_sell() != null) {
 							R16cell3.setCellValue(record.getR16_ex_rate_sell().doubleValue());
-							R16cell3.setCellStyle(numberStyle);
+							R16cell3.setCellStyle(rateStyle);
 						} else {
 							R16cell3.setCellValue("");
 							R16cell3.setCellStyle(textStyle);
@@ -4996,6 +5151,10 @@ public class BRRS_M_DEP3_ReportService {
 			numberStyle.setBorderLeft(BorderStyle.THIN);
 			numberStyle.setBorderRight(BorderStyle.THIN);
 			numberStyle.setFont(font);
+			// Exchange rates (Buy / Mid / Sell) are shown to 4 decimals
+			CellStyle rateStyle = workbook.createCellStyle();
+			rateStyle.cloneStyleFrom(numberStyle);
+			rateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("0.0000"));
 // --- End of Style Definitions ---
 //NORMAL
 			int startRow = 6;
@@ -5031,7 +5190,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R11cell1 = row.createCell(1);
 					if (record.getR11_ex_rate_buy() != null) {
 						R11cell1.setCellValue(record.getR11_ex_rate_buy().doubleValue());
-						R11cell1.setCellStyle(numberStyle);
+						R11cell1.setCellStyle(rateStyle);
 					} else {
 						R11cell1.setCellValue("");
 						R11cell1.setCellStyle(textStyle);
@@ -5041,7 +5200,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R11cell2 = row.createCell(2);
 					if (record.getR11_ex_rate_mid() != null) {
 						R11cell2.setCellValue(record.getR11_ex_rate_mid().doubleValue());
-						R11cell2.setCellStyle(numberStyle);
+						R11cell2.setCellStyle(rateStyle);
 					} else {
 						R11cell2.setCellValue("");
 						R11cell2.setCellStyle(textStyle);
@@ -5051,7 +5210,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R11cell3 = row.createCell(3);
 					if (record.getR11_ex_rate_sell() != null) {
 						R11cell3.setCellValue(record.getR11_ex_rate_sell().doubleValue());
-						R11cell3.setCellStyle(numberStyle);
+						R11cell3.setCellStyle(rateStyle);
 					} else {
 						R11cell3.setCellValue("");
 						R11cell3.setCellStyle(textStyle);
@@ -5214,7 +5373,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R12cell1 = row.createCell(1);
 					if (record.getR12_ex_rate_buy() != null) {
 						R12cell1.setCellValue(record.getR12_ex_rate_buy().doubleValue());
-						R12cell1.setCellStyle(numberStyle);
+						R12cell1.setCellStyle(rateStyle);
 					} else {
 						R12cell1.setCellValue("");
 						R12cell1.setCellStyle(textStyle);
@@ -5224,7 +5383,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R12cell2 = row.createCell(2);
 					if (record.getR12_ex_rate_mid() != null) {
 						R12cell2.setCellValue(record.getR12_ex_rate_mid().doubleValue());
-						R12cell2.setCellStyle(numberStyle);
+						R12cell2.setCellStyle(rateStyle);
 					} else {
 						R12cell2.setCellValue("");
 						R12cell2.setCellStyle(textStyle);
@@ -5234,7 +5393,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R12cell3 = row.createCell(3);
 					if (record.getR12_ex_rate_sell() != null) {
 						R12cell3.setCellValue(record.getR12_ex_rate_sell().doubleValue());
-						R12cell3.setCellStyle(numberStyle);
+						R12cell3.setCellStyle(rateStyle);
 					} else {
 						R12cell3.setCellValue("");
 						R12cell3.setCellStyle(textStyle);
@@ -5397,7 +5556,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R13cell1 = row.createCell(1);
 					if (record.getR13_ex_rate_buy() != null) {
 						R13cell1.setCellValue(record.getR13_ex_rate_buy().doubleValue());
-						R13cell1.setCellStyle(numberStyle);
+						R13cell1.setCellStyle(rateStyle);
 					} else {
 						R13cell1.setCellValue("");
 						R13cell1.setCellStyle(textStyle);
@@ -5407,7 +5566,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R13cell2 = row.createCell(2);
 					if (record.getR13_ex_rate_mid() != null) {
 						R13cell2.setCellValue(record.getR13_ex_rate_mid().doubleValue());
-						R13cell2.setCellStyle(numberStyle);
+						R13cell2.setCellStyle(rateStyle);
 					} else {
 						R13cell2.setCellValue("");
 						R13cell2.setCellStyle(textStyle);
@@ -5417,7 +5576,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R13cell3 = row.createCell(3);
 					if (record.getR13_ex_rate_sell() != null) {
 						R13cell3.setCellValue(record.getR13_ex_rate_sell().doubleValue());
-						R13cell3.setCellStyle(numberStyle);
+						R13cell3.setCellStyle(rateStyle);
 					} else {
 						R13cell3.setCellValue("");
 						R13cell3.setCellStyle(textStyle);
@@ -5580,7 +5739,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R14cell1 = row.createCell(1);
 					if (record.getR14_ex_rate_buy() != null) {
 						R14cell1.setCellValue(record.getR14_ex_rate_buy().doubleValue());
-						R14cell1.setCellStyle(numberStyle);
+						R14cell1.setCellStyle(rateStyle);
 					} else {
 						R14cell1.setCellValue("");
 						R14cell1.setCellStyle(textStyle);
@@ -5590,7 +5749,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R14cell2 = row.createCell(2);
 					if (record.getR14_ex_rate_mid() != null) {
 						R14cell2.setCellValue(record.getR14_ex_rate_mid().doubleValue());
-						R14cell2.setCellStyle(numberStyle);
+						R14cell2.setCellStyle(rateStyle);
 					} else {
 						R14cell2.setCellValue("");
 						R14cell2.setCellStyle(textStyle);
@@ -5600,7 +5759,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R14cell3 = row.createCell(3);
 					if (record.getR14_ex_rate_sell() != null) {
 						R14cell3.setCellValue(record.getR14_ex_rate_sell().doubleValue());
-						R14cell3.setCellStyle(numberStyle);
+						R14cell3.setCellStyle(rateStyle);
 					} else {
 						R14cell3.setCellValue("");
 						R14cell3.setCellStyle(textStyle);
@@ -5763,7 +5922,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R15cell1 = row.createCell(1);
 					if (record.getR15_ex_rate_buy() != null) {
 						R15cell1.setCellValue(record.getR15_ex_rate_buy().doubleValue());
-						R15cell1.setCellStyle(numberStyle);
+						R15cell1.setCellStyle(rateStyle);
 					} else {
 						R15cell1.setCellValue("");
 						R15cell1.setCellStyle(textStyle);
@@ -5773,7 +5932,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R15cell2 = row.createCell(2);
 					if (record.getR15_ex_rate_mid() != null) {
 						R15cell2.setCellValue(record.getR15_ex_rate_mid().doubleValue());
-						R15cell2.setCellStyle(numberStyle);
+						R15cell2.setCellStyle(rateStyle);
 					} else {
 						R15cell2.setCellValue("");
 						R15cell2.setCellStyle(textStyle);
@@ -5783,7 +5942,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R15cell3 = row.createCell(3);
 					if (record.getR15_ex_rate_sell() != null) {
 						R15cell3.setCellValue(record.getR15_ex_rate_sell().doubleValue());
-						R15cell3.setCellStyle(numberStyle);
+						R15cell3.setCellStyle(rateStyle);
 					} else {
 						R15cell3.setCellValue("");
 						R15cell3.setCellStyle(textStyle);
@@ -5946,7 +6105,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R16cell1 = row.createCell(1);
 					if (record.getR16_ex_rate_buy() != null) {
 						R16cell1.setCellValue(record.getR16_ex_rate_buy().doubleValue());
-						R16cell1.setCellStyle(numberStyle);
+						R16cell1.setCellStyle(rateStyle);
 					} else {
 						R16cell1.setCellValue("");
 						R16cell1.setCellStyle(textStyle);
@@ -5956,7 +6115,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R16cell2 = row.createCell(2);
 					if (record.getR16_ex_rate_mid() != null) {
 						R16cell2.setCellValue(record.getR16_ex_rate_mid().doubleValue());
-						R16cell2.setCellStyle(numberStyle);
+						R16cell2.setCellStyle(rateStyle);
 					} else {
 						R16cell2.setCellValue("");
 						R16cell2.setCellStyle(textStyle);
@@ -5966,7 +6125,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R16cell3 = row.createCell(3);
 					if (record.getR16_ex_rate_sell() != null) {
 						R16cell3.setCellValue(record.getR16_ex_rate_sell().doubleValue());
-						R16cell3.setCellStyle(numberStyle);
+						R16cell3.setCellStyle(rateStyle);
 					} else {
 						R16cell3.setCellValue("");
 						R16cell3.setCellStyle(textStyle);
@@ -6729,6 +6888,10 @@ public class BRRS_M_DEP3_ReportService {
 			numberStyle.setBorderLeft(BorderStyle.THIN);
 			numberStyle.setBorderRight(BorderStyle.THIN);
 			numberStyle.setFont(font);
+			// Exchange rates (Buy / Mid / Sell) are shown to 4 decimals
+			CellStyle rateStyle = workbook.createCellStyle();
+			rateStyle.cloneStyleFrom(numberStyle);
+			rateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("0.0000"));
 			// --- End of Style Definitions ---
 
 			int startRow = 6;
@@ -6762,7 +6925,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R11cell1 = row.createCell(1);
 					if (record.getR11_ex_rate_buy() != null) {
 						R11cell1.setCellValue(record.getR11_ex_rate_buy().doubleValue());
-						R11cell1.setCellStyle(numberStyle);
+						R11cell1.setCellStyle(rateStyle);
 					} else {
 						R11cell1.setCellValue("");
 						R11cell1.setCellStyle(textStyle);
@@ -6772,7 +6935,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R11cell2 = row.createCell(2);
 					if (record.getR11_ex_rate_mid() != null) {
 						R11cell2.setCellValue(record.getR11_ex_rate_mid().doubleValue());
-						R11cell2.setCellStyle(numberStyle);
+						R11cell2.setCellStyle(rateStyle);
 					} else {
 						R11cell2.setCellValue("");
 						R11cell2.setCellStyle(textStyle);
@@ -6782,7 +6945,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R11cell3 = row.createCell(3);
 					if (record.getR11_ex_rate_sell() != null) {
 						R11cell3.setCellValue(record.getR11_ex_rate_sell().doubleValue());
-						R11cell3.setCellStyle(numberStyle);
+						R11cell3.setCellStyle(rateStyle);
 					} else {
 						R11cell3.setCellValue("");
 						R11cell3.setCellStyle(textStyle);
@@ -6945,7 +7108,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R12cell1 = row.createCell(1);
 					if (record.getR12_ex_rate_buy() != null) {
 						R12cell1.setCellValue(record.getR12_ex_rate_buy().doubleValue());
-						R12cell1.setCellStyle(numberStyle);
+						R12cell1.setCellStyle(rateStyle);
 					} else {
 						R12cell1.setCellValue("");
 						R12cell1.setCellStyle(textStyle);
@@ -6955,7 +7118,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R12cell2 = row.createCell(2);
 					if (record.getR12_ex_rate_mid() != null) {
 						R12cell2.setCellValue(record.getR12_ex_rate_mid().doubleValue());
-						R12cell2.setCellStyle(numberStyle);
+						R12cell2.setCellStyle(rateStyle);
 					} else {
 						R12cell2.setCellValue("");
 						R12cell2.setCellStyle(textStyle);
@@ -6965,7 +7128,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R12cell3 = row.createCell(3);
 					if (record.getR12_ex_rate_sell() != null) {
 						R12cell3.setCellValue(record.getR12_ex_rate_sell().doubleValue());
-						R12cell3.setCellStyle(numberStyle);
+						R12cell3.setCellStyle(rateStyle);
 					} else {
 						R12cell3.setCellValue("");
 						R12cell3.setCellStyle(textStyle);
@@ -7128,7 +7291,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R13cell1 = row.createCell(1);
 					if (record.getR13_ex_rate_buy() != null) {
 						R13cell1.setCellValue(record.getR13_ex_rate_buy().doubleValue());
-						R13cell1.setCellStyle(numberStyle);
+						R13cell1.setCellStyle(rateStyle);
 					} else {
 						R13cell1.setCellValue("");
 						R13cell1.setCellStyle(textStyle);
@@ -7138,7 +7301,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R13cell2 = row.createCell(2);
 					if (record.getR13_ex_rate_mid() != null) {
 						R13cell2.setCellValue(record.getR13_ex_rate_mid().doubleValue());
-						R13cell2.setCellStyle(numberStyle);
+						R13cell2.setCellStyle(rateStyle);
 					} else {
 						R13cell2.setCellValue("");
 						R13cell2.setCellStyle(textStyle);
@@ -7148,7 +7311,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R13cell3 = row.createCell(3);
 					if (record.getR13_ex_rate_sell() != null) {
 						R13cell3.setCellValue(record.getR13_ex_rate_sell().doubleValue());
-						R13cell3.setCellStyle(numberStyle);
+						R13cell3.setCellStyle(rateStyle);
 					} else {
 						R13cell3.setCellValue("");
 						R13cell3.setCellStyle(textStyle);
@@ -7311,7 +7474,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R14cell1 = row.createCell(1);
 					if (record.getR14_ex_rate_buy() != null) {
 						R14cell1.setCellValue(record.getR14_ex_rate_buy().doubleValue());
-						R14cell1.setCellStyle(numberStyle);
+						R14cell1.setCellStyle(rateStyle);
 					} else {
 						R14cell1.setCellValue("");
 						R14cell1.setCellStyle(textStyle);
@@ -7321,7 +7484,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R14cell2 = row.createCell(2);
 					if (record.getR14_ex_rate_mid() != null) {
 						R14cell2.setCellValue(record.getR14_ex_rate_mid().doubleValue());
-						R14cell2.setCellStyle(numberStyle);
+						R14cell2.setCellStyle(rateStyle);
 					} else {
 						R14cell2.setCellValue("");
 						R14cell2.setCellStyle(textStyle);
@@ -7331,7 +7494,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R14cell3 = row.createCell(3);
 					if (record.getR14_ex_rate_sell() != null) {
 						R14cell3.setCellValue(record.getR14_ex_rate_sell().doubleValue());
-						R14cell3.setCellStyle(numberStyle);
+						R14cell3.setCellStyle(rateStyle);
 					} else {
 						R14cell3.setCellValue("");
 						R14cell3.setCellStyle(textStyle);
@@ -7494,7 +7657,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R15cell1 = row.createCell(1);
 					if (record.getR15_ex_rate_buy() != null) {
 						R15cell1.setCellValue(record.getR15_ex_rate_buy().doubleValue());
-						R15cell1.setCellStyle(numberStyle);
+						R15cell1.setCellStyle(rateStyle);
 					} else {
 						R15cell1.setCellValue("");
 						R15cell1.setCellStyle(textStyle);
@@ -7504,7 +7667,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R15cell2 = row.createCell(2);
 					if (record.getR15_ex_rate_mid() != null) {
 						R15cell2.setCellValue(record.getR15_ex_rate_mid().doubleValue());
-						R15cell2.setCellStyle(numberStyle);
+						R15cell2.setCellStyle(rateStyle);
 					} else {
 						R15cell2.setCellValue("");
 						R15cell2.setCellStyle(textStyle);
@@ -7514,7 +7677,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R15cell3 = row.createCell(3);
 					if (record.getR15_ex_rate_sell() != null) {
 						R15cell3.setCellValue(record.getR15_ex_rate_sell().doubleValue());
-						R15cell3.setCellStyle(numberStyle);
+						R15cell3.setCellStyle(rateStyle);
 					} else {
 						R15cell3.setCellValue("");
 						R15cell3.setCellStyle(textStyle);
@@ -7677,7 +7840,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R16cell1 = row.createCell(1);
 					if (record.getR16_ex_rate_buy() != null) {
 						R16cell1.setCellValue(record.getR16_ex_rate_buy().doubleValue());
-						R16cell1.setCellStyle(numberStyle);
+						R16cell1.setCellStyle(rateStyle);
 					} else {
 						R16cell1.setCellValue("");
 						R16cell1.setCellStyle(textStyle);
@@ -7687,7 +7850,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R16cell2 = row.createCell(2);
 					if (record.getR16_ex_rate_mid() != null) {
 						R16cell2.setCellValue(record.getR16_ex_rate_mid().doubleValue());
-						R16cell2.setCellStyle(numberStyle);
+						R16cell2.setCellStyle(rateStyle);
 					} else {
 						R16cell2.setCellValue("");
 						R16cell2.setCellStyle(textStyle);
@@ -7697,7 +7860,7 @@ public class BRRS_M_DEP3_ReportService {
 					Cell R16cell3 = row.createCell(3);
 					if (record.getR16_ex_rate_sell() != null) {
 						R16cell3.setCellValue(record.getR16_ex_rate_sell().doubleValue());
-						R16cell3.setCellStyle(numberStyle);
+						R16cell3.setCellStyle(rateStyle);
 					} else {
 						R16cell3.setCellValue("");
 						R16cell3.setCellStyle(textStyle);

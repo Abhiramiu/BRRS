@@ -770,6 +770,27 @@ PURPOSE		: BWRBRREPORT
 			const asondate = btn.getAttribute("data-todate") || "";
 			const type = (btn.getAttribute("data-type") || "").trim();
 
+			// Resubmission: ask Modify (entry = YES) or Regenerate (entry = NO) - same as M_GMIRT
+			if (type.toUpperCase() === "RESUB" && !$('#confirmModal').data('answered')) {
+				$('#confirmModal').modal('show');
+
+				$('#btnConfirmYes').off('click').on('click', function () {
+					$('#confirmModal').modal('hide');
+					$('#confirmModal').data('answered', 'YES');
+					fileuploads(btn);
+				});
+
+				$('#btnConfirmNo').off('click').on('click', function () {
+					$('#confirmModal').modal('hide');
+					$('#confirmModal').data('answered', 'NO');
+					fileuploads(btn);
+				});
+
+				return;
+			}
+			const entry = (type.toUpperCase() === "RESUB") ? $('#confirmModal').data('answered') : "";
+			$('#confirmModal').data('answered', null);
+
 			// Show Loader
 			$('#loader').modal('show');
 
@@ -807,6 +828,12 @@ PURPOSE		: BWRBRREPORT
 			formData += "&asondate=" + encodeURIComponent(asondate);
 			formData += "&type=" + encodeURIComponent(type);
 
+			// Resubmission: tell the server which version is being modified (Modify only = entry YES)
+			if (type.toUpperCase() === "RESUB") {
+				formData += "&version=" + encodeURIComponent(btn.getAttribute("data-version") || "");
+				formData += "&entry=" + encodeURIComponent(entry || "YES");
+			}
+
 			console.log("✅ Serialized data prepared");
 
 			/* -----------------------------
@@ -843,13 +870,11 @@ PURPOSE		: BWRBRREPORT
 						.off("hidden.bs.modal")
 						.on("hidden.bs.modal", function () {
 
-							if (type.toUpperCase() === "RESUB") {
-
-								window.location.href =
-									"/BRRS/Resubmission?rptcode=M_SRWA_12E";
-
+							// Modify (entry YES) never leaves the report page: reload to show the updated values.
+							// Regenerate (entry NO) goes to the Resubmission List to see the new version.
+							if (type.toUpperCase() === "RESUB" && entry === "NO") {
+								window.location.href = "/BRRS/Resubmission?rptcode=M_SRWA_12E";
 							} else {
-
 								window.location.reload();
 							}
 						});
@@ -923,7 +948,7 @@ PURPOSE		: BWRBRREPORT
 
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype != 'detail' and (type != 'RESUB' or isLatestVersion == true)}"
 							th:classappend="${session.PERMISSIONS == 'W'} and ${dtltype == 'report'} ? 'addedit'"
 							id="addRecord">
 							Modify
@@ -1438,7 +1463,7 @@ PURPOSE		: BWRBRREPORT
 								<div style="text-align: center; margin-top: 10px;">
 
 									<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-										form="fileupload" th:attr="data-todate=${asondate}, data-type=${type}"
+										form="fileupload" th:attr="data-todate=${asondate}, data-type=${type}, data-version=${version != null ? version : ''}"
 										onclick="fileuploads(this);" style="display: none;">
 										Submit
 									</button>
@@ -1508,6 +1533,26 @@ PURPOSE		: BWRBRREPORT
 					<!-- Your custom styled button -->
 					<button type="button" class="custom-tab-btn" onclick="closemodel()"
 						data-bs-dismiss="modal">OK</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- ---------------FOR RESUB: Modify / Regenerate choice (same as M_GMIRT)---------------------- -->
+	<div class="modal fade" id="confirmModal">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="menu-title-header"
+					style="background-color:#6c7a91; padding: 8px; border-radius:5px 5px 0 0;">
+					<div class="modal-title" id="confirmModalLabel" style="text-align: center; color: white;">
+						Confirmation</div>
+				</div>
+				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+					<p id="confirmModalBody">Would you like to make further modifications?</p>
+					<div style="display: flex; justify-content: center; gap: 15px; margin-top: 20px;">
+						<button type="button" id="btnConfirmYes" class="custom-tab-btn">Modify</button>
+						<button type="button" id="btnConfirmNo" class="custom-tab-btn">Regenerate</button>
+					</div>
 				</div>
 			</div>
 		</div>

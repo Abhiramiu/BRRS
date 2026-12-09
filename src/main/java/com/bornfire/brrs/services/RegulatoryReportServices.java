@@ -5725,6 +5725,17 @@ public class RegulatoryReportServices {
 			}
 			break;
 
+		case "M_LIQGAP":
+			try {
+				List<Object[]> resubList = brrs_m_liqgap_reportservice.getM_LIQGAPResub();
+				resubmissionData.addAll(resubList);
+				System.out.println("Resubmission data fetched for M_LIQGAP: " + resubList.size());
+			} catch (Exception e) {
+				System.err.println("Error fetching resubmission data for M_LIQGAP: " + e.getMessage());
+				e.printStackTrace();
+			}
+			break;
+
 		case "M_CA3":
 			try {
 				List<Object[]> resubList = BRRS_M_CA3_reportservice.getM_CA3Resub();

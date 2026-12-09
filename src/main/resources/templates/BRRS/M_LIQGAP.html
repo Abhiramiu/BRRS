@@ -1013,6 +1013,12 @@ PURPOSE		: BRRS_M_CA2REPORT
 			$("#resultModal").modal("hide");
 			$('#loader').modal('hide');
 
+			// After a successful RESUB modification, OK takes the user to the Resubmission List
+			if (window.resubRedirectUrl) {
+				window.location.href = window.resubRedirectUrl;
+				return;
+			}
+
 			// Reload the page after a short delay to ensure the modal animation completes smoothly.
 			setTimeout(function () {
 				location.reload();
@@ -1021,6 +1027,22 @@ PURPOSE		: BRRS_M_CA2REPORT
 
 
 		function fileuploads(btn) {
+			const type = btn.getAttribute("data-type");
+			// Resubmission: ask whether to only modify this version or regenerate a new one
+			if (type && type.toUpperCase() === 'RESUB') {
+				window._liqgapResubBtn = btn;
+				$("#resubConfirmModal").modal("show");
+				return;
+			}
+			submitLiqgapForm(btn, null);
+		}
+
+		function confirmResub(entry) {
+			$("#resubConfirmModal").modal("hide");
+			submitLiqgapForm(window._liqgapResubBtn, entry);
+		}
+
+		function submitLiqgapForm(btn, entry) {
 			const asondate = btn.getAttribute("data-todate");
 			const type = btn.getAttribute("data-type");
 
@@ -1047,6 +1069,10 @@ PURPOSE		: BRRS_M_CA2REPORT
 				const formData = new FormData();
 				formData.append("asondate", asondate);
 				formData.append("type", type);
+				formData.append("version", btn.getAttribute("data-version") || "");
+				if (entry) {
+					formData.append("entry", entry);   // YES = Modify only, NO = Regenerate
+				}
 
 				$('#fileupload').find(':input').each(function () {
 					const name = $(this).attr('name');
@@ -1095,6 +1121,17 @@ PURPOSE		: BRRS_M_CA2REPORT
 					success: function (msg) {
 						$("#resultModalLabel").text("BRRS");
 						$("#resultModalBody").text(msg || "Modified successfully — pending Checker approval.");
+						if (type === 'RESUB' && entry === 'NO') {
+							// Regenerate: land on the Resubmission list to see the new version
+							// (also covers the modal being dismissed otherwise)
+							window.resubRedirectUrl = resubListUrl;
+							$("#resultModal").one("hidden.bs.modal", function () {
+								window.location.href = resubListUrl;
+							});
+						} else if (type === 'RESUB') {
+							// Modify only: stay on this version (OK reloads the page)
+							window.resubRedirectUrl = null;
+						}
 						$("#resultModal").modal("show");
 					},
 					error: function (jqXHR) {
@@ -1122,6 +1159,7 @@ PURPOSE		: BRRS_M_CA2REPORT
 	<script th:inline="javascript">
 		/*<![CDATA[*/
 		const reportId = /*[[${reportid}]]*/ null;
+		const resubListUrl = /*[[@{/Resubmission(rptcode=${reportid})}]]*/ '';
 		/*]]>*/
 	</script>
 
@@ -1263,7 +1301,7 @@ PURPOSE		: BRRS_M_CA2REPORT
 
 						<!-- Modify -->
 						<button class="custom-tab-btn" onclick="showmodify(this);" title="Click to EDIT Records"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary' and (type != 'RESUB' or isLatestVersion == true)}"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit"
 							id="addRecord">Modify</button>
 
@@ -3163,7 +3201,7 @@ PURPOSE		: BRRS_M_CA2REPORT
 									<div style="text-align: center;  background-color: white">
 
 										<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-											form="fileupload" th:attr="data-todate=${asondate}"
+											form="fileupload" th:attr="data-todate=${asondate}, data-type=${type}, data-version=${version != null ? version : ''}"
 											onclick="fileuploads(this);" style="display: none;">Submit</button>
 									</div>
 							</form>
@@ -3326,6 +3364,23 @@ PURPOSE		: BRRS_M_CA2REPORT
 	</div>
 
 
+
+	<!-- Resubmission: Modify / Regenerate choice -->
+	<div class="modal fade" id="resubConfirmModal" data-backdrop="static">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="menu-title-header">
+					<div class="modal-title" style="text-align: center; color: white;">BRRS</div>
+				</div>
+				<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+					<p>Would you like to make further modifications?</p>
+					<button type="button" class="custom-tab-btn" onclick="confirmResub('YES')">Modify</button>
+					<button type="button" class="custom-tab-btn" onclick="confirmResub('NO')">Regenerate</button>
+					<button type="button" class="custom-tab-btn" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
+				</div>
+			</div>
+		</div>
+	</div>
 
 	<!-- Custom Alert/Result Modal (Matches your existing style) For Modify in Summary -->
 	<div class="modal fade" id="resultModal">

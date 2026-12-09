@@ -899,39 +899,48 @@ public class BRRS_ReportsController {
 	private BRRS_M_LIQGAP_ReportService brrs_m_liqgap_reportservice;
 
 	@RequestMapping(value = "/LIQGAPupdateAll", method = { RequestMethod.GET, RequestMethod.POST })
-	@ResponseBody
-	public ResponseEntity<String> updateAllReports(
-			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
-			@ModelAttribute BRRS_M_LIQGAP_ReportService.M_LIQGAP_Manual_Summary_Entity request1,
-			HttpServletRequest req) {
-		try {
-			String userid = (String) req.getSession().getAttribute("USERID");
-			String role = userProfileRep.getUserRole(userid);
+@ResponseBody
+public ResponseEntity<String> updateAllReports(
+		@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+		@RequestParam(value = "type", required = false) String type,
+		@RequestParam(value = "version", required = false) String version,
+		@RequestParam(value = "entry", required = false) String entry,
+		@ModelAttribute BRRS_M_LIQGAP_ReportService.M_LIQGAP_Manual_Summary_Entity request1,
+		HttpServletRequest req) {
+	try {
+		String userid = (String) req.getSession().getAttribute("USERID");
+		String role = userProfileRep.getUserRole(userid);
 
-			// MAN / ADMIN allowed - a Manager acts as both Maker and Checker
-			if (!isMaker(role)) {
-				return ResponseEntity.status(HttpStatus.FORBIDDEN)
-						.body("Only Maker (or MAN/ADMIN) can submit M_LIQGAP modifications. Current role: " + role);
-			}
-
-			if (asondate == null) {
-				return ResponseEntity.badRequest().body("asondate is required.");
-			}
-
-			System.out.println("Came to LIQGAPupdateAll (MAKER) for date: " + asondate);
-			request1.setReportDate(asondate);
-
-			boolean submitted = brrs_m_liqgap_reportservice.updateReport(request1);
-
-			if (!submitted) {
-				return ResponseEntity.ok("No changes detected — nothing sent for Checker approval.");
-			}
-			return ResponseEntity.ok("Modified successfully — pending Checker approval.");
-		} catch (Exception e) {
-			e.printStackTrace();
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
+		// MAN / ADMIN allowed - a Manager acts as both Maker and Checker
+		if (!isMaker(role)) {
+			return ResponseEntity.status(HttpStatus.FORBIDDEN)
+					.body("Only Maker (or MAN/ADMIN) can submit M_LIQGAP modifications. Current role: " + role);
 		}
+
+		if (asondate == null) {
+			return ResponseEntity.badRequest().body("asondate is required.");
+		}
+
+		// Resubmission: only the latest version of the report date may be modified
+		if ("RESUB".equalsIgnoreCase(type)) {
+			ResponseEntity<?> result = brrs_m_liqgap_reportservice.updateResubReport(asondate, version, entry, req);
+			return ResponseEntity.status(result.getStatusCode()).body(String.valueOf(result.getBody()));
+		}
+
+		System.out.println("Came to LIQGAPupdateAll (MAKER) for date: " + asondate);
+		request1.setReportDate(asondate);
+
+		boolean submitted = brrs_m_liqgap_reportservice.updateReport(request1);
+
+		if (!submitted) {
+			return ResponseEntity.ok("No changes detected — nothing sent for Checker approval.");
+		}
+		return ResponseEntity.ok("Modified successfully — pending Checker approval.");
+	} catch (Exception e) {
+		e.printStackTrace();
+		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
 	}
+}
 
 	@RequestMapping(value = "/verifyAuditLIQGAP", method = { RequestMethod.GET, RequestMethod.POST })
 	@ResponseBody
@@ -4875,6 +4884,10 @@ public class BRRS_ReportsController {
 
 			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
 
+			@RequestParam(value = "version", required = false) String version,
+
+			@RequestParam(value = "entry", required = false, defaultValue = "YES") String entry,
+
 			@ModelAttribute BRRS_M_SRWA_12E_ReportService.M_SRWA_12E_LTV_Resub_Summary_Entity request,
 
 			HttpServletRequest req) {
@@ -4901,9 +4914,17 @@ public class BRRS_ReportsController {
 			// 2️⃣ CALL YOUR SERVICE
 			// =====================================================
 
-			M_SRWA_12Eservice.updateResubReport(request);
+			// Maker gate (MAN/ADMIN allowed as dual-role), same as the other maker endpoints
+			String userid = (String) req.getSession().getAttribute("USERID");
+			String role = userProfileRep.getUserRole(userid);
+			if (!isMaker(role)) {
+				return ResponseEntity.status(HttpStatus.FORBIDDEN)
+						.body("Only Maker (or MAN/ADMIN) can submit M_SRWA_12E resubmissions. Current role: " + role);
+			}
 
-			return ResponseEntity.ok("Resubmission Updated Successfully");
+			ResponseEntity<?> result = M_SRWA_12Eservice.updateResubReport(request, version, entry);
+
+			return ResponseEntity.status(result.getStatusCode()).body(String.valueOf(result.getBody()));
 
 		} catch (Exception e) {
 
@@ -5830,6 +5851,67 @@ public ResponseEntity<String> updateReportReSubAll(
 	}
 
 	// Resubmission (entry: YES = Modify only, NO = Regenerate). The Maker-Checker endpoint above is not touched.
+	// ---------------------------------------------------------------
+	// M_DEP3 - monthly FCY spread screen (Buy = Mid - spread, Sell = Mid + spread)
+	// Maker and Checker (and MAN/ADMIN) can open and save; there is no approval step.
+	// ---------------------------------------------------------------
+	@RequestMapping(value = "/MDEP3Spread", method = RequestMethod.GET)
+	public ModelAndView mdep3SpreadPage(HttpServletRequest req) {
+		String userid = (String) req.getSession().getAttribute("USERID");
+		String role = userid != null ? userProfileRep.getUserRole(userid) : null;
+
+		// Rendered by the M_DEP3 page itself (displaymode = spread)
+		ModelAndView mv = new ModelAndView("BRRS/M_DEP3");
+		mv.addObject("displaymode", "spread");
+		mv.addObject("reportid", "M_DEP3");
+		mv.addObject("asondate", "");
+		mv.addObject("currencies", BRRS_M_DEP3_ReportService.DEP3_SPREAD_CURRENCIES);
+		mv.addObject("canSave", isMaker(role) || isChecker(role));
+		mv.addObject("role", role);
+		return mv;
+	}
+
+	@RequestMapping(value = "/MDEP3SpreadData", method = RequestMethod.GET)
+	@ResponseBody
+	public ResponseEntity<?> mdep3SpreadData(@RequestParam("month") String month) {
+		try {
+			return ResponseEntity.ok(BRRS_M_DEP3_reportservice.getDep3Spreads(BRRS_M_DEP3_reportservice.dep3SpreadMonthEnd(month)));
+		} catch (IllegalArgumentException e) {
+			return ResponseEntity.badRequest().body(e.getMessage());
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Could not load spreads: " + e.getMessage());
+		}
+	}
+
+	@RequestMapping(value = "/MDEP3SpreadSave", method = RequestMethod.POST)
+	@ResponseBody
+	public ResponseEntity<String> mdep3SpreadSave(@RequestParam("month") String month,
+			@RequestParam Map<String, String> params, HttpServletRequest req) {
+		try {
+			String userid = (String) req.getSession().getAttribute("USERID");
+			String role = userid != null ? userProfileRep.getUserRole(userid) : null;
+
+			if (!(isMaker(role) || isChecker(role))) {
+				return ResponseEntity.status(HttpStatus.FORBIDDEN)
+						.body("Only Maker or Checker can change M_DEP3 spreads. Current role: " + role);
+			}
+
+			java.util.Map<String, String> spreads = new java.util.LinkedHashMap<>();
+			for (String ccy : BRRS_M_DEP3_ReportService.DEP3_SPREAD_CURRENCIES) {
+				spreads.put(ccy, params.get("spread_" + ccy));
+			}
+
+			BRRS_M_DEP3_reportservice.saveDep3Spreads(BRRS_M_DEP3_reportservice.dep3SpreadMonthEnd(month), spreads, userid);
+			return ResponseEntity.ok("Spreads saved. Re-run the M_DEP3 report for this month to apply them.");
+		} catch (IllegalArgumentException e) {
+			return ResponseEntity.badRequest().body(e.getMessage());
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Save failed: " + e.getMessage());
+		}
+	}
+
 	@RequestMapping(value = "/UpdateMDEP3ReSub", method = { RequestMethod.GET, RequestMethod.POST })
 	@ResponseBody
 	public ResponseEntity<String> updateDEP3ReSub(

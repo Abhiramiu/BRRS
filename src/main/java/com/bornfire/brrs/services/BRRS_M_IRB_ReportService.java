@@ -651,6 +651,24 @@ public class BRRS_M_IRB_ReportService {
 		System.out.println("Role: " + role);
 		
 
+		// Modify is allowed only on the highest version of the report date.
+		// Non-RESUB screens are not version-restricted.
+		boolean isLatestVersion = true;
+		if ("RESUB".equalsIgnoreCase(type)) {
+			try {
+				BigDecimal highestVersion = getMaxVersionAcrossTables1(dateformat.parse(todate));
+				if (highestVersion == null) {
+					isLatestVersion = (version == null);
+				} else {
+					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+				}
+			} catch (ParseException e) {
+				e.printStackTrace();
+				isLatestVersion = false; // unreadable date: keep the screen read-only
+			}
+		}
+		mv.addObject("isLatestVersion", isLatestVersion);
+
 		if (type.equals("ARCHIVAL") & version != null) {
 			System.out.println(type);
 			List<M_IRB_Archival_Summary_Entity> T1Master = new ArrayList<M_IRB_Archival_Summary_Entity>();
@@ -1104,6 +1122,14 @@ public class BRRS_M_IRB_ReportService {
 		return cached;
 	}
 
+	// Highest REPORT_VERSION of a reporting date. Every M_IRB version lives in the ARCHIVAL summary
+	// table (there is no separate RESUB table). NULL versions (base rows) are ignored by MAX;
+	// returns NULL when the date has no version yet.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		String sql = "SELECT MAX(REPORT_VERSION) FROM " + IRB_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+		return jdbcTemplate.queryForObject(sql, BigDecimal.class, reportDate);
+	}
+
 	public String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 		String sql = "SELECT CASE WHEN ? = MAX(REPORT_VERSION) THEN 'YES' ELSE 'NO' END AS is_highest "
 				+ "FROM BRRS_M_IRB_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
@@ -1199,15 +1225,25 @@ public class BRRS_M_IRB_ReportService {
 						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
 			}
 
-			BigDecimal maxVer = jdbcTemplate.queryForObject(
-					"SELECT MAX(REPORT_VERSION) FROM " + IRB_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
-					BigDecimal.class, sqlDate);
+			// Latest-version guard (backend enforcement of the Modify rule): lock the archival rows of this
+			// date so a concurrent modify / regenerate of the same date waits, then re-read the highest version.
+			jdbcTemplate.query("SELECT REPORT_DATE FROM " + IRB_ARCH_SUM
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), sqlDate);
+
+			BigDecimal maxVer = getMaxVersionAcrossTables1(sqlDate);
 			if (maxVer == null) {
 				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No archived report found for " + reportDate);
 			}
-			BigDecimal ver = (version != null && !version.trim().isEmpty() && !"null".equalsIgnoreCase(version.trim()))
-					? new BigDecimal(version.trim())
-					: maxVer;
+			// The version the screen was opened on must be sent - it is never assumed to be the latest.
+			if (version == null || version.trim().isEmpty() || "null".equalsIgnoreCase(version.trim())) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report version is required.");
+			}
+			BigDecimal ver;
+			try {
+				ver = new BigDecimal(version.trim());
+			} catch (NumberFormatException nfe) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid report version.");
+			}
 			if (ver.compareTo(maxVer) != 0) {
 				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 						.body("Only the highest report version can be modified.");

@@ -744,8 +744,13 @@ PURPOSE		: BRRSREPORT
 			$(".Show_input").not(".nonEditable").removeAttr("readonly").removeAttr("disabled");
 
 			// ===== GROUP 1 =====
+			// Rates for rows 11-15 come from the procedure (MCBL mid +/- monthly spread), so only row 16 rates are typed
 			let rows1 = [11, 12, 13, 14, 15, 16];
-			let fields1 = ["ex_rate_buy", "ex_rate_sell", "notice_0to31", "notice_32to88", "cer_of_depo"];
+			let fields1 = ["notice_0to31", "notice_32to88", "cer_of_depo"];
+			["ex_rate_buy", "ex_rate_sell"].forEach(f => {
+				const selector = `#r16_${f}`;
+				if ($(selector).length) $(selector).css("background-color", "#FFF59D");
+			});
 
 			rows1.forEach(r => {
 				fields1.forEach(f => {
@@ -913,7 +918,8 @@ PURPOSE		: BRRSREPORT
 		function calculater17Totals() { calculateRowTotal(17); }
 
 		function calculateExRateMid() {
-			const rows = [11, 12, 13, 14, 15, 16];
+			// rows 11-15: Mid is the MCBL rate from the procedure; only row 16 is still (buy + sell) / 2
+			const rows = [16];
 
 			rows.forEach(r => {
 				const buy = parseNum(`#r${r}_ex_rate_buy`);
@@ -931,7 +937,8 @@ PURPOSE		: BRRSREPORT
 		}
 
 		function calculateAveragePula() {
-			const rows = [11, 12, 13, 14, 15, 16];
+			// rows 11-15: Average [T] = (last month S + this month S) / 2 from the procedure; only row 16 stays total x mid
+			const rows = [16];
 
 			rows.forEach(r => {
 				const total = parseNum(`#r${r}_total`);
@@ -1347,7 +1354,7 @@ PURPOSE		: BRRSREPORT
 
 						<!-- Modify -->
 						<button class="custom-tab-btn" onclick="showmodify(this);" title="Click to EDIT Records"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary'}"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary' and (type != 'RESUB' or isLatestVersion == true)}"
 							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit"
 							id="addRecord">Modify</button>
 
@@ -1471,7 +1478,7 @@ PURPOSE		: BRRSREPORT
 											<td th:text="${reportsummary.r11_foreign_curr_acc_by_curr}"
 												style="text-align: left; width: 200px;"></td>
 											<td id="R11" style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r11_ex_rate_buy != null ? #numbers.formatDecimal(reportsummary.r11_ex_rate_buy, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r11_ex_rate_buy" name="r11_ex_rate_buy"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1489,7 +1496,7 @@ PURPOSE		: BRRSREPORT
 													readonly />
 											</td>
 											<td id="R11" style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r11_ex_rate_sell != null ? #numbers.formatDecimal(reportsummary.r11_ex_rate_sell, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r11_ex_rate_sell" name="r11_ex_rate_sell"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1590,7 +1597,7 @@ PURPOSE		: BRRSREPORT
 												style="text-align: left; width: 200px;"></td>
 											<td id="r12_buy"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r12_ex_rate_buy != null ? #numbers.formatDecimal(reportsummary.r12_ex_rate_buy, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r12_ex_rate_buy" name="r12_ex_rate_buy"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1609,7 +1616,7 @@ PURPOSE		: BRRSREPORT
 											</td>
 											<td id="r12_sell"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r12_ex_rate_sell != null ? #numbers.formatDecimal(reportsummary.r12_ex_rate_sell, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r12_ex_rate_sell" name="r12_ex_rate_sell"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1714,7 +1721,7 @@ PURPOSE		: BRRSREPORT
 												style="text-align: left; width: 200px;"></td>
 											<td id="r13_buy"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r13_ex_rate_buy != null ? #numbers.formatDecimal(reportsummary.r13_ex_rate_buy, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r13_ex_rate_buy" name="r13_ex_rate_buy"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1733,7 +1740,7 @@ PURPOSE		: BRRSREPORT
 											</td>
 											<td id="r13_sell"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r13_ex_rate_sell != null ? #numbers.formatDecimal(reportsummary.r13_ex_rate_sell, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r13_ex_rate_sell" name="r13_ex_rate_sell"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1838,7 +1845,7 @@ PURPOSE		: BRRSREPORT
 												style="text-align: left; width: 200px;"></td>
 											<td id="r14_buy"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r14_ex_rate_buy != null ? #numbers.formatDecimal(reportsummary.r14_ex_rate_buy, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r14_ex_rate_buy" name="r14_ex_rate_buy"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1857,7 +1864,7 @@ PURPOSE		: BRRSREPORT
 											</td>
 											<td id="r14_sell"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r14_ex_rate_sell != null ? #numbers.formatDecimal(reportsummary.r14_ex_rate_sell, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r14_ex_rate_sell" name="r14_ex_rate_sell"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1962,7 +1969,7 @@ PURPOSE		: BRRSREPORT
 												style="text-align: left; width: 200px;"></td>
 											<td id="r15_buy"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r15_ex_rate_buy != null ? #numbers.formatDecimal(reportsummary.r15_ex_rate_buy, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r15_ex_rate_buy" name="r15_ex_rate_buy"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -1981,7 +1988,7 @@ PURPOSE		: BRRSREPORT
 											</td>
 											<td id="r15_sell"
 												style="text-align: right; width: 200px; padding-left: 10px;">
-												<input class="display-input Show_input " type="text"
+												<input class="display-input Show_input nonEditable" type="text"
 													th:value="${reportsummary.r15_ex_rate_sell != null ? #numbers.formatDecimal(reportsummary.r15_ex_rate_sell, 1, 'COMMA', 4, 'POINT') : '0.0000'}"
 													id="r15_ex_rate_sell" name="r15_ex_rate_sell"
 													style="background-color: #FFFFFF; width: 180px; margin-left: 10px; height: 28px; border-color: transparent; text-align: right;"
@@ -2853,6 +2860,133 @@ PURPOSE		: BRRSREPORT
 
 		<!-- ------------------- -->
 		<!--  DETAIL -->
+		<!-- ================= FCY SPREAD (Buy = Mid - spread, Sell = Mid + spread) ================= -->
+		<div th:if="${displaymode == 'spread'}">
+			<style>
+				.spread-wrap { max-width: 640px; margin: 24px auto; }
+				.spread-table th, .spread-table td { vertical-align: middle; }
+				.spread-input { text-align: right; max-width: 180px; margin-left: auto; }
+				.spread-msg { min-height: 24px; }
+			</style>
+
+			<div class="spread-wrap">
+				<h5>Foreign Currency Spread</h5>
+				<p class="text-muted">
+					Enter the spread for each currency for the month. The report shows
+					Buy = Mid &minus; spread and Sell = Mid + spread, to 4 decimals.
+					Mid is taken from the month-end MCBL rate. Re-run the M-DEP3 report for the
+					month after saving.
+				</p>
+
+				<div class="form-group row">
+					<label for="spreadMonth" class="col-sm-4 col-form-label">Month</label>
+					<div class="col-sm-8">
+						<input type="month" id="spreadMonth" class="form-control" />
+					</div>
+				</div>
+
+				<table class="table table-bordered spread-table">
+					<thead>
+						<tr>
+							<th>Currency</th>
+							<th class="text-right">Spread</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr th:each="ccy : ${currencies}">
+							<td th:text="${ccy}"></td>
+							<td>
+								<input type="text" inputmode="decimal" class="form-control spread-input"
+									th:attr="data-ccy=${ccy}" placeholder="0.0000" th:disabled="${!canSave}" />
+							</td>
+						</tr>
+					</tbody>
+				</table>
+
+				<div class="spread-msg" id="spreadMsg"></div>
+
+				<div th:if="${canSave}" style="text-align: right;">
+					<button type="button" class="custom-tab-btn" id="spreadSave">Save</button>
+				</div>
+				<div th:unless="${canSave}" class="text-muted">
+					You do not have permission to change spreads. Values are shown read-only.
+				</div>
+			</div>
+
+			<script th:inline="javascript">
+				const SPREAD_DATA_URL = /*[[@{/Reports/MDEP3SpreadData}]]*/ '/Reports/MDEP3SpreadData';
+				const SPREAD_SAVE_URL = /*[[@{/Reports/MDEP3SpreadSave}]]*/ '/Reports/MDEP3SpreadSave';
+
+				function spreadShowMsg(text, ok) {
+					$('#spreadMsg').text(text || '').css('color', ok ? '#1b7f3b' : '#b3261e');
+				}
+
+				function loadSpreads() {
+					const month = $('#spreadMonth').val();
+					$('.spread-input').val('');
+					spreadShowMsg('');
+					if (!month) return;
+
+					$.ajax({
+						url: SPREAD_DATA_URL,
+						type: 'GET',
+						data: { month: month },
+						success: function (data) {
+							$('.spread-input').each(function () {
+								const v = data[$(this).data('ccy')];
+								$(this).val(v === null || v === undefined ? '' : Number(v).toFixed(4));
+							});
+						},
+						error: function (xhr) {
+							spreadShowMsg(xhr.responseText || 'Could not load spreads.', false);
+						}
+					});
+				}
+
+				function saveSpreads() {
+					const month = $('#spreadMonth').val();
+					if (!month) {
+						spreadShowMsg('Select a month first.', false);
+						return;
+					}
+
+					const payload = { month: month };
+					$('.spread-input').each(function () {
+						payload['spread_' + $(this).data('ccy')] = $(this).val();
+					});
+
+					$('#spreadSave').prop('disabled', true);
+					$.ajax({
+						url: SPREAD_SAVE_URL,
+						type: 'POST',
+						data: payload,
+						success: function (msg) {
+							spreadShowMsg(msg, true);
+							loadSpreads();
+						},
+						error: function (xhr) {
+							spreadShowMsg(xhr.responseText || 'Save failed.', false);
+						},
+						complete: function () {
+							$('#spreadSave').prop('disabled', false);
+						}
+					});
+				}
+
+				$(document).ready(function () {
+					// default to the previous month: the report being prepared is for a closed month
+					const d = new Date();
+					d.setDate(1);
+					d.setMonth(d.getMonth() - 1);
+					$('#spreadMonth').val(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+
+					$('#spreadMonth').on('change', loadSpreads);
+					$('#spreadSave').on('click', saveSpreads);
+					loadSpreads();
+				});
+			</script>
+		</div>
+
 		<div th:if="${displaymode == 'Details'}">
 			<div class="row">
 				<div class="col-sm-12" style="max-height: 90vh;">

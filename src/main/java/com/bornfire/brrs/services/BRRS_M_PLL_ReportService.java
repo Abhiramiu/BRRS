@@ -917,6 +917,30 @@ public class BRRS_M_PLL_ReportService {
 						cell6.setCellStyle(textStyle);
 					}
 
+					// R70 - Should be zero (template B73 = B64 - B71)
+					// B71 = M-SFinP1 14(a) Specific impairments (month-end), derived as R64 - R70
+					// B73 = R64 TOTAL - M-SFinP1 Specific impairments
+					if (record.getR70_provi_loan_loss() != null) {
+						// Row 71 (index 70) - replaces the external-link formula in the template
+						if (record.getR64_provi_loan_loss() != null) {
+							row = sheet.getRow(70);
+							if (row == null) {
+								row = sheet.createRow(70);
+							}
+							cell6 = row.createCell(1);
+							cell6.setCellValue(record.getR64_provi_loan_loss().subtract(record.getR70_provi_loan_loss()).doubleValue());
+							cell6.setCellStyle(numberStyle);
+						}
+						// Row 73 (index 72) - "Should be zero"
+						row = sheet.getRow(72);
+						if (row == null) {
+							row = sheet.createRow(72);
+						}
+						cell6 = row.createCell(1);
+						cell6.setCellValue(record.getR70_provi_loan_loss().doubleValue());
+						cell6.setCellStyle(numberStyle);
+					}
+
 				}
 				workbook.getCreationHelper().createFormulaEvaluator().evaluateAll();
 			} else {
@@ -1773,6 +1797,30 @@ public class BRRS_M_PLL_ReportService {
 						cell6.setCellStyle(textStyle);
 					}
 
+					// R70 - Should be zero (template B73 = B64 - B71)
+					// B71 = M-SFinP1 14(a) Specific impairments (month-end), derived as R64 - R70
+					// B73 = R64 TOTAL - M-SFinP1 Specific impairments
+					if (record.getR70_provi_loan_loss() != null) {
+						// Row 71 (index 70) - replaces the external-link formula in the template
+						if (record.getR64_provi_loan_loss() != null) {
+							row = sheet.getRow(70);
+							if (row == null) {
+								row = sheet.createRow(70);
+							}
+							cell6 = row.createCell(1);
+							cell6.setCellValue(record.getR64_provi_loan_loss().subtract(record.getR70_provi_loan_loss()).doubleValue());
+							cell6.setCellStyle(numberStyle);
+						}
+						// Row 73 (index 72) - "Should be zero"
+						row = sheet.getRow(72);
+						if (row == null) {
+							row = sheet.createRow(72);
+						}
+						cell6 = row.createCell(1);
+						cell6.setCellValue(record.getR70_provi_loan_loss().doubleValue());
+						cell6.setCellStyle(numberStyle);
+					}
+
 				}
 				workbook.getCreationHelper().createFormulaEvaluator().evaluateAll();
 			} else {
@@ -2354,6 +2402,8 @@ public class BRRS_M_PLL_ReportService {
 	private BigDecimal r63_provi_loan_loss;
 	private String r64_provi_ins_sec;
 	private BigDecimal r64_provi_loan_loss;
+	private String r70_provi_ins_sec;
+	private BigDecimal r70_provi_loan_loss;
 
 		@Temporal(TemporalType.DATE)
 		@DateTimeFormat(pattern = "dd/MM/yyyy")
@@ -3229,6 +3279,22 @@ public class BRRS_M_PLL_ReportService {
 
 		public void setR64_provi_loan_loss(BigDecimal r64_provi_loan_loss) {
 			this.r64_provi_loan_loss = r64_provi_loan_loss;
+		}
+
+		public String getR70_provi_ins_sec() {
+			return r70_provi_ins_sec;
+		}
+
+		public void setR70_provi_ins_sec(String r70_provi_ins_sec) {
+			this.r70_provi_ins_sec = r70_provi_ins_sec;
+		}
+
+		public BigDecimal getR70_provi_loan_loss() {
+			return r70_provi_loan_loss;
+		}
+
+		public void setR70_provi_loan_loss(BigDecimal r70_provi_loan_loss) {
+			this.r70_provi_loan_loss = r70_provi_loan_loss;
 		}
 
 		public Date getReport_date() {
@@ -3674,6 +3740,8 @@ public class BRRS_M_PLL_ReportService {
 	private BigDecimal r63_provi_loan_loss;
 	private String r64_provi_ins_sec;
 	private BigDecimal r64_provi_loan_loss;
+	private String r70_provi_ins_sec;
+	private BigDecimal r70_provi_loan_loss;
 
 		@Temporal(TemporalType.DATE)
 		@DateTimeFormat(pattern = "dd/MM/yyyy")
@@ -4549,6 +4617,22 @@ public class BRRS_M_PLL_ReportService {
 
 		public void setR64_provi_loan_loss(BigDecimal r64_provi_loan_loss) {
 			this.r64_provi_loan_loss = r64_provi_loan_loss;
+		}
+
+		public String getR70_provi_ins_sec() {
+			return r70_provi_ins_sec;
+		}
+
+		public void setR70_provi_ins_sec(String r70_provi_ins_sec) {
+			this.r70_provi_ins_sec = r70_provi_ins_sec;
+		}
+
+		public BigDecimal getR70_provi_loan_loss() {
+			return r70_provi_loan_loss;
+		}
+
+		public void setR70_provi_loan_loss(BigDecimal r70_provi_loan_loss) {
+			this.r70_provi_loan_loss = r70_provi_loan_loss;
 		}
 
 		public Date getReport_date() {
@@ -4996,6 +5080,8 @@ public class BRRS_M_PLL_ReportService {
 			obj.setR63_provi_loan_loss(rs.getBigDecimal("r63_provi_loan_loss"));
 			obj.setR64_provi_ins_sec(rs.getString("r64_provi_ins_sec"));
 			obj.setR64_provi_loan_loss(rs.getBigDecimal("r64_provi_loan_loss"));
+			obj.setR70_provi_ins_sec(rs.getString("r70_provi_ins_sec"));
+			obj.setR70_provi_loan_loss(rs.getBigDecimal("r70_provi_loan_loss"));
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
 			obj.setReport_frequency(rs.getString("report_frequency"));
@@ -5156,6 +5242,8 @@ public class BRRS_M_PLL_ReportService {
 			obj.setR63_provi_loan_loss(rs.getBigDecimal("r63_provi_loan_loss"));
 			obj.setR64_provi_ins_sec(rs.getString("r64_provi_ins_sec"));
 			obj.setR64_provi_loan_loss(rs.getBigDecimal("r64_provi_loan_loss"));
+			obj.setR70_provi_ins_sec(rs.getString("r70_provi_ins_sec"));
+			obj.setR70_provi_loan_loss(rs.getBigDecimal("r70_provi_loan_loss"));
 			obj.setReport_date(rs.getDate("report_date"));
 			obj.setReport_version(rs.getBigDecimal("report_version"));
 			obj.setReport_frequency(rs.getString("report_frequency"));

@@ -128,6 +128,19 @@ public class BRRS_M_GMIRT_ReportService {
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
 
+			// Modify is allowed only on the highest version of the report date.
+			// Non-RESUB screens are not version-restricted.
+			boolean isLatestVersion = true;
+			if ("RESUB".equalsIgnoreCase(type)) {
+				BigDecimal highestVersion = getMaxVersionAcrossTables1(d1);
+				if (highestVersion == null) {
+					isLatestVersion = (version == null);
+				} else {
+					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
+				}
+			}
+			mv.addObject("isLatestVersion", isLatestVersion);
+
 			// ---------- CASE 1: ARCHIVAL ----------
 			if (type.equals("ARCHIVAL") & version != null) {
 
@@ -446,15 +459,39 @@ public class BRRS_M_GMIRT_ReportService {
 	// ------------------------------
 	// Method to perform resubmission update for M_GMIRT report
 	// ------------------------------
+	@Transactional
 	public void updateResubReport(M_GMIRT_RESUB_Summary_Entity updatedEntity) {
 
 		Date reportDate = updatedEntity.getReport_date();
+
+		if (reportDate == null) {
+			throw new RuntimeException("Report date cannot be null");
+		}
+
+		// ----------------------------------------------------
+		// 0️⃣ LATEST-VERSION GUARD (backend enforcement of the Modify rule)
+		// ----------------------------------------------------
+		// The version the user opened must still be the highest version of this REPORT_DATE.
+		// Rows of the date are locked first so a concurrent regeneration waits, then is rejected.
+		BigDecimal requestedVersion = updatedEntity.getReport_version();
+
+		jdbcTemplate.query("SELECT REPORT_DATE FROM " + GM_ARCH_SUM
+				+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), reportDate);
+
+		BigDecimal highestVersion = getMaxVersionAcrossTables1(reportDate);
+		boolean isLatestVersion = (highestVersion != null && requestedVersion != null
+				&& requestedVersion.compareTo(highestVersion) == 0);
+		if (!isLatestVersion) {
+			throw new RuntimeException("Modification rejected: version " + requestedVersion + " of " + reportDate
+					+ " is not the latest version (latest = " + highestVersion + ")");
+		}
 
 		// ----------------------------------------------------
 		// 1️⃣ GET CURRENT VERSION FROM RESUB TABLE
 		// ----------------------------------------------------
 
-		BigDecimal maxResubVer = findMaxVersion(reportDate);
+		// New version continues from the highest version in ARCHIVAL or RESUB, not RESUB alone.
+		BigDecimal maxResubVer = highestVersion;
 
 		if (maxResubVer == null)
 			throw new RuntimeException("No record for: " + reportDate);
@@ -637,6 +674,16 @@ public class BRRS_M_GMIRT_ReportService {
 		gmSet(e, "R12_tot_cap_req", r9Tot.add(gmNum(e, "R10_tot_cap_req")).add(gmNum(e, "R11_tot_cap_req")));
 	}
 
+	// Highest REPORT_VERSION of a reporting date across the ARCHIVAL and RESUB summary tables.
+	// NULL versions (base rows) are ignored by MAX; returns NULL when the date has no version yet.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		String sql = "SELECT MAX(V) FROM ("
+				+ "SELECT REPORT_VERSION AS V FROM " + GM_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "UNION ALL "
+				+ "SELECT REPORT_VERSION AS V FROM BRRS_M_GMIRT_RESUB_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?))";
+		return jdbcTemplate.queryForObject(sql, BigDecimal.class, reportDate, reportDate);
+	}
+
 	public String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 		String sql = "SELECT CASE WHEN ? = MAX(REPORT_VERSION) THEN 'YES' ELSE 'NO' END AS is_highest "
 				+ "FROM BRRS_M_GMIRT_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
@@ -664,20 +711,28 @@ public class BRRS_M_GMIRT_ReportService {
 						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
 			}
 
-			BigDecimal maxVer = jdbcTemplate.queryForObject(
-					"SELECT MAX(REPORT_VERSION) FROM " + GM_ARCH_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
-					BigDecimal.class, sqlDate);
+			// Latest-version guard (backend enforcement of the Modify rule): lock the archival rows of this
+			// date so a concurrent modify / regenerate of the same date waits, then re-read the highest version.
+			jdbcTemplate.query("SELECT REPORT_DATE FROM " + GM_ARCH_SUM
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), sqlDate);
+
+			BigDecimal maxVer = getMaxVersionAcrossTables1(sqlDate);
 			if (maxVer == null) {
 				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No archived report found for " + reportDate);
 			}
+			// The version the screen was opened on must be sent - it is never assumed to be the latest.
 			BigDecimal ver = null;
-			if (version != null && !version.trim().isEmpty()) {
-				ver = new BigDecimal(version.trim());
-			} else if (updatedEntity.getReport_version() != null) {
-				ver = updatedEntity.getReport_version();
+			try {
+				if (version != null && !version.trim().isEmpty() && !"null".equalsIgnoreCase(version.trim())) {
+					ver = new BigDecimal(version.trim());
+				} else if (updatedEntity.getReport_version() != null) {
+					ver = updatedEntity.getReport_version();
+				}
+			} catch (NumberFormatException nfe) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid report version.");
 			}
 			if (ver == null) {
-				ver = maxVer;
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report version is required.");
 			}
 			if (ver.compareTo(maxVer) != 0) {
 				return ResponseEntity.status(HttpStatus.BAD_REQUEST)

@@ -53,6 +53,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -207,7 +208,7 @@ public class BRRS_M_SRWA_12E_ReportService {
 //✅ Fetch RESUB summary records by date and version
 	public List<M_SRWA_12E_LTV_Resub_Summary_Entity> getResubSummaryDataByDateAndVersion(Date report_date,
 			BigDecimal report_version) {
-		String sql = "SELECT * FROM BRRS_M_SRWA_12E_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+		String sql = "SELECT * FROM BRRS_M_SRWA_12E_RESUB_SUMMARYTABLE WHERE REPORT_DATE = ? AND NVL(TO_NUMBER(REPORT_VERSION), 1) = ?";
 		return jdbcTemplate.query(sql, new Object[] { report_date, report_version },
 				new M_SRWA_12E_LTV_Resub_Summary_EntityRowMapper());
 	}
@@ -224,6 +225,19 @@ public class BRRS_M_SRWA_12E_ReportService {
 		return jdbcTemplate.queryForObject(sql, new Object[] { date }, BigDecimal.class);
 	}
 
+//✅ Highest REPORT_VERSION of ONE report date across the archival summary and resub summary tables.
+//   TO_NUMBER keeps the UNION ALL valid when the two REPORT_VERSION columns have different datatypes;
+//   NULL versions are ignored by MAX; returns null when the date has no versioned row.
+	public BigDecimal getMaxVersionAcrossTables1(Date reportDate) {
+		String sql = "SELECT MAX(V) FROM ("
+				+ "SELECT TO_NUMBER(REPORT_VERSION) AS V FROM BRRS_M_SRWA_12E_ARCHIVALTABLE_SUMMARY "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NOT NULL "
+				+ "UNION ALL "
+				+ "SELECT TO_NUMBER(REPORT_VERSION) AS V FROM BRRS_M_SRWA_12E_RESUB_SUMMARYTABLE "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NOT NULL)";
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportDate, reportDate }, BigDecimal.class);
+	}
+
 //====================================
 //BRRS_M_SRWA_12E_LTV_Resub_Detail_Repo
 //====================================
@@ -238,7 +252,7 @@ public class BRRS_M_SRWA_12E_ReportService {
 //✅ Fetch RESUB detail records by date and version
 	public List<M_SRWA_12E_LTV_Resub_Detail_Entity> getResubDetailDataByDateAndVersion(Date report_date,
 			BigDecimal report_version) {
-		String sql = "SELECT * FROM BRRS_M_SRWA_12E_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND REPORT_VERSION = ?";
+		String sql = "SELECT * FROM BRRS_M_SRWA_12E_RESUB_DETAILTABLE WHERE REPORT_DATE = ? AND NVL(TO_NUMBER(REPORT_VERSION), 1) = ?";
 		return jdbcTemplate.query(sql, new Object[] { report_date, report_version },
 				new M_SRWA_12E_LTV_Resub_Detail_EntityRowMapper());
 	}
@@ -3984,6 +3998,16 @@ public class BRRS_M_SRWA_12E_ReportService {
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
 
+			// Modify is allowed only on the highest version of the report date.
+			// Non-RESUB screens are not version-restricted. Fails closed (read-only) on any doubt.
+			boolean isLatestVersion = true;
+			if ("RESUB".equalsIgnoreCase(type)) {
+				BigDecimal highestVersion = getMaxVersionAcrossTables1(d1);
+				isLatestVersion = (version != null && highestVersion != null
+						&& version.compareTo(highestVersion) == 0);
+			}
+			mv.addObject("isLatestVersion", isLatestVersion);
+
 			// ===========================================================
 			// SUMMARY SECTION
 			// ===========================================================
@@ -5027,6 +5051,371 @@ public class BRRS_M_SRWA_12E_ReportService {
 				.println("✅ Resubmission completed successfully for date: " + reportDate + ", version: " + newVersion);
 	}
 
+	// ========================================
+	// RESUBMISSION - MODIFY (entry = "YES")
+	// ========================================
+	// entry = "YES" -> Modify only: edit this version in place. No new version is created and
+	//                  REPORT_RESUBDATE is not touched.
+	// entry = "NO"  -> Regenerate: re-runs BRRS_M_SRWA_12E_SUMMARY_PROCEDURE and archives the result as the
+	//                  NEXT version (highest + 1) with REPORT_RESUBDATE = SYSDATE (see regenerateSrwa12E).
+	// Only the highest version of the report date can be modified; the check is repeated here on the
+	// server (the Modify button alone is not security). The rows of the date are locked (FOR UPDATE)
+	// before the highest version is re-read, so a concurrent modify / regenerate of the same date waits.
+	@Transactional
+	public ResponseEntity<?> updateResubReport(M_SRWA_12E_LTV_Resub_Summary_Entity updatedEntity, String version,
+			String entry) {
+		final String RESUB_TBL = "BRRS_M_SRWA_12E_RESUB_SUMMARYTABLE";
+		final String ARCH_TBL = "BRRS_M_SRWA_12E_ARCHIVALTABLE_SUMMARY";
+		try {
+			if (updatedEntity == null || updatedEntity.getReport_date() == null) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Report Date is required.");
+			}
+			if (version == null || version.trim().isEmpty()) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+						.body("Report version is required for resubmission.");
+			}
+
+			final Date reportDate = updatedEntity.getReport_date();
+			final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+			final BigDecimal ver = new BigDecimal(version.trim());
+
+			// Maker-Checker protection (same rule as M_GMIRT): no resubmission while a Maker change is pending
+			Integer pending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM BRRS_M_SRWA_12E_MOD_SUMMARYTABLE "
+					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'", Integer.class, sqlDate);
+			if (pending != null && pending > 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
+			}
+
+			// Latest-version guard: lock the rows of this date, then re-read the highest version
+			jdbcTemplate.query("SELECT REPORT_DATE FROM " + RESUB_TBL
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), sqlDate);
+			jdbcTemplate.query("SELECT REPORT_DATE FROM " + ARCH_TBL
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE", (rs, rowNum) -> rs.getDate(1), sqlDate);
+
+			BigDecimal maxVer = getMaxVersionAcrossTables1(sqlDate);
+			if (maxVer == null) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No report version found for " + reportDate);
+			}
+			if (ver.compareTo(maxVer) != 0) {
+				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+						.body("Only the highest report version can be modified.");
+			}
+
+			List<M_SRWA_12E_LTV_Resub_Summary_Entity> list = jdbcTemplate.query("SELECT * FROM " + RESUB_TBL
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND NVL(TO_NUMBER(REPORT_VERSION), 1) = ?",
+					new M_SRWA_12E_LTV_Resub_Summary_EntityRowMapper(), sqlDate, ver);
+			if (list.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND)
+						.body("Resubmission record for version " + ver.toPlainString() + " not found.");
+			}
+			M_SRWA_12E_LTV_Resub_Summary_Entity existing = list.get(0);
+			M_SRWA_12E_LTV_Resub_Summary_Entity oldcopy = new M_SRWA_12E_LTV_Resub_Summary_Entity();
+			BeanUtils.copyProperties(existing, oldcopy);
+
+			// Only the numeric report cells that really changed (numeric compare: 13 == 13.0000)
+			StringBuilder setBuilder = new StringBuilder();
+			List<Object> editArgs = new ArrayList<>();
+			for (Method getter : M_SRWA_12E_LTV_Resub_Summary_Entity.class.getMethods()) {
+				String name = getter.getName();
+				if (!name.matches("getR\\d+_.+") || getter.getParameterTypes().length != 0
+						|| getter.getReturnType() != BigDecimal.class) {
+					continue;
+				}
+				BigDecimal newValue = (BigDecimal) getter.invoke(updatedEntity);
+				BigDecimal oldValue = (BigDecimal) getter.invoke(existing);
+				if (newValue == null || (oldValue != null && oldValue.compareTo(newValue) == 0)) {
+					continue;
+				}
+				M_SRWA_12E_LTV_Resub_Summary_Entity.class.getMethod("set" + name.substring(3), BigDecimal.class)
+						.invoke(existing, newValue);
+				setBuilder.append(setBuilder.length() > 0 ? ", " : "").append(name.substring(3).toUpperCase())
+						.append(" = ?");
+				editArgs.add(newValue);
+			}
+			// Regenerate: edits are optional (a plain regenerate refreshes the computed cells)
+			if ("NO".equalsIgnoreCase(entry)) {
+				return regenerateSrwa12E(reportDate, ver, existing, oldcopy);
+			}
+
+			if (setBuilder.length() == 0) {
+				return ResponseEntity.ok("No changes were made.");
+			}
+
+			List<Object> args = new ArrayList<>(editArgs);
+			args.add(sqlDate);
+			args.add(ver);
+			String where = " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND NVL(TO_NUMBER(REPORT_VERSION), 1) = ?";
+
+			// Modify only: values change, REPORT_VERSION and REPORT_RESUBDATE are not part of the SET list
+			jdbcTemplate.update("UPDATE " + RESUB_TBL + " SET " + setBuilder + where, args.toArray());
+			// the same version is mirrored in the archival summary table (the old resubmission wrote both)
+			jdbcTemplate.update("UPDATE " + ARCH_TBL + " SET " + setBuilder + where, args.toArray());
+
+			String changes = auditService.getChanges(oldcopy, existing);
+			if (changes != null && !changes.isEmpty()) {
+				auditService.compareEntitiesmanual(oldcopy, existing, reportDate.toString(),
+						"M_SRWA_12E Resub Summary Screen", RESUB_TBL);
+			}
+			return ResponseEntity.ok("Record updated successfully!");
+
+		} catch (NumberFormatException e) {
+			return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid report version: " + version);
+		} catch (Exception e) {
+			e.printStackTrace();
+			try {
+				TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+			} catch (Exception ignore) {
+				// no active transaction
+			}
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Resubmission Update Failed: " + e.getMessage());
+		}
+	}
+
+	// ========================================
+	// RESUBMISSION - REGENERATE (entry = "NO")
+	// ========================================
+	// Same idea as M_DEP3 / M_GMIRT: run the report's summary procedure, then archive the result as the next
+	// version. What is specific to BRRS_M_SRWA_12E_SUMMARY_PROCEDURE (read from the supplied script):
+	//  - it DELETES the live summary rows of the report date and of the previous month end, then inserts ONE
+	//    fresh row for the date in which only R16 (performing exposure / non performing / specific provision /
+	//    total) is computed from BRRS_M_LA1_SUMMARYTABLE and BRRS_M_PD_MANUAL_SUMMARYTABLE; every other cell
+	//    is reset to 0 / ''. So the values of the version being resubmitted (plus the Maker's edits) are
+	//    restored on that row after the call, and only the R16 cells keep the freshly computed values.
+	//    The R16 cells are read-only on the screen, so Regenerate is what refreshes them.
+	//  - when a source table no longer holds the date (archived month) the stored R16 value of the version
+	//    is kept instead of being reset to 0 (same protection M_GMIRT applies to R9).
+	//  - it runs UPDATE ARCHIVALTABLE_SUMMARY SET REPORT_VERSION = '1' for the PREVIOUS month end, which
+	//    would collapse every resubmitted version of that month: those versions are snapshotted and restored.
+	//  - it COMMITs internally, so a rollback can no longer undo it: on a failure after the call the
+	//    temporary live row and any half-created new version are removed instead.
+	// Regenerate is refused while the live summary still holds the date or the previous month, because the
+	// procedure would delete those live rows.
+	private ResponseEntity<?> regenerateSrwa12E(Date reportDate, BigDecimal ver,
+			M_SRWA_12E_LTV_Resub_Summary_Entity snapshot, M_SRWA_12E_LTV_Resub_Summary_Entity oldcopy) {
+		final String LIVE = "BRRS_M_SRWA_12E_SUMMARYTABLE";
+		final String ARCH_TBL = "BRRS_M_SRWA_12E_ARCHIVALTABLE_SUMMARY";
+		final String RESUB_TBL = "BRRS_M_SRWA_12E_RESUB_SUMMARYTABLE";
+		final String ARCH_DTL = "BRRS_M_SRWA_12E_ARCHIVALTABLE_DETAIL";
+		final String RESUB_DTL = "BRRS_M_SRWA_12E_RESUB_DETAILTABLE";
+		final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+		final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
+
+		boolean procedureRan = false;
+		BigDecimal newVersion = null;
+		List<java.util.Map<String, Object>> prevMonthVersions = new ArrayList<>();
+		try {
+			// a) the procedure deletes live rows of this date and of the previous month end: refuse if any exist
+			Integer liveRows = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + LIVE
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) OR TRUNC(REPORT_DATE) = LAST_DAY(ADD_MONTHS(TRUNC(?), -1))",
+					Integer.class, sqlDate, sqlDate);
+			if (liveRows != null && liveRows > 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"Regenerate is blocked: the live summary still holds this report date or the previous month, and the summary procedure would delete it.");
+			}
+
+			// b) do the source tables of the R16 cells still hold this date?
+			Integer la1Rows = jdbcTemplate.queryForObject(
+					"SELECT COUNT(*) FROM BRRS_M_LA1_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class,
+					sqlDate);
+			Integer pdRows = jdbcTemplate.queryForObject(
+					"SELECT COUNT(*) FROM BRRS_M_PD_MANUAL_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+					Integer.class, sqlDate);
+
+			// c) snapshot the previous month's archival versions (the procedure resets them to '1')
+			prevMonthVersions = jdbcTemplate.queryForList("SELECT ROWIDTOCHAR(ROWID) AS RID, REPORT_VERSION FROM "
+					+ ARCH_TBL + " WHERE TRUNC(REPORT_DATE) = LAST_DAY(ADD_MONTHS(TRUNC(?), -1))", sqlDate);
+
+			// d) run the procedure (COMMITs internally) and put the previous month's versions back
+			procedureRan = true;
+			System.out.println("M_SRWA_12E resub regenerate - calling BRRS_M_SRWA_12E_SUMMARY_PROCEDURE(" + formattedDate + ")");
+			jdbcTemplate.update("BEGIN BRRS_M_SRWA_12E_SUMMARY_PROCEDURE(?); END;", formattedDate);
+			srwaRestorePrevVersions(ARCH_TBL, prevMonthVersions);
+
+			// the procedure's commit released our locks: confirm nobody created a newer version meanwhile
+			BigDecimal maxNow = getMaxVersionAcrossTables1(sqlDate);
+			if (maxNow == null || maxNow.compareTo(ver) != 0) {
+				srwaRegenCleanup(sqlDate, null);
+				return ResponseEntity.status(HttpStatus.CONFLICT)
+						.body("The report version changed while regenerating. Please reopen the latest version.");
+			}
+
+			Integer fresh = jdbcTemplate.queryForObject(
+					"SELECT COUNT(*) FROM " + LIVE + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class, sqlDate);
+			if (fresh == null || fresh != 1) {
+				throw new IllegalStateException("The summary procedure produced " + fresh + " row(s) for " + formattedDate);
+			}
+
+			// e) restore the version's cells (+ edits) on the rebuilt row; refresh only the R16 computed cells
+			java.util.Map<String, Object> freshRow = jdbcTemplate.queryForMap(
+					"SELECT R16_PERFORMING_EXPOSURE, R16_NON_PERFORMING, R16_SPECIFIC_PROV FROM " + LIVE
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			BigDecimal perf = srwaNz((la1Rows != null && la1Rows > 0) ? (BigDecimal) freshRow.get("R16_PERFORMING_EXPOSURE")
+					: snapshot.getR16_PERFORMING_EXPOSURE());
+			BigDecimal nonPerf = srwaNz((pdRows != null && pdRows > 0) ? (BigDecimal) freshRow.get("R16_NON_PERFORMING")
+					: snapshot.getR16_NON_PERFORMING());
+			BigDecimal specProv = srwaNz((pdRows != null && pdRows > 0) ? (BigDecimal) freshRow.get("R16_SPECIFIC_PROV")
+					: snapshot.getR16_SPECIFIC_PROV());
+			BigDecimal r16Total = perf.add(nonPerf).subtract(specProv); // same formula as the procedure
+
+			List<String> liveCols = srwaTableColumns(LIVE);
+			StringBuilder set = new StringBuilder();
+			List<Object> args = new ArrayList<>();
+			for (Method getter : M_SRWA_12E_LTV_Resub_Summary_Entity.class.getMethods()) {
+				String name = getter.getName();
+				if (!name.matches("getR\\d+_.+") || getter.getParameterTypes().length != 0
+						|| (getter.getReturnType() != BigDecimal.class && getter.getReturnType() != String.class)) {
+					continue;
+				}
+				String col = name.substring(3).toUpperCase();
+				if (!liveCols.contains(col) || "R16_PERFORMING_EXPOSURE".equals(col) || "R16_NON_PERFORMING".equals(col)
+						|| "R16_SPECIFIC_PROV".equals(col) || "R16_TOTAL".equals(col)) {
+					continue;
+				}
+				set.append(set.length() > 0 ? ", " : "").append(col).append(" = ?");
+				args.add(getter.invoke(snapshot));
+			}
+			set.append(set.length() > 0 ? ", " : "").append(
+					"R16_PERFORMING_EXPOSURE = ?, R16_NON_PERFORMING = ?, R16_SPECIFIC_PROV = ?, R16_TOTAL = ?");
+			args.add(perf);
+			args.add(nonPerf);
+			args.add(specProv);
+			args.add(r16Total);
+			args.add(sqlDate);
+			jdbcTemplate.update("UPDATE " + LIVE + " SET " + set + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+					args.toArray());
+
+			// f) archive as the NEXT version (REPORT_RESUBDATE = SYSDATE) in the archival and resub summary tables
+			newVersion = maxNow.add(BigDecimal.ONE);
+			String desc = snapshot.getReport_desc();
+			if (desc == null) {
+				desc = jdbcTemplate.queryForObject("SELECT MAX(REPORT_DESC) FROM " + ARCH_TBL
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", String.class, sqlDate);
+			}
+			final List<String> metaCols = java.util.Arrays.asList("REPORT_DATE", "REPORT_VERSION", "REPORT_RESUBDATE",
+					"REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG");
+			for (String target : new String[] { ARCH_TBL, RESUB_TBL }) {
+				List<String> targetCols = srwaTableColumns(target);
+				List<String> dataCols = new ArrayList<>();
+				for (String c : liveCols) {
+					if (targetCols.contains(c) && !metaCols.contains(c)) {
+						dataCols.add(c);
+					}
+				}
+				String dc = String.join(", ", dataCols);
+				int archived = jdbcTemplate.update("INSERT INTO " + target + " (" + dc
+						+ ", REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
+						+ "SELECT " + dc + ", TRUNC(REPORT_DATE), ?, SYSDATE, ?, ?, ?, ?, ?, ? FROM " + LIVE
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", newVersion,
+						snapshot.getReport_frequency() != null ? snapshot.getReport_frequency() : "MONTHLY",
+						snapshot.getReport_code() != null ? snapshot.getReport_code() : "M_SRWA_12E", desc,
+						snapshot.getEntity_flg() != null ? snapshot.getEntity_flg() : "N",
+						snapshot.getModify_flg() != null ? snapshot.getModify_flg() : "N",
+						snapshot.getDel_flg() != null ? snapshot.getDel_flg() : "N", sqlDate);
+				if (archived == 0) {
+					throw new IllegalStateException("Nothing was archived into " + target + " for " + formattedDate);
+				}
+			}
+
+			// g) detail rows of the version carry over unchanged to the new version
+			srwaCloneRowsAsNewVersion(ARCH_DTL, sqlDate, ver, newVersion);
+			srwaCloneRowsAsNewVersion(RESUB_DTL, sqlDate, ver, newVersion);
+
+			// h) remove the temporary live row
+			jdbcTemplate.update("DELETE FROM " + LIVE + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+
+			String changes = auditService.getChanges(oldcopy, snapshot);
+			if (changes != null && !changes.isEmpty()) {
+				auditService.compareEntitiesmanual(oldcopy, snapshot, reportDate.toString(),
+						"M_SRWA_12E Resub Summary Screen", RESUB_TBL);
+			}
+			System.out.println("M_SRWA_12E resubmission regenerated as version " + newVersion);
+			return ResponseEntity.ok("Record updated and Report Regenerated successfully!");
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			if (procedureRan) {
+				// the procedure committed: undo what we created instead of rolling back
+				try {
+					srwaRestorePrevVersions(ARCH_TBL, prevMonthVersions);
+					srwaRegenCleanup(sqlDate, newVersion);
+				} catch (Exception cleanupEx) {
+					System.err.println("M_SRWA_12E resub cleanup failed: " + cleanupEx.getMessage());
+				}
+			} else {
+				try {
+					TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+				} catch (Exception ignore) {
+					// no active transaction
+				}
+			}
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Resubmission update failed: " + e.getMessage());
+		}
+	}
+
+	private static BigDecimal srwaNz(BigDecimal v) {
+		return v == null ? BigDecimal.ZERO : v;
+	}
+
+	// Columns of a table (data dictionary, no virtual / hidden / identity columns)
+	private List<String> srwaTableColumns(String table) {
+		return jdbcTemplate.queryForList(
+				"SELECT COLUMN_NAME FROM ALL_TAB_COLS WHERE OWNER = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') "
+						+ "AND TABLE_NAME = ? AND HIDDEN_COLUMN = 'NO' AND VIRTUAL_COLUMN = 'NO' "
+						+ "AND IDENTITY_COLUMN = 'NO' ORDER BY COLUMN_ID",
+				String.class, table);
+	}
+
+	private void srwaRestorePrevVersions(String table, List<java.util.Map<String, Object>> rows) {
+		for (java.util.Map<String, Object> row : rows) {
+			jdbcTemplate.update("UPDATE " + table + " SET REPORT_VERSION = ? WHERE ROWID = CHARTOROWID(?)",
+					row.get("REPORT_VERSION"), row.get("RID"));
+		}
+	}
+
+	// Removes the temporary live row and (when one was started) the new version from the four version tables
+	private void srwaRegenCleanup(java.sql.Date sqlDate, BigDecimal newVersion) {
+		if (newVersion != null) {
+			for (String t : new String[] { "BRRS_M_SRWA_12E_ARCHIVALTABLE_SUMMARY", "BRRS_M_SRWA_12E_RESUB_SUMMARYTABLE",
+					"BRRS_M_SRWA_12E_ARCHIVALTABLE_DETAIL", "BRRS_M_SRWA_12E_RESUB_DETAILTABLE" }) {
+				jdbcTemplate.update("DELETE FROM " + t
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND TO_NUMBER(REPORT_VERSION) = ?", sqlDate, newVersion);
+			}
+		}
+		jdbcTemplate.update("DELETE FROM BRRS_M_SRWA_12E_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+	}
+
+	// Copies the row(s) of (date, fromVersion) into newVersion; every column is carried over from the data
+	// dictionary list, REPORT_VERSION becomes newVersion and REPORT_RESUBDATE becomes SYSDATE.
+	private int srwaCloneRowsAsNewVersion(String table, java.sql.Date sqlDate, BigDecimal fromVersion,
+			BigDecimal newVersion) {
+		List<String> cols = srwaTableColumns(table);
+		if (cols.isEmpty()) {
+			throw new IllegalStateException("Columns of " + table + " could not be read.");
+		}
+		StringBuilder insertCols = new StringBuilder();
+		StringBuilder selectCols = new StringBuilder();
+		for (String col : cols) {
+			if (insertCols.length() > 0) {
+				insertCols.append(", ");
+				selectCols.append(", ");
+			}
+			insertCols.append(col);
+			if ("REPORT_VERSION".equals(col)) {
+				selectCols.append("?");
+			} else if ("REPORT_RESUBDATE".equals(col)) {
+				selectCols.append("SYSDATE");
+			} else {
+				selectCols.append(col);
+			}
+		}
+		return jdbcTemplate.update("INSERT INTO " + table + " (" + insertCols + ") SELECT " + selectCols + " FROM "
+				+ table + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND NVL(TO_NUMBER(REPORT_VERSION), 1) = ?", newVersion,
+				sqlDate, fromVersion);
+	}
+
 	// ============================
 	// HELPER: Copy only non-null properties
 	// ============================
@@ -5246,18 +5635,17 @@ public class BRRS_M_SRWA_12E_ReportService {
 	public List<Object[]> getM_SRWA_12E_LTVResub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
-			// ✅ Using JDBC method instead of JPA repository
-			List<M_SRWA_12E_LTV_Resub_Summary_Entity> latestArchivalList = getResubSummaryDataWithVersionAll();
+			// ✅ List comes from ARCHIVALTABLE_SUMMARY (every date has a version there),
+			// not from RESUB_SUMMARYTABLE (its REPORT_VERSION is NULL until first resubmission)
+			String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE "
+					+ "FROM BRRS_M_SRWA_12E_ARCHIVALTABLE_SUMMARY "
+					+ "WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE, REPORT_VERSION";
 
-			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_SRWA_12E_LTV_Resub_Summary_Entity entity : latestArchivalList) {
-					resubList.add(new Object[] { entity.getReport_date(), entity.getReport_version(),
-							entity.getReportResubDate() });
-				}
-				System.out.println("Fetched " + resubList.size() + " record(s)");
-			} else {
-				System.out.println("No archival data found.");
-			}
+			resubList = jdbcTemplate.query(sql,
+					(rs, rowNum) -> new Object[] { rs.getTimestamp("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"),
+							rs.getTimestamp("REPORT_RESUBDATE") });
+
+			System.out.println("Fetched " + resubList.size() + " record(s)");
 
 		} catch (Exception e) {
 			System.err.println("Error fetching M_SRWA_12E_LTV Resub data: " + e.getMessage());

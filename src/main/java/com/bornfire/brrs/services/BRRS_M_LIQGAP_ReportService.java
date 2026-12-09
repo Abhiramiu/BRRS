@@ -8,8 +8,10 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.sql.CallableStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -53,11 +55,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronizationAdapter;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.ui.Model;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -199,6 +207,45 @@ public class BRRS_M_LIQGAP_ReportService {
 	public List<M_LIQGAP_Manual_Archival_Summary_Entity> getManualArchivalSummaryDataWithVersion() {
 		String sql = "SELECT * FROM BRRS_M_LIQGAP_ARCHIVAL_MANUAL_SUMMARYTABLE WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION ASC";
 		return jdbcTemplate.query(sql, new M_LIQGAP_Manual_Archival_Summary_RowMapper());
+	}
+
+	// ===========================
+	// LATEST-VERSION LOOKUP (Resubmission "Modify" rule)
+	// ===========================
+
+	/**
+	 * Highest REPORT_VERSION that exists for ONE report date, looked up across the
+	 * LIQGAP archival tables (summary + manual summary). Evaluated per REPORT_DATE
+	 * so every date has its own "latest" version. Rows whose REPORT_VERSION is NULL
+	 * are ignored; returns null when the date has no versioned row at all.
+	 */
+	public BigDecimal getMaxVersionAcrossTables1(Date REPORT_DATE) {
+		String sql = "SELECT MAX(v) FROM ("
+				+ " SELECT TO_NUMBER(REPORT_VERSION) AS v FROM BRRS_M_LIQGAP_ARCHIVALTABLE_SUMMARY"
+				+ "  WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NOT NULL"
+				+ " UNION ALL"
+				+ " SELECT TO_NUMBER(REPORT_VERSION) AS v FROM BRRS_M_LIQGAP_ARCHIVAL_MANUAL_SUMMARYTABLE"
+				+ "  WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION IS NOT NULL)";
+		return jdbcTemplate.queryForObject(sql, new Object[] { REPORT_DATE, REPORT_DATE }, BigDecimal.class);
+	}
+
+	/**
+	 * Resubmission list for M_LIQGAP: every report date/version held in the
+	 * archival summary table (dates without a version are listed too, with a NULL
+	 * version, exactly as the other reports do).
+	 */
+	public List<Object[]> getM_LIQGAPResub() {
+		String sql = "SELECT REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE FROM BRRS_M_LIQGAP_ARCHIVALTABLE_SUMMARY "
+				+ "ORDER BY REPORT_DATE, REPORT_VERSION";
+		List<Object[]> resubList = jdbcTemplate.query(sql, new RowMapper<Object[]>() {
+			@Override
+			public Object[] mapRow(ResultSet rs, int rowNum) throws SQLException {
+				return new Object[] { rs.getDate("REPORT_DATE"), rs.getBigDecimal("REPORT_VERSION"),
+						rs.getDate("REPORT_RESUBDATE") };
+			}
+		});
+		System.out.println("Fetched " + resubList.size() + " resubmission rows for M_LIQGAP");
+		return resubList;
 	}
 
 	// ===========================
@@ -8303,7 +8350,7 @@ public class BRRS_M_LIQGAP_ReportService {
 		int currentPage = pageable.getPageNumber();
 		int startItem = currentPage * pageSize;
 
-		if (type.equals("ARCHIVAL") && version != null) {
+		if ((type.equals("ARCHIVAL") || type.equals("RESUB")) && version != null) {
 			List<M_LIQGAP_Archival_Summary_Entity> T1Master = new ArrayList<M_LIQGAP_Archival_Summary_Entity>();
 			List<M_LIQGAP_Manual_Archival_Summary_Entity> T2Master = new ArrayList<M_LIQGAP_Manual_Archival_Summary_Entity>();
 			try {
@@ -8332,6 +8379,25 @@ public class BRRS_M_LIQGAP_ReportService {
 			mv.addObject("reportsummary", T1Master);
 			mv.addObject("reportsummary1", T2Master);
 		}
+
+		// Modify button is only offered on the highest version of the selected REPORT_DATE
+		boolean isLatestVersion = true;
+		System.out.println("LIQGAP view -> type=" + type + ", version=" + version + ", todate=" + todate);
+		if ("RESUB".equalsIgnoreCase(type)) {
+			isLatestVersion = false; // fail closed: stays read-only unless proven latest
+			try {
+				Date reportDate = dateformat.parse(todate);
+				BigDecimal maxVersion = getMaxVersionAcrossTables1(reportDate);
+				isLatestVersion = version != null && maxVersion != null && version.compareTo(maxVersion) == 0;
+				System.out.println("LIQGAP isLatestVersion check -> todate=" + todate + ", selectedVersion=" + version
+						+ ", maxVersion=" + maxVersion + ", isLatestVersion=" + isLatestVersion);
+			} catch (Exception e) {
+				System.out.println("LIQGAP isLatestVersion check FAILED -> todate=" + todate + ", selectedVersion="
+						+ version + ", type=" + type);
+				e.printStackTrace();
+			}
+		}
+		mv.addObject("isLatestVersion", isLatestVersion);
 
 		mv.setViewName("BRRS/M_LIQGAP");
 		mv.addObject("displaymode", "summary");
@@ -8498,6 +8564,621 @@ public class BRRS_M_LIQGAP_ReportService {
 
 		System.out.println("LIQGAP saved to BRRS_M_LIQGAP_MOD_MANUAL_SUMMARYTABLE for Checker approval.");
 		return true;
+	}
+
+	// =====================================================================
+	// RESUBMISSION (same approach as M_IRB)
+	//   entry = "YES" -> Modify only : the manual cells of the selected (latest) version are updated in place
+	//   entry = "NO"  -> Regenerate  : the selected version is staged into the live tables, the summary
+	//                    procedure rebuilds the calculated rows and the result is archived as latest + 1
+	// Every version lives in the ARCHIVAL summary + ARCHIVAL manual summary tables. The Maker-Checker (MOD)
+	// table is never written from this flow.
+	// =====================================================================
+	private static final String LIQ_LIVE_SUM = "BRRS_M_LIQGAP_SUMMARYTABLE";
+	private static final String LIQ_ARCH_SUM = "BRRS_M_LIQGAP_ARCHIVALTABLE_SUMMARY";
+	private static final String LIQ_LIVE_MAN = "BRRS_M_LIQGAP_MANUAL_SUMMARYTABLE";
+	private static final String LIQ_ARCH_MAN = "BRRS_M_LIQGAP_ARCHIVAL_MANUAL_SUMMARYTABLE";
+	private static final String LIQ_MOD_MAN = "BRRS_M_LIQGAP_MOD_MANUAL_SUMMARYTABLE";
+	private static final String LIQ_LIVE_DTL = "BRRS_M_LIQGAP_DETAILTABLE";
+	private static final String LIQ_ARCH_DTL = "BRRS_M_LIQGAP_ARCHIVALTABLE_DETAIL";
+
+	// Maker-editable manual cells (same cells as updateReport / the MOD merge). Request parameter = lower case.
+	private static final String[] LIQ_MANUAL_COLS = { "R21_NON_INTEREST_BEARING", "R32_NON_INTEREST_BEARING",
+			"R33_THIRD_MONTH", "R33_LAST_MONTH", "R33_FIRST_YEAR", "R33_FIFTH_YEAR", "R33_NON_INTEREST_BEARING",
+			"R34_FIRST_MONTH" };
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	// Columns present in BOTH tables (read from the data dictionary, so nothing is hard-coded), minus the excluded
+	// ones. Identity / hidden / virtual columns are skipped.
+	private List<String> liqCommonCols(String tableA, String tableB, String... exclude) {
+		List<String> names = jdbcTemplate.queryForList(
+				"SELECT a.COLUMN_NAME FROM ALL_TAB_COLS a JOIN ALL_TAB_COLS b ON b.OWNER = a.OWNER "
+						+ "AND b.COLUMN_NAME = a.COLUMN_NAME AND b.TABLE_NAME = ? "
+						+ "WHERE a.OWNER = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') AND a.TABLE_NAME = ? "
+						+ "AND a.HIDDEN_COLUMN = 'NO' AND a.VIRTUAL_COLUMN = 'NO' AND a.IDENTITY_COLUMN = 'NO' "
+						+ "AND b.IDENTITY_COLUMN = 'NO' ORDER BY a.COLUMN_ID",
+				String.class, tableB, tableA);
+		List<String> result = new ArrayList<>();
+		for (String n : names) {
+			boolean skip = false;
+			for (String x : exclude) {
+				if (x.equalsIgnoreCase(n)) {
+					skip = true;
+					break;
+				}
+			}
+			if (!skip) {
+				result.add(n);
+			}
+		}
+		if (result.isEmpty()) {
+			throw new IllegalStateException("Common columns of " + tableA + " / " + tableB + " could not be read.");
+		}
+		return result;
+	}
+
+	private static String liqJoin(List<String> cols) {
+		return String.join(", ", cols);
+	}
+
+	private boolean liqSame(BigDecimal a, BigDecimal b) {
+		if (a == null || b == null) {
+			return a == null && b == null;
+		}
+		return a.compareTo(b) == 0;
+	}
+
+	// true when the request carries the parameter at all (an absent parameter means "leave the cell as it is")
+	private boolean liqHasParam(HttpServletRequest request, String name) {
+		return request.getParameter(name) != null;
+	}
+
+	// Resubmission screen of M_LIQGAP: only the latest version of a report date can be modified / regenerated.
+	//   Modify     : one transaction, the manual cells of that version are updated in place (no new version).
+	//   Regenerate : transaction 1 stages the version into the live tables; transaction 2 then runs the summary
+	//                procedure and archives the result as latest + 1. Both run INSIDE this request, so the message
+	//                returned to the screen is the real outcome (a failure is never reported as success).
+	public ResponseEntity<?> updateResubReport(final Date reportDate, final String versionStr, final String entry,
+			final HttpServletRequest request) {
+
+		final boolean regenerate = "NO".equalsIgnoreCase(entry);
+		final BigDecimal[] stagedVersion = new BigDecimal[1];
+		final String[] stagedDtlVersion = new String[1];
+
+		TransactionTemplate stageTx = new TransactionTemplate(transactionManager);
+		TransactionCallback<ResponseEntity<?>> stageWork = status -> liqResubStage(reportDate, versionStr, regenerate,
+				request, status, stagedVersion, stagedDtlVersion);
+
+		ResponseEntity<?> staged;
+		try {
+			staged = stageTx.execute(stageWork);
+		} catch (Exception e) {
+			e.printStackTrace();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error updating M_LIQGAP resubmission : " + e.getMessage());
+		}
+
+		// Modify, a guard rejection or an error: nothing more to do
+		if (stagedDtlVersion[0] == null) {
+			return staged;
+		}
+
+		// Regenerate: procedure + archive as latest + 1 (synchronous, result reported to the screen)
+		String error = executeLiqgapResubRegen(reportDate, stagedVersion[0], stagedDtlVersion[0]);
+		if (error != null) {
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+		}
+		return staged;
+	}
+
+	// Guards + Modify, or the staging part of Regenerate. Runs inside the transaction of updateResubReport.
+	private ResponseEntity<?> liqResubStage(Date reportDate, String versionStr, boolean regenerate,
+			HttpServletRequest request, TransactionStatus status, BigDecimal[] stagedVersion,
+			String[] stagedDtlVersion) {
+		try {
+			if (reportDate == null) {
+				return ResponseEntity.badRequest().body("Report date is required.");
+			}
+			if (versionStr == null || versionStr.trim().isEmpty() || "null".equalsIgnoreCase(versionStr.trim())) {
+				return ResponseEntity.badRequest().body("Report version is required.");
+			}
+			BigDecimal version;
+			try {
+				version = new BigDecimal(versionStr.trim());
+			} catch (NumberFormatException nfe) {
+				return ResponseEntity.badRequest().body("A valid report version is required for resubmission.");
+			}
+			java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+
+			// Maker-Checker protection: never resubmit while a Maker change awaits the Checker
+			Integer pending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + LIQ_MOD_MAN
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'", Integer.class, sqlDate);
+			if (pending != null && pending > 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"A Maker modification is pending Checker verification for this date. Resubmission is blocked until it is verified.");
+			}
+
+			// Serialise concurrent modify / regenerate of the same report date
+			jdbcTemplate.queryForList(
+					"SELECT REPORT_VERSION FROM " + LIQ_ARCH_MAN + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) FOR UPDATE",
+					new Object[] { sqlDate });
+
+			// Backend guard: never trust the Modify button, re-check the latest version here
+			BigDecimal maxVersion = getMaxVersionAcrossTables1(sqlDate);
+			if (maxVersion == null) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND)
+						.body("No archived report found for " + new SimpleDateFormat("dd-MMM-yyyy").format(reportDate));
+			}
+			if (version.compareTo(maxVersion) != 0) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body("Version " + version.toPlainString()
+						+ " is not the latest version (" + maxVersion.toPlainString()
+						+ ") for this report date. Only the latest version can be modified.");
+			}
+
+			// current manual cells of the selected version
+			List<Map<String, Object>> manualRows = jdbcTemplate.queryForList(
+					"SELECT " + liqJoin(java.util.Arrays.asList(LIQ_MANUAL_COLS)) + " FROM " + LIQ_ARCH_MAN
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?",
+					sqlDate, version);
+			if (manualRows.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND)
+						.body("Manual data of version " + version.toPlainString() + " was not found.");
+			}
+			Map<String, Object> current = manualRows.get(0);
+
+			// apply the edited cells (only the parameters that were sent)
+			boolean isChanged = false;
+			Map<String, BigDecimal> values = new java.util.LinkedHashMap<String, BigDecimal>();
+			for (String col : LIQ_MANUAL_COLS) {
+				BigDecimal oldVal = (BigDecimal) current.get(col);
+				BigDecimal newVal = oldVal;
+				if (liqHasParam(request, col.toLowerCase())) {
+					newVal = resubValue(request, col.toLowerCase());
+					if (!liqSame(oldVal, newVal)) {
+						isChanged = true;
+					}
+				}
+				values.put(col, newVal);
+			}
+
+			StringBuilder set = new StringBuilder();
+			List<Object> setParams = new ArrayList<Object>();
+			for (Map.Entry<String, BigDecimal> e : values.entrySet()) {
+				if (set.length() > 0) {
+					set.append(", ");
+				}
+				set.append(e.getKey()).append(" = ?");
+				setParams.add(e.getValue());
+			}
+
+			if (!regenerate) {
+				// ---------------- MODIFY ONLY: update this version in place ----------------
+				// No new version, no resubmission date change, no redirect.
+				if (!isChanged) {
+					return ResponseEntity.ok("No changes detected");
+				}
+				List<Object> params = new ArrayList<Object>(setParams);
+				params.add(sqlDate);
+				params.add(version);
+				int rows = jdbcTemplate.update("UPDATE " + LIQ_ARCH_MAN + " SET " + set
+						+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", params.toArray());
+				if (rows == 0) {
+					throw new IllegalStateException("Version " + version.toPlainString() + " could not be updated.");
+				}
+				return ResponseEntity.ok("Record updated successfully!");
+			}
+
+			// ---------------- REGENERATE (staging) ----------------
+			// The detail rows of the version being replaced must exist (checked before any write).
+			String dtlVersion = liqPickArchivedDetailVersion(sqlDate, version);
+			if (dtlVersion == null) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(
+						"Archived detail rows were not found for this date, so the report cannot be regenerated.");
+			}
+
+			// The procedure also reads the live rows of M_SFINP1 / M_SFINP2 (and M_LA3) for this date. Those
+			// reports are archived (live rows removed) like this one, so they are restored from their own archive
+			// during the regenerate. Checked here, before any write, that this is possible.
+			String depProblem = liqDependencyProblem(sqlDate, reportDate);
+			if (depProblem != null) {
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(depProblem);
+			}
+
+			// stage the selected version into the LIVE tables (summary + manual summary + detail)
+			// REPORT_DATE is truncated to midnight exactly as the M_IRB regenerate does, because the procedure
+			// compares REPORT_DATE = V_REPORT_DATE without TRUNC.
+			List<String> sumCols = liqCommonCols(LIQ_LIVE_SUM, LIQ_ARCH_SUM, "REPORT_VERSION", "REPORT_RESUBDATE",
+					"REPORT_DATE");
+			jdbcTemplate.update("DELETE FROM " + LIQ_LIVE_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			int stagedSum = jdbcTemplate.update("INSERT INTO " + LIQ_LIVE_SUM + " (" + liqJoin(sumCols)
+					+ ", REPORT_DATE) SELECT " + liqJoin(sumCols) + ", TRUNC(REPORT_DATE) FROM " + LIQ_ARCH_SUM
+					+ liqNewestRow(LIQ_ARCH_SUM, "TRUNC(REPORT_DATE) = TRUNC(?) AND TO_NUMBER(REPORT_VERSION) = ?"),
+					sqlDate, version);
+
+			List<String> manCols = liqCommonCols(LIQ_LIVE_MAN, LIQ_ARCH_MAN, "REPORT_VERSION", "REPORT_RESUBDATE",
+					"REPORT_DATE");
+			jdbcTemplate.update("DELETE FROM " + LIQ_LIVE_MAN + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			int stagedMan = jdbcTemplate.update("INSERT INTO " + LIQ_LIVE_MAN + " (" + liqJoin(manCols)
+					+ ", REPORT_DATE) SELECT " + liqJoin(manCols) + ", TRUNC(REPORT_DATE) FROM " + LIQ_ARCH_MAN
+					+ liqNewestRow(LIQ_ARCH_MAN, "TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?"), sqlDate,
+					version);
+
+			if (stagedSum == 0 || stagedMan == 0) {
+				// nothing is committed: the exception rolls the whole transaction back
+				throw new IllegalStateException("Version " + version.toPlainString()
+						+ " is incomplete (summary rows: " + stagedSum + ", manual rows: " + stagedMan
+						+ "). Regenerate cancelled.");
+			}
+
+			if (isChanged) {
+				List<Object> params = new ArrayList<Object>(setParams);
+				params.add(sqlDate);
+				jdbcTemplate.update("UPDATE " + LIQ_LIVE_MAN + " SET " + set + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+						params.toArray());
+			}
+
+			// restore the archived detail rows so the procedure can rebuild the mapped rows.
+			// DEL_FLG is forced to 'N' exactly as the M_IRB regenerate does: restored rows must count as live rows.
+			List<String> dtlCols = liqCommonCols(LIQ_LIVE_DTL, LIQ_ARCH_DTL, "DATA_ENTRY_VERSION", "DEL_FLG",
+					"REPORT_DATE");
+			jdbcTemplate.update("DELETE FROM " + LIQ_LIVE_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			int stagedDtl = jdbcTemplate.update("INSERT INTO " + LIQ_LIVE_DTL + " (" + liqJoin(dtlCols)
+					+ ", DEL_FLG, REPORT_DATE) SELECT " + liqJoin(dtlCols) + ", 'N', TRUNC(REPORT_DATE) FROM "
+					+ LIQ_ARCH_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND DATA_ENTRY_VERSION = ?", sqlDate,
+					dtlVersion);
+			if (stagedDtl == 0) {
+				throw new IllegalStateException("Archived detail rows of version " + dtlVersion
+						+ " could not be restored. Regenerate cancelled.");
+			}
+
+			// hand over to the second step (runs after this transaction has committed)
+			stagedVersion[0] = version;
+			stagedDtlVersion[0] = dtlVersion;
+			return ResponseEntity.ok("Record updated and Report Regenerated successfully!");
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			status.setRollbackOnly();
+			stagedDtlVersion[0] = null; // never continue to the archive step after a failed staging
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error updating M_LIQGAP resubmission : " + e.getMessage());
+		}
+	}
+
+	// DATA_ENTRY_VERSION of the archived detail rows to restore: the one equal to the version being regenerated,
+	// otherwise the highest one archived for the date; null when the date has no archived detail rows at all.
+	private String liqPickArchivedDetailVersion(java.sql.Date sqlDate, BigDecimal version) {
+		List<String> versions = jdbcTemplate.queryForList("SELECT DISTINCT DATA_ENTRY_VERSION FROM " + LIQ_ARCH_DTL
+				+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND DATA_ENTRY_VERSION IS NOT NULL", String.class, sqlDate);
+		if (versions == null || versions.isEmpty()) {
+			return null;
+		}
+		BigDecimal best = null;
+		String bestText = null;
+		for (String v : versions) {
+			try {
+				BigDecimal n = new BigDecimal(v.trim());
+				if (n.compareTo(version) == 0) {
+					return v;
+				}
+				if (best == null || n.compareTo(best) > 0) {
+					best = n;
+					bestText = v;
+				}
+			} catch (NumberFormatException ignore) {
+			}
+		}
+		return bestText != null ? bestText : versions.get(0);
+	}
+
+	// Second step of Regenerate (staging is already committed): procedure -> archive as latest + 1 -> remove the
+	// temporary live rows. Returns null on success, otherwise the message to show to the user.
+	// Every check happens BEFORE the corresponding insert, and a failure removes anything already written for the
+	// new version, so a failed regenerate can never leave a half-created version behind.
+	private String executeLiqgapResubRegen(Date reportDate, BigDecimal fromVersion, String fromDtlVersion) {
+		final String formattedDate = new SimpleDateFormat("dd-MM-yyyy").format(reportDate);
+		final java.sql.Date sqlDate = new java.sql.Date(reportDate.getTime());
+		final BigDecimal[] created = new BigDecimal[1];
+		final List<String> stagedDeps = new ArrayList<String>();
+		try {
+			final List<String> sumCols = liqCommonCols(LIQ_LIVE_SUM, LIQ_ARCH_SUM, "REPORT_VERSION",
+					"REPORT_RESUBDATE");
+			final List<String> manCols = liqCommonCols(LIQ_LIVE_MAN, LIQ_ARCH_MAN, "REPORT_VERSION",
+					"REPORT_RESUBDATE");
+			final List<String> dtlCols = liqCommonCols(LIQ_ARCH_DTL, LIQ_ARCH_DTL, "DATA_ENTRY_VERSION");
+			final String[] metaNames = { "REPORT_DATE", "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG",
+					"MODIFY_FLG", "DEL_FLG" };
+
+			TransactionTemplate tt = new TransactionTemplate(transactionManager);
+			tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			tt.execute(new TransactionCallback<Object>() {
+				@Override
+				public Object doInTransaction(TransactionStatus status) {
+					// restore the source reports' live rows from their archive (only where they are missing)
+					liqStageDependencies(sqlDate, reportDate, stagedDeps);
+
+					String procOutput = liqRunSummaryProcedureForResub(formattedDate);
+
+					// the procedure must have rebuilt the live summary row of this date
+					Integer liveSum = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + LIQ_LIVE_SUM
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class, sqlDate);
+					Integer liveMan = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + LIQ_LIVE_MAN
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class, sqlDate);
+					Integer liveDtl = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + LIQ_LIVE_DTL
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", Integer.class, sqlDate);
+					if (liveSum == null || liveSum == 0 || liveMan == null || liveMan == 0) {
+						throw new IllegalStateException("BRRS_M_LIQGAP_SUMMARY_PROCEDURE left no live row for "
+								+ formattedDate + " (summary rows: " + liveSum + ", manual rows: " + liveMan
+								+ ", detail rows: " + liveDtl + "). Nothing was archived."
+								+ (procOutput.isEmpty() ? "" : " Procedure output: " + procOutput));
+					}
+
+					BigDecimal maxV = getMaxVersionAcrossTables1(sqlDate);
+					BigDecimal newV = (maxV == null ? BigDecimal.ZERO : maxV).add(BigDecimal.ONE);
+					created[0] = newV;
+
+					// carry the report meta data over from the version being replaced
+					Map<String, Object> meta = jdbcTemplate.queryForMap(
+							"SELECT REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG FROM "
+									+ LIQ_ARCH_SUM + liqNewestRow(LIQ_ARCH_SUM,
+											"TRUNC(REPORT_DATE) = TRUNC(?) AND TO_NUMBER(REPORT_VERSION) = ?"),
+							sqlDate, fromVersion);
+
+					List<String> sumNoMeta = new ArrayList<String>(sumCols);
+					List<String> manNoMeta = new ArrayList<String>(manCols);
+					for (String m : metaNames) {
+						sumNoMeta.remove(m);
+						manNoMeta.remove(m);
+					}
+
+					// summary (REPORT_VERSION is VARCHAR2 in the archival summary table)
+					int archivedSum = jdbcTemplate.update("INSERT INTO " + LIQ_ARCH_SUM + " (" + liqJoin(sumNoMeta)
+							+ ", REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+							+ "SELECT " + liqJoin(sumNoMeta)
+							+ ", TRUNC(REPORT_DATE), TO_CHAR(?), ?, ?, ?, ?, ?, ?, SYSDATE FROM " + LIQ_LIVE_SUM
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", newV, meta.get("REPORT_FREQUENCY"),
+							meta.get("REPORT_CODE"), meta.get("REPORT_DESC"), meta.get("ENTITY_FLG"),
+							meta.get("MODIFY_FLG"), meta.get("DEL_FLG"), sqlDate);
+					if (archivedSum == 0) {
+						// checked BEFORE the manual row is written: nothing of the new version exists yet
+						throw new IllegalStateException("Summary row could not be archived as version " + newV
+								+ " for " + formattedDate + ".");
+					}
+
+					// manual summary (REPORT_VERSION is NUMBER)
+					int archivedMan = jdbcTemplate.update("INSERT INTO " + LIQ_ARCH_MAN + " (" + liqJoin(manNoMeta)
+							+ ", REPORT_DATE, REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG, REPORT_RESUBDATE) "
+							+ "SELECT " + liqJoin(manNoMeta) + ", TRUNC(REPORT_DATE), ?, ?, ?, ?, ?, ?, ?, SYSDATE FROM "
+							+ LIQ_LIVE_MAN + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", newV, meta.get("REPORT_FREQUENCY"),
+							meta.get("REPORT_CODE"), meta.get("REPORT_DESC"), meta.get("ENTITY_FLG"),
+							meta.get("MODIFY_FLG"), meta.get("DEL_FLG"), sqlDate);
+					if (archivedMan == 0) {
+						throw new IllegalStateException("Manual row could not be archived as version " + newV
+								+ " for " + formattedDate + ".");
+					}
+
+					// the new version gets its own copy of the archived detail rows (detail screen of that version)
+					jdbcTemplate.update("INSERT INTO " + LIQ_ARCH_DTL + " (" + liqJoin(dtlCols)
+							+ ", DATA_ENTRY_VERSION) SELECT " + liqJoin(dtlCols) + ", ? FROM " + LIQ_ARCH_DTL
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND DATA_ENTRY_VERSION = ?", newV.toPlainString(),
+							sqlDate, fromDtlVersion);
+
+					// rows of an already archived month do not belong in the live tables
+					liqClearLiveRows(sqlDate);
+					liqRemoveStagedDependencies(stagedDeps, sqlDate);
+					System.out.println("M_LIQGAP resubmission archived as version " + newV);
+					return null;
+				}
+			});
+			return null;
+		} catch (Exception e) {
+			logger.error("M_LIQGAP resubmission regenerate failed", e);
+			// compensate: even if the rollback did not cover every write, no half-created version may remain
+			try {
+				if (created[0] != null) {
+					jdbcTemplate.update("DELETE FROM " + LIQ_ARCH_DTL
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND DATA_ENTRY_VERSION = ?", sqlDate,
+							created[0].toPlainString());
+					jdbcTemplate.update("DELETE FROM " + LIQ_ARCH_MAN
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?", sqlDate, created[0]);
+					jdbcTemplate.update("DELETE FROM " + LIQ_ARCH_SUM
+							+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND TO_NUMBER(REPORT_VERSION) = ?", sqlDate,
+							created[0]);
+				}
+				liqClearLiveRows(sqlDate);
+				liqRemoveStagedDependencies(stagedDeps, sqlDate);
+			} catch (Exception cleanup) {
+				logger.error("M_LIQGAP regenerate cleanup failed", cleanup);
+			}
+			Throwable root = e;
+			while (root.getCause() != null) {
+				root = root.getCause();
+			}
+			return "Regenerate failed, no new version was created: " + root.getMessage();
+		}
+	}
+
+	// ---- source reports the summary procedure reads (live tables) ----
+	// {live table, required}. M_SFINP1 / M_SFINP2 are read with SELECT ... INTO (no row = ORA-01403, 2+ rows =
+	// ORA-01422), the other two with SUM (no row = silent zeros), so all four must be present for a correct result.
+	private static final String[][] LIQ_DEPS = { { "BRRS_M_SFINP1_SUMMARYTABLE", "Y" },
+			{ "BRRS_M_SFINP2_SUMMARYTABLE", "Y" }, { "BRRS_M_SFINP1_SUMMARYTABLE_MANUAL", "N" },
+			{ "BRRS_M_LA3_SUMMARYTABLE1", "N" } };
+
+	private int liqCountForDate(String table, java.sql.Date sqlDate) {
+		Integer n = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				Integer.class, sqlDate);
+		return n == null ? 0 : n;
+	}
+
+	// The archival summary table of a source report, found in the data dictionary (same naming family as the live
+	// table, contains ARCH and SUMMARY, never DETAIL / MOD; MANUAL only for the manual table). null when there is
+	// not exactly one candidate.
+	private String liqFindArchiveTable(String liveTable) {
+		String prefix = liveTable.substring(0, liveTable.indexOf('_', "BRRS_M_".length()) + 1); // e.g. BRRS_M_SFINP1_
+		boolean manual = liveTable.endsWith("_MANUAL");
+		List<String> names = jdbcTemplate.queryForList(
+				"SELECT TABLE_NAME FROM ALL_TABLES WHERE OWNER = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') "
+						+ "AND TABLE_NAME LIKE ? ESCAPE '\\' AND TABLE_NAME LIKE '%ARCH%' AND TABLE_NAME LIKE '%SUMMARY%' "
+						+ "AND TABLE_NAME NOT LIKE '%DETAIL%' AND TABLE_NAME NOT LIKE '%MOD%' ORDER BY TABLE_NAME",
+				String.class, prefix.replace("_", "\\_") + "%");
+		List<String> fit = new ArrayList<String>();
+		for (String n : names) {
+			if (n.contains("MANUAL") == manual) {
+				fit.add(n);
+			}
+		}
+		return fit.size() == 1 ? fit.get(0) : null;
+	}
+
+	private boolean liqHasColumn(String table, String column) {
+		Integer n = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM ALL_TAB_COLS WHERE OWNER = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') "
+						+ "AND TABLE_NAME = ? AND COLUMN_NAME = ?", Integer.class, table, column);
+		return n != null && n > 0;
+	}
+
+	// archived rows to restore: the highest archived version of the date (all rows when the table is unversioned)
+	private String liqLatestArchiveFilter(String arch) {
+		if (liqHasColumn(arch, "REPORT_VERSION")) {
+			return " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND TO_NUMBER(REPORT_VERSION) = (SELECT MAX(TO_NUMBER(REPORT_VERSION)) FROM "
+					+ arch + " WHERE TRUNC(REPORT_DATE) = TRUNC(?))";
+		}
+		return " WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND ? IS NOT NULL";
+	}
+
+	// Exactly ONE archived row out of the rows matching cond: the newest by REPORT_RESUBDATE (a regenerated version
+	// carries SYSDATE, the original load carries NULL). Needed because archived versions of an earlier month can
+	// share one REPORT_VERSION after the previous-month "SET REPORT_VERSION = '1'" step of the monthly procedures.
+	private String liqNewestRow(String arch, String cond) {
+		String order = liqHasColumn(arch, "REPORT_RESUBDATE") ? "REPORT_RESUBDATE DESC NULLS LAST, ROWID DESC"
+				: "ROWID DESC";
+		return " WHERE ROWID = (SELECT RID FROM (SELECT ROWID RID FROM " + arch + " WHERE " + cond + " ORDER BY "
+				+ order + ") WHERE ROWNUM = 1)";
+	}
+
+	private int liqArchiveRowCount(String arch, java.sql.Date sqlDate) {
+		Integer n = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + arch + liqLatestArchiveFilter(arch),
+				Integer.class, sqlDate, sqlDate);
+		return n == null ? 0 : n;
+	}
+
+	// read-only: null when every source report is usable (live row, or restorable from its archive)
+	private String liqDependencyProblem(java.sql.Date sqlDate, Date reportDate) {
+		String day = new SimpleDateFormat("dd-MMM-yyyy").format(reportDate);
+		for (String[] dep : LIQ_DEPS) {
+			boolean required = "Y".equals(dep[1]);
+			int live = liqCountForDate(dep[0], sqlDate);
+			if (live == 1 || (live > 1 && !required)) {
+				continue;
+			}
+			if (live > 1) {
+				return "Report cannot be regenerated: " + dep[0] + " holds " + live + " rows for " + day
+						+ " but exactly one is required.";
+			}
+			String arch = liqFindArchiveTable(dep[0]);
+			if (arch != null && liqArchiveRowCount(arch, sqlDate) > 0) {
+				continue; // will be restored from the archive
+			}
+			if (required) {
+				return "Report cannot be regenerated: " + dep[0] + " has no row for " + day
+						+ (arch == null ? " and its archival table could not be identified automatically."
+								: " and its archive (" + arch + ") has none either.")
+						+ " Load / regenerate that report for this date first.";
+			}
+			logger.warn("M_LIQGAP regenerate: {} has no data for {} and none can be restored; the rows that depend on it will be 0",
+					dep[0], day);
+		}
+		return null;
+	}
+
+	// Restores the live rows of the source reports from their latest archived version, only where the live table
+	// has no row for the date. Whatever is staged here is recorded in staged and removed again afterwards.
+	private void liqStageDependencies(java.sql.Date sqlDate, Date reportDate, List<String> staged) {
+		for (String[] dep : LIQ_DEPS) {
+			if (liqCountForDate(dep[0], sqlDate) != 0) {
+				continue;
+			}
+			String arch = liqFindArchiveTable(dep[0]);
+			if (arch == null || liqArchiveRowCount(arch, sqlDate) == 0) {
+				continue; // optional source without data (a required one was rejected by liqDependencyProblem)
+			}
+			List<String> cols = liqCommonCols(dep[0], arch, "REPORT_VERSION", "REPORT_RESUBDATE", "REPORT_DATE");
+			staged.add(dep[0]);
+			String latest = liqLatestArchiveFilter(arch);
+			boolean single = "Y".equals(dep[1]);
+			if (single && liqArchiveRowCount(arch, sqlDate) > 1) {
+				logger.warn("M_LIQGAP regenerate: {} holds {} rows for the latest version of {}; using the newest by REPORT_RESUBDATE",
+						arch, liqArchiveRowCount(arch, sqlDate), new SimpleDateFormat("dd-MMM-yyyy").format(reportDate));
+			}
+			int n = jdbcTemplate.update("INSERT INTO " + dep[0] + " (" + liqJoin(cols) + ", REPORT_DATE) SELECT "
+					+ liqJoin(cols) + ", TRUNC(REPORT_DATE) FROM " + arch
+					+ (single ? liqNewestRow(arch, latest.substring(" WHERE ".length())) : latest), sqlDate, sqlDate);
+			logger.info("M_LIQGAP regenerate: restored {} row(s) of {} from {}", n, dep[0], arch);
+			if ("Y".equals(dep[1]) && n != 1) {
+				throw new IllegalStateException(dep[0] + " must hold exactly one row for "
+						+ new SimpleDateFormat("dd-MMM-yyyy").format(reportDate) + " but " + n
+						+ " were restored from " + arch + ".");
+			}
+		}
+	}
+
+	private void liqRemoveStagedDependencies(List<String> staged, java.sql.Date sqlDate) {
+		for (String table : staged) {
+			jdbcTemplate.update("DELETE FROM " + table + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+		}
+	}
+
+	// Runs BRRS_M_LIQGAP_SUMMARY_PROCEDURE for a resubmission (P_RESUB = 'Y': the previous month is left alone)
+	// on ONE connection together with DBMS_OUTPUT, so anything the procedure prints is returned to the caller.
+	private String liqRunSummaryProcedureForResub(final String formattedDate) {
+		return jdbcTemplate.execute(new ConnectionCallback<String>() {
+			@Override
+			public String doInConnection(java.sql.Connection con) throws SQLException {
+				try (CallableStatement en = con.prepareCall("BEGIN DBMS_OUTPUT.ENABLE(1000000); END;")) {
+					en.execute();
+				}
+				try (CallableStatement run = con.prepareCall("BEGIN BRRS_M_LIQGAP_SUMMARY_PROCEDURE(?, 'Y'); END;")) {
+					run.setString(1, formattedDate);
+					run.execute();
+				}
+				return liqReadDbmsOutput(con);
+			}
+		});
+	}
+
+	private String liqReadDbmsOutput(java.sql.Connection con) throws SQLException {
+		StringBuilder sb = new StringBuilder();
+		try (CallableStatement get = con.prepareCall("BEGIN DBMS_OUTPUT.GET_LINE(?, ?); END;")) {
+			get.registerOutParameter(1, Types.VARCHAR);
+			get.registerOutParameter(2, Types.INTEGER);
+			for (int i = 0; i < 200; i++) {
+				get.execute();
+				if (get.getInt(2) != 0) {
+					break;
+				}
+				sb.append(get.getString(1)).append(' ');
+			}
+		}
+		return sb.toString().trim();
+	}
+
+	// removes the temporary live rows staged for an archived report date
+	private void liqClearLiveRows(java.sql.Date sqlDate) {
+		jdbcTemplate.update("DELETE FROM " + LIQ_LIVE_SUM + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+		jdbcTemplate.update("DELETE FROM " + LIQ_LIVE_MAN + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+		jdbcTemplate.update("DELETE FROM " + LIQ_LIVE_DTL + " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+	}
+
+	// Request value -> BigDecimal. Blank / "null" clears the cell; thousands separators are removed.
+	private BigDecimal resubValue(HttpServletRequest request, String name) {
+		String v = request.getParameter(name);
+		if (v == null || v.trim().isEmpty() || "null".equalsIgnoreCase(v.trim())) {
+			return null;
+		}
+		return new BigDecimal(v.trim().replace(",", ""));
 	}
 
 	public void saveModManualSummaryEntity(M_LIQGAP_Manual_Summary_Entity e) {

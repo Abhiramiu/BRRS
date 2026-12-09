@@ -1207,6 +1207,14 @@ PURPOSE		: BRRS_M_PLLREPORT
 											th:text="${#numbers.formatDecimal(report.r64_provi_loan_loss,1,'COMMA',0,'POINT')}"
 											th:attr="RowId='R64', ColumnId='C2'"></td>
 									</tr>
+
+									<tr>
+										<td style="font-weight:bold; padding-left:4px;"
+											th:text="${report.r70_provi_ins_sec}"></td>
+										<td style="font-weight:bold;text-align:right;"
+											th:text="${#numbers.formatDecimal(report.r70_provi_loan_loss,1,'COMMA',0,'POINT')}"
+											th:attr="RowId='R70', ColumnId='C2'"></td>
+									</tr>
 								</tbody>
 							</table>
 						</div>
