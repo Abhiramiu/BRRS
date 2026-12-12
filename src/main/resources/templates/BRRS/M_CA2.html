@@ -907,7 +907,7 @@ PURPOSE		: BRRS_M_CA2REPORT
 
 			// ✅ Highlight YELLOW background for specific editable rows
 			const amount1Rows = [14, 15, 16, 18, 19, 21];
-			const amount2Rows = [32, 42, 44, 43, 46];
+			const amount2Rows = [32, 42, 44, 46];
 
 			// Yellow background for amount_1 — force with !important
 			amount1Rows.forEach(i => {
@@ -2307,7 +2307,7 @@ PURPOSE		: BRRS_M_CA2REPORT
 
 												<td th:each="report: ${reportsummary}" id="R43"
 													style="text-align: right; width: 250px;  padding-left:10px; ">
-													<input class="display-input Show_input " type="text"
+													<input class="display-input Show_input nonEditable " type="text"
 														th:value="${report.r43_amount_2 != null ? #numbers.formatDecimal(report.r43_amount_2, 1, 'COMMA', 0, 'POINT') : '0'}"
 														id="r43_amount_2" name="r43_amount_2"
 														style="background-color: #FFFFFF; width: 250px; height: 28px; border-color: transparent; text-align: right; "
