@@ -59,21 +59,10 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 			border-color: #0c0c0c;
 		}
 
-		.btn-primary:not (:disabled):not (.disabled).active,
-		.btn-primary:not (:disabled):not (.disabled):active,
-		.show>.btn-primary.dropdown-toggle {
-			color: #fff;
-			background-color: #cc0000;
-			border-color: #161617;
-		}
+	
 
-		#finusertb {
-			width: 460px;
-		}
+	
 
-		.dataTables_wrapper .dataTables_paginate .paginate_button {
-			padding: 0px;
-		}
 	</style>
 	<style>
 		div span {
@@ -196,13 +185,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 		}
 
 
-		/* When input or select is focused or has a value, move the label up */
-		.form-control:focus~.form-legend,
-		.form-control:not (:placeholder-shown)~.form-legend {
-			top: -8px;
-			font-size: 1rem;
-			color: #007bff;
-		}
+	
 
 		/* Hover effect when the input/select is focused */
 		.form-control:focus:hover~.form-legend {
@@ -211,10 +194,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 		}
 
 		/* Ensure the label returns to the normal color after focus or hover is removed */
-		.form-control:not (:focus)~.form-legend {
-			color: #aaa;
-			/* Normal label color */
-		}
+	
 
 
 		/* 🚌 Bus display style box */
@@ -400,7 +380,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 			        type=${type},
 			        asondate=${asondate},
 			        version=${version}
-			    )}]]*/;
+			    )}]]*/
 			location.href = Callurl;
 
 		}
@@ -408,7 +388,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 
 		function showsummary() {
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/;
+			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 			location.href = Callurl;
 		}
 
@@ -1002,9 +982,10 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 						<!-- Modify button -->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? 'addedit'"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}" id="addRecord">Modify</button>
-
+							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? ' addedit'"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or allowdetail == 'YES')}"
+							id="addRecord">Modify</button>
+							
 						<!-- Cancel button (hidden initially) -->
 						<button type="button" class="custom-tab-btn" title="Cancel editing" id="cancelRecord"
 							onclick="cancelModify();" style="display: none;">Cancel</button>

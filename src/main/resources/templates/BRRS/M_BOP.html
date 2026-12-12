@@ -82,13 +82,7 @@ PURPOSE		: BRRS REPORT
 	border-color: #0c0c0c;
 }
 
-.btn-primary:not (:disabled ):not (.disabled ).active, .btn-primary:not
-	 (:disabled ):not (.disabled ):active, .show>.btn-primary.dropdown-toggle
-	{
-	color: #fff;
-	background-color: #cc000000;
-	border-color: #161617;
-}
+
 
 #finusertb {
 	width: 460px;
@@ -296,23 +290,14 @@ td {
 	transition: 0.3s ease;
 }
 
-/* When input or select is focused or has a value, move the label up */
-.form-control:focus ~ .form-legend, .form-control:not (:placeholder-shown
-	) ~ .form-legend {
-	top: -8px;
-	font-size: 1rem;
-	color: #007bff;
-}
+
 
 /* Hover effect when the input/select is focused */
 .form-control:focus:hover ~ .form-legend {
 	color: #0056b3; /* Darker shade of blue on hover */
 }
 
-/* Ensure the label returns to the normal color after focus or hover is removed */
-.form-control:not (:focus ) ~ .form-legend {
-	color: #aaa; /* Normal label color */
-}
+
 
 .table-cell tbody td:hover {
         background-color: #f0f0f0; /* Hover color for cell */
@@ -563,7 +548,7 @@ let isDetailsModal = false;
 			        type=${type},
 			        asondate=${asondate},
 			        version=${version}
-			    )}]]*/;
+			    )}]]*/
 			    location.href = Callurl;
 
 }
@@ -571,7 +556,7 @@ let isDetailsModal = false;
 
 function showsummary() {
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/;
+			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 			location.href = Callurl;
 		}
 
@@ -1439,8 +1424,8 @@ $(document).ready(function() {
 						<!-- Modify button -->
 						<button type="button" class="custom-tab-btn"
 							onclick="showmodify(this);" title="Click to EDIT Records"
-							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? 'addedit'"
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? ' addedit'"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or allowdetail == 'YES')}"
 							id="addRecord">Modify</button>
 
 						<!-- Cancel button (hidden initially) -->

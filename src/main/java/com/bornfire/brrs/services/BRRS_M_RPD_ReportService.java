@@ -91,221 +91,239 @@ public class BRRS_M_RPD_ReportService {
 	// ------------------------------
 	// GETS THE VIEW OF M_RPD REPORT
 	// ------------------------------
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1 " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getM_RPDView(String reportId, String fromdate, String todate, String currency, String dtltype,
-			Pageable pageable,String type, BigDecimal version,HttpServletRequest req1,Model md) {
+			Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 		System.out.println("Entered service method M_RPD......................");
-		System.out.println(dtltype+" = Type");
+		System.out.println(dtltype + " = Type");
 		ModelAndView mv = new ModelAndView();
 
 		String userid = (String) req1.getSession().getAttribute("USERID");
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
-		
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+
 		Session hs = sessionFactory.getCurrentSession();
 		int pageSize = pageable.getPageSize();
 		int currentPage = pageable.getPageNumber();
-		int startItem = currentPage * pageSize;	
-		 try {
-	            Date d1 = dateformat.parse(todate);
+		int startItem = currentPage * pageSize;
 
-	            // ---------- CASE 1: ARCHIVAL ----------
-	            if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
+		String allowdetail = "NO";
 
-	              if(dtltype.equals("report")) {
-	                List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
-	                List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
+		try {
+			Date d1 = dateformat.parse(todate);
 
-	                mv.addObject("reportsummary", T1Master);
-	    			mv.addObject("reportsummary2", T2Master);
-	    			mv.addObject("reportsummary3", T3Master);
-	    			mv.addObject("reportsummary4", T4Master);
-	    			mv.addObject("reportsummary5", T5Master);
-	    			mv.addObject("reportsummary6", T6Master);
-	    			mv.addObject("reportsummary7", T7Master);
-	    			mv.addObject("reportsummary8", T8Master);
-	    			mv.addObject("reportsummary9", T9Master);
-	    			
-	    			mv.addObject("displaymode", "summaryArc");
-	              }
-	              else
-	              {
-	            	   List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
+			if (version != null) {
+				allowdetail = getishighestversion(d1, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
-		                mv.addObject("reportsummary", T1Master);
-		    			mv.addObject("reportsummary2", T2Master);
-		    			mv.addObject("reportsummary3", T3Master);
-		    			mv.addObject("reportsummary4", T4Master);
-		    			mv.addObject("reportsummary5", T5Master);
-		    			mv.addObject("reportsummary6", T6Master);
-		    			mv.addObject("reportsummary7", T7Master);
-		    			mv.addObject("reportsummary8", T8Master);
-		    			mv.addObject("reportsummary9", T9Master);
-		    			
-		    			mv.addObject("displaymode", "DetailsArc");
-	              }
-	            }
-	         // ---------- CASE 2: RESUB ----------
-	            else if ("RESUB".equalsIgnoreCase(type) && version != null) {
+			// ---------- CASE 1: ARCHIVAL ----------
+			if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
 
-	            	if(dtltype.equals("report"))
-	            	{	            	
-	            	 List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
+				if ("report".equals(dtltype)) {
+					List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
 
-		                mv.addObject("reportsummary", T1Master);
-		    			mv.addObject("reportsummary2", T2Master);
-		    			mv.addObject("reportsummary3", T3Master);
-		    			mv.addObject("reportsummary4", T4Master);
-		    			mv.addObject("reportsummary5", T5Master);
-		    			mv.addObject("reportsummary6", T6Master);
-		    			mv.addObject("reportsummary7", T7Master);
-		    			mv.addObject("reportsummary8", T8Master);
-		    			mv.addObject("reportsummary9", T9Master);
-		    			
-		    			mv.addObject("displaymode", "summaryResub");
-	            }
-	            	else
-	            	{
-	            		List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
-		                List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("reportsummary2", T2Master);
+					mv.addObject("reportsummary3", T3Master);
+					mv.addObject("reportsummary4", T4Master);
+					mv.addObject("reportsummary5", T5Master);
+					mv.addObject("reportsummary6", T6Master);
+					mv.addObject("reportsummary7", T7Master);
+					mv.addObject("reportsummary8", T8Master);
+					mv.addObject("reportsummary9", T9Master);
 
-		                mv.addObject("reportsummary", T1Master);
-		    			mv.addObject("reportsummary2", T2Master);
-		    			mv.addObject("reportsummary3", T3Master);
-		    			mv.addObject("reportsummary4", T4Master);
-		    			mv.addObject("reportsummary5", T5Master);
-		    			mv.addObject("reportsummary6", T6Master);
-		    			mv.addObject("reportsummary7", T7Master);
-		    			mv.addObject("reportsummary8", T8Master);
-		    			mv.addObject("reportsummary9", T9Master);
-		    			
-		    			mv.addObject("displaymode", "DetailsResub");
-	            	}
-	            } 	
-	            // ---------- CASE 3: NORMAL ----------
-	            else {
-	            	
-	            	
-	            	if(dtltype.equals("detail"))
-		            {
-		            	System.out.println("I'am in Detail");
-		            	    List<M_RPD_Detail_Entity1> T1Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE1", M_RPD_Detail_Entity1.class);
-			                List<M_RPD_Detail_Entity2> T2Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE2", M_RPD_Detail_Entity2.class);
-			                List<M_RPD_Detail_Entity3> T3Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE3", M_RPD_Detail_Entity3.class);
-			                List<M_RPD_Detail_Entity4> T4Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE4", M_RPD_Detail_Entity4.class);
-			                List<M_RPD_Detail_Entity5> T5Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE5", M_RPD_Detail_Entity5.class);
-			                List<M_RPD_Detail_Entity6> T6Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE6", M_RPD_Detail_Entity6.class);
-			                List<M_RPD_Detail_Entity7> T7Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE7", M_RPD_Detail_Entity7.class);
-			                List<M_RPD_Detail_Entity8> T8Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE8", M_RPD_Detail_Entity8.class);
-			                List<M_RPD_Detail_Entity9> T9Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE9", M_RPD_Detail_Entity9.class);
+					mv.addObject("displaymode", "summaryArc");
+				} else {
+					List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
 
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("reportsummary2", T2Master);
+					mv.addObject("reportsummary3", T3Master);
+					mv.addObject("reportsummary4", T4Master);
+					mv.addObject("reportsummary5", T5Master);
+					mv.addObject("reportsummary6", T6Master);
+					mv.addObject("reportsummary7", T7Master);
+					mv.addObject("reportsummary8", T8Master);
+					mv.addObject("reportsummary9", T9Master);
 
-			                System.out.println("count "+T1Master.size());		
-			                System.out.println("count2 "+T2Master.size());
-			                System.out.println("count3 "+T3Master.size());
-			                System.out.println("count4 "+T4Master.size());
-			                System.out.println("count5 "+T5Master.size());
-			                System.out.println("count6 "+T6Master.size());
-			                System.out.println("count7 "+T7Master.size());
-			                System.out.println("count8 "+T8Master.size());
-			                System.out.println("count9 "+T9Master.size());
+					mv.addObject("displaymode", "DetailsArc");
+				}
+			}
+			// ---------- CASE 2: RESUB ----------
+			else if ("RESUB".equalsIgnoreCase(type) && version != null) {
 
-			            	mv.addObject("reportsummary", T1Master);
-			        		mv.addObject("reportsummary2", T2Master);
-			        		mv.addObject("reportsummary3", T3Master);
-			        		mv.addObject("reportsummary4", T4Master);
-			        		mv.addObject("reportsummary5", T5Master);
-			        		mv.addObject("reportsummary6", T6Master);
-			        		mv.addObject("reportsummary7", T7Master);
-			        		mv.addObject("reportsummary8", T8Master);
-			        		mv.addObject("reportsummary9", T9Master);
-			        		
-			        		mv.addObject("displaymode", "Details");
-			        	}
-	            	else
-	            	{
-	            	System.out.println("I'am in Normal");
-	                List<M_RPD_Summary_Entity1> T1Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE1", M_RPD_Summary_Entity1.class);
-	                List<M_RPD_Summary_Entity2> T2Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE2", M_RPD_Summary_Entity2.class);
-	                List<M_RPD_Summary_Entity3> T3Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE3", M_RPD_Summary_Entity3.class);
-	                List<M_RPD_Summary_Entity4> T4Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE4", M_RPD_Summary_Entity4.class);
-	                List<M_RPD_Summary_Entity5> T5Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE5", M_RPD_Summary_Entity5.class);
-	                List<M_RPD_Summary_Entity6> T6Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE6", M_RPD_Summary_Entity6.class);
-	                List<M_RPD_Summary_Entity7> T7Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE7", M_RPD_Summary_Entity7.class);
-	                List<M_RPD_Summary_Entity8> T8Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE8", M_RPD_Summary_Entity8.class);
-	                List<M_RPD_Summary_Entity9> T9Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE9", M_RPD_Summary_Entity9.class);
+				if ("report".equals(dtltype)) {
+					List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
 
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("reportsummary2", T2Master);
+					mv.addObject("reportsummary3", T3Master);
+					mv.addObject("reportsummary4", T4Master);
+					mv.addObject("reportsummary5", T5Master);
+					mv.addObject("reportsummary6", T6Master);
+					mv.addObject("reportsummary7", T7Master);
+					mv.addObject("reportsummary8", T8Master);
+					mv.addObject("reportsummary9", T9Master);
 
-	                System.out.println("count "+T1Master.size());		
-	                System.out.println("count2 "+T2Master.size());
-	                System.out.println("count3 "+T3Master.size());
-	                System.out.println("count4 "+T4Master.size());
-	                System.out.println("count5 "+T5Master.size());
-	                System.out.println("count6 "+T6Master.size());
-	                System.out.println("count7 "+T7Master.size());
-	                System.out.println("count8 "+T8Master.size());
-	                System.out.println("count9 "+T9Master.size());
+					mv.addObject("displaymode", "summaryResub");
+				} else {
+					List<BRRS_M_RPD_Archival_Summary_Entity1> T1Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY1", BRRS_M_RPD_Archival_Summary_Entity1.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity2> T2Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY2", BRRS_M_RPD_Archival_Summary_Entity2.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity3> T3Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY3", BRRS_M_RPD_Archival_Summary_Entity3.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity4> T4Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY4", BRRS_M_RPD_Archival_Summary_Entity4.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity5> T5Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY5", BRRS_M_RPD_Archival_Summary_Entity5.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity6> T6Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY6", BRRS_M_RPD_Archival_Summary_Entity6.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity7> T7Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY7", BRRS_M_RPD_Archival_Summary_Entity7.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity8> T8Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY8", BRRS_M_RPD_Archival_Summary_Entity8.class);
+					List<BRRS_M_RPD_Archival_Summary_Entity9> T9Master = getdatabydateListarchival(d1, version, "BRRS_M_RPD_ARCHIVALTABLE_SUMMARY9", BRRS_M_RPD_Archival_Summary_Entity9.class);
 
-	            	mv.addObject("reportsummary", T1Master);
-	        		mv.addObject("reportsummary2", T2Master);
-	        		mv.addObject("reportsummary3", T3Master);
-	        		mv.addObject("reportsummary4", T4Master);
-	        		mv.addObject("reportsummary5", T5Master);
-	        		mv.addObject("reportsummary6", T6Master);
-	        		mv.addObject("reportsummary7", T7Master);
-	        		mv.addObject("reportsummary8", T8Master);
-	        		mv.addObject("reportsummary9", T9Master);	    
-	        		
-	        		mv.addObject("displaymode", "summary");	
-	            }
-	         }
-	            
-		mv.setViewName("BRRS/M_RPD");		
-		
-		System.out.println("scv" + mv.getViewName());
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("reportsummary2", T2Master);
+					mv.addObject("reportsummary3", T3Master);
+					mv.addObject("reportsummary4", T4Master);
+					mv.addObject("reportsummary5", T5Master);
+					mv.addObject("reportsummary6", T6Master);
+					mv.addObject("reportsummary7", T7Master);
+					mv.addObject("reportsummary8", T8Master);
+					mv.addObject("reportsummary9", T9Master);
 
-		 } catch (ParseException e) {
-	            e.printStackTrace();
-	            mv.addObject("error", "Invalid date format for: " + todate);
-	        } catch (Exception e) {
-	            e.printStackTrace();
-	            mv.addObject("error", "An error occurred while fetching M_CA6 data.");
-	        }
+					mv.addObject("displaymode", "DetailsResub");
+				}
+			}
+			// ---------- CASE 3: NORMAL ----------
+			else {
 
-	        return mv;
-	    }
-	
+				if ("detail".equals(dtltype)) {
+					System.out.println("I'am in Detail");
+					List<M_RPD_Detail_Entity1> T1Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE1", M_RPD_Detail_Entity1.class);
+					List<M_RPD_Detail_Entity2> T2Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE2", M_RPD_Detail_Entity2.class);
+					List<M_RPD_Detail_Entity3> T3Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE3", M_RPD_Detail_Entity3.class);
+					List<M_RPD_Detail_Entity4> T4Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE4", M_RPD_Detail_Entity4.class);
+					List<M_RPD_Detail_Entity5> T5Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE5", M_RPD_Detail_Entity5.class);
+					List<M_RPD_Detail_Entity6> T6Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE6", M_RPD_Detail_Entity6.class);
+					List<M_RPD_Detail_Entity7> T7Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE7", M_RPD_Detail_Entity7.class);
+					List<M_RPD_Detail_Entity8> T8Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE8", M_RPD_Detail_Entity8.class);
+					List<M_RPD_Detail_Entity9> T9Master = getdatabydateList(d1, "BRRS_M_RPD_DETAILTABLE9", M_RPD_Detail_Entity9.class);
+
+					System.out.println("count " + T1Master.size());
+					System.out.println("count2 " + T2Master.size());
+					System.out.println("count3 " + T3Master.size());
+					System.out.println("count4 " + T4Master.size());
+					System.out.println("count5 " + T5Master.size());
+					System.out.println("count6 " + T6Master.size());
+					System.out.println("count7 " + T7Master.size());
+					System.out.println("count8 " + T8Master.size());
+					System.out.println("count9 " + T9Master.size());
+
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("reportsummary2", T2Master);
+					mv.addObject("reportsummary3", T3Master);
+					mv.addObject("reportsummary4", T4Master);
+					mv.addObject("reportsummary5", T5Master);
+					mv.addObject("reportsummary6", T6Master);
+					mv.addObject("reportsummary7", T7Master);
+					mv.addObject("reportsummary8", T8Master);
+					mv.addObject("reportsummary9", T9Master);
+
+					mv.addObject("displaymode", "Details");
+				} else {
+					System.out.println("I'am in Normal");
+					List<M_RPD_Summary_Entity1> T1Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE1", M_RPD_Summary_Entity1.class);
+					List<M_RPD_Summary_Entity2> T2Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE2", M_RPD_Summary_Entity2.class);
+					List<M_RPD_Summary_Entity3> T3Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE3", M_RPD_Summary_Entity3.class);
+					List<M_RPD_Summary_Entity4> T4Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE4", M_RPD_Summary_Entity4.class);
+					List<M_RPD_Summary_Entity5> T5Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE5", M_RPD_Summary_Entity5.class);
+					List<M_RPD_Summary_Entity6> T6Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE6", M_RPD_Summary_Entity6.class);
+					List<M_RPD_Summary_Entity7> T7Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE7", M_RPD_Summary_Entity7.class);
+					List<M_RPD_Summary_Entity8> T8Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE8", M_RPD_Summary_Entity8.class);
+					List<M_RPD_Summary_Entity9> T9Master = getdatabydateList(d1, "BRRS_M_RPD_SUMMARYTABLE9", M_RPD_Summary_Entity9.class);
+
+					System.out.println("count " + T1Master.size());
+					System.out.println("count2 " + T2Master.size());
+					System.out.println("count3 " + T3Master.size());
+					System.out.println("count4 " + T4Master.size());
+					System.out.println("count5 " + T5Master.size());
+					System.out.println("count6 " + T6Master.size());
+					System.out.println("count7 " + T7Master.size());
+					System.out.println("count8 " + T8Master.size());
+					System.out.println("count9 " + T9Master.size());
+
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("reportsummary2", T2Master);
+					mv.addObject("reportsummary3", T3Master);
+					mv.addObject("reportsummary4", T4Master);
+					mv.addObject("reportsummary5", T5Master);
+					mv.addObject("reportsummary6", T6Master);
+					mv.addObject("reportsummary7", T7Master);
+					mv.addObject("reportsummary8", T8Master);
+					mv.addObject("reportsummary9", T9Master);
+
+					mv.addObject("displaymode", "summary");
+				}
+			}
+
+			mv.setViewName("BRRS/M_RPD");
+			System.out.println("scv" + mv.getViewName());
+
+		} catch (ParseException e) {
+			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
+			mv.addObject("error", "Invalid date format for: " + todate);
+		} catch (Exception e) {
+			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
+			mv.addObject("error", "An error occurred while fetching M_RPD data.");
+		}
+
+		return mv;
+	}
 
 //
 	// ------------------------------

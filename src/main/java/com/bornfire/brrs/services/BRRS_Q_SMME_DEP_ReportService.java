@@ -1482,6 +1482,7 @@ public class BRRS_Q_SMME_DEP_ReportService {
 			super();
 
 		}
+
 		public String getR11_PRODUCT() {
 			return R11_PRODUCT;
 		}
@@ -32397,6 +32398,14 @@ public class BRRS_Q_SMME_DEP_ReportService {
 
 	}
 
+	private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " + "WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " + "ELSE 'NO' END "
+				+ "FROM BRRS_Q_SMME_DEP_ARCHIVAL_SUMMARYTABLE " + "WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
+
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
 	public ModelAndView getQ_SMME_DEPview(String reportId, String fromdate, String todate, String currency,
@@ -32408,6 +32417,7 @@ public class BRRS_Q_SMME_DEP_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
 
 		System.out.println("Q_SMME_DEP View Called");
@@ -32415,9 +32425,22 @@ public class BRRS_Q_SMME_DEP_ReportService {
 		System.out.println("Version = " + version);
 		System.out.println("DtlType = " + dtltype);
 
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+
+		String allowdetail = "NO";
+
 		try {
 
 			Date dt = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(dt, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
+
 			if ("detail".equalsIgnoreCase(dtltype)) {
 
 				// ARCHIVAL DETAIL
@@ -32491,6 +32514,7 @@ public class BRRS_Q_SMME_DEP_ReportService {
 
 		} catch (Exception e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/Q_SMME_DEP");
@@ -32663,7 +32687,7 @@ public class BRRS_Q_SMME_DEP_ReportService {
 		insertValues.add(":del_flg");
 
 		for (int i = 11; i <= 48; i++) {
-	
+
 			for (String field : fields) {
 				String getterName = "getR" + i + "_" + field;
 				String paramName = "r" + i + "_" + field.toLowerCase();
@@ -32741,7 +32765,7 @@ public class BRRS_Q_SMME_DEP_ReportService {
 				"1_2M_FD", "4_6M_FD", "7_12M_FD", "13_18M_FD", "19_24M_FD", "OVER24_FD", "TOTAL", "NOACC" };
 
 		for (int i = 11; i <= 48; i++) {
-		
+
 			for (String field : fields) {
 				String prefix = "R" + i + "_";
 				String getterName = "get" + prefix + field;

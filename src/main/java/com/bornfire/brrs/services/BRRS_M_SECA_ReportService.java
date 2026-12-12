@@ -127,7 +127,8 @@ public class BRRS_M_SECA_ReportService {
 								&& targetField.getType().equals(java.util.Date.class)) {
 							targetField.set(obj, new java.util.Date(((java.sql.Timestamp) value).getTime()));
 						} else if (targetField.getType().equals(java.util.Date.class)) {
-							// Any other Oracle date/timestamp representation -> read through the driver as Timestamp
+							// Any other Oracle date/timestamp representation -> read through the driver as
+							// Timestamp
 							java.sql.Timestamp ts = rs.getTimestamp(i);
 							targetField.set(obj, ts == null ? null : new java.util.Date(ts.getTime()));
 						} else if (value instanceof BigDecimal && targetField.getType().equals(String.class)) {
@@ -377,6 +378,14 @@ public class BRRS_M_SECA_ReportService {
 	// ------------------------------
 // Retrieves report views for M_SECA (normal, archival, or resub) based on type and version
 // ------------------------------
+	private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " + "WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " + "ELSE 'NO' END "
+				+ "FROM BRRS_M_SECA_ARCHIVAL_SUMMARY " + "WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
+
 	public ModelAndView getM_SECAview(String reportId, String fromdate, String todate, String currency, String dtltype,
 			Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 		ModelAndView mv = new ModelAndView();
@@ -385,7 +394,14 @@ public class BRRS_M_SECA_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
+
+		String safeType = type != null ? type : "";
+		String safeDtlType = dtltype != null ? dtltype : "";
+		mv.addObject("type", safeType);
+		mv.addObject("dtltype", safeDtlType);
+		mv.addObject("version", version);
 
 		// Session hs = sessionFactory.getCurrentSession();
 		int pageSize = pageable.getPageSize();
@@ -395,84 +411,46 @@ public class BRRS_M_SECA_ReportService {
 		System.out.println("testing");
 		System.out.println(version);
 
-		if (type.equals("ARCHIVAL") & version != null) {
-			System.out.println(type);
-			System.out.println(dtltype);
-			if (dtltype.equals("Details")) {
-				List<M_SECA_Archival_Detail_Entity> T1Master = new ArrayList<M_SECA_Archival_Detail_Entity>();
-				System.out.println(version);
-				try {
-					Date d1 = dateformat.parse(todate);
-					T1Master = getArchivalDetailByDateAndVersion(dateformat.parse(todate), version);
+		String allowdetail = "NO";
 
-				} catch (ParseException e) {
-					e.printStackTrace();
-				}
+		try {
+			Date d1 = dateformat.parse(todate);
 
-				mv.addObject("reportsummary", T1Master);
-				mv.addObject("displaymode", "Details");
-			} else {
-				System.out.println(type);
-				List<M_SECA_Archival_Summary_Entity> T1Master = new ArrayList<M_SECA_Archival_Summary_Entity>();
-				System.out.println(version);
-				try {
-					Date d1 = dateformat.parse(todate);
-
-					// T1Master = hs.createQuery("from BRF1_REPORT_ENTITY a where a.report_date = ?1
-					// ", BRF1_REPORT_ENTITY.class)
-					// .setParameter(1, df.parse(todate)).getResultList();
-					T1Master = getArchivalSummaryByDateAndVersion(dateformat.parse(todate), version);
-
-				} catch (ParseException e) {
-					e.printStackTrace();
-				}
-
-				mv.addObject("reportsummary", T1Master);
-				mv.addObject("displaymode", "summary");
+			if (version != null) {
+				allowdetail = getishighestversion(d1, version);
 			}
-		}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
-		else if (type.equals("RESUB") & version != null) {
-			if (dtltype.equals("Details")) {
-				List<M_SECA_Resub_Detail_Entity> T1Master = new ArrayList<M_SECA_Resub_Detail_Entity>();
-				System.out.println(version);
-				try {
-					Date d1 = dateformat.parse(todate);
-					T1Master = getResubDetailByDateAndVersion(dateformat.parse(todate), version);
-
-				} catch (ParseException e) {
-					e.printStackTrace();
+			if ("ARCHIVAL".equalsIgnoreCase(safeType) && version != null) {
+				System.out.println(safeType);
+				System.out.println(safeDtlType);
+				if ("Details".equalsIgnoreCase(safeDtlType)) {
+					List<M_SECA_Archival_Detail_Entity> T1Master = getArchivalDetailByDateAndVersion(d1, version);
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("displaymode", "Details");
+				} else {
+					List<M_SECA_Archival_Summary_Entity> T1Master = getArchivalSummaryByDateAndVersion(d1, version);
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("displaymode", "summary");
 				}
-
-				mv.addObject("reportsummary", T1Master);
-				mv.addObject("displaymode", "Details");
-			} else {
-				System.out.println(type);
-				List<M_SECA_Resub_Summary_Entity> T1Master = new ArrayList<M_SECA_Resub_Summary_Entity>();
-				System.out.println(version);
-				try {
-					Date d1 = dateformat.parse(todate);
-
-					// T1Master = hs.createQuery("from BRF1_REPORT_ENTITY a where a.report_date = ?1
-					// ", BRF1_REPORT_ENTITY.class)
-					// .setParameter(1, df.parse(todate)).getResultList();
-					T1Master = getResubSummaryByDateAndVersion(dateformat.parse(todate), version);
-
-				} catch (ParseException e) {
-					e.printStackTrace();
-				}
-
-				mv.addObject("reportsummary", T1Master);
-				mv.addObject("displaymode", "summary");
 			}
-		}
-		
 
-		// RESUB opened for a reporting date that is not resubmitted yet (version NULL)
-		else if (type.equals("RESUB")) {
-			try {
-				Date d1 = dateformat.parse(todate);
-				if (dtltype.equals("Details")) {
+			else if ("RESUB".equalsIgnoreCase(safeType) && version != null) {
+				if ("Details".equalsIgnoreCase(safeDtlType)) {
+					List<M_SECA_Resub_Detail_Entity> T1Master = getResubDetailByDateAndVersion(d1, version);
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("displaymode", "Details");
+				} else {
+					List<M_SECA_Resub_Summary_Entity> T1Master = getResubSummaryByDateAndVersion(d1, version);
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("displaymode", "summary");
+				}
+			}
+
+			// RESUB opened for a reporting date that is not resubmitted yet (version NULL)
+			else if ("RESUB".equalsIgnoreCase(safeType)) {
+				if ("Details".equalsIgnoreCase(safeDtlType)) {
 					List<M_SECA_Detail_Entity> liveDetail = getDetailByDate(d1);
 					if (liveDetail != null && !liveDetail.isEmpty()) {
 						mv.addObject("reportsummary", liveDetail);
@@ -493,46 +471,25 @@ public class BRRS_M_SECA_ReportService {
 					}
 					mv.addObject("displaymode", "summary");
 				}
-			} catch (ParseException e) {
-				e.printStackTrace();
 			}
 
-		} else {
-
-			if (dtltype.equals("Details")) {
-				List<M_SECA_Detail_Entity> T2Master = new ArrayList<M_SECA_Detail_Entity>();
-				try {
-					Date d1 = dateformat.parse(todate);
-
-					// T1Master = hs.createQuery("from BRF1_REPORT_ENTITY a where a.report_date = ?1
-					// ", BRF1_REPORT_ENTITY.class)
-					// .setParameter(1, df.parse(todate)).getResultList();
-					// T1Master = getSummaryByDate(dateformat.parse(todate));
-					T2Master = getDetailByDate(dateformat.parse(todate));
-
-				} catch (ParseException e) {
-					e.printStackTrace();
+			else {
+				if ("Details".equalsIgnoreCase(safeDtlType)) {
+					List<M_SECA_Detail_Entity> T2Master = getDetailByDate(d1);
+					mv.addObject("reportsummary", T2Master);
+					mv.addObject("displaymode", "Details");
+				} else {
+					List<M_SECA_Summary_Entity> T1Master = getSummaryByDate(d1);
+					mv.addObject("reportsummary", T1Master);
+					mv.addObject("displaymode", "summary");
 				}
-				mv.addObject("reportsummary", T2Master);
-				mv.addObject("displaymode", "Details");
-			} else {
-
-				List<M_SECA_Summary_Entity> T1Master = new ArrayList<M_SECA_Summary_Entity>();
-				try {
-					Date d1 = dateformat.parse(todate);
-
-					// T1Master = hs.createQuery("from BRF1_REPORT_ENTITY a where a.report_date = ?1
-					// ", BRF1_REPORT_ENTITY.class)
-					// .setParameter(1, df.parse(todate)).getResultList();
-					T1Master = getSummaryByDate(dateformat.parse(todate));
-
-				} catch (ParseException e) {
-					e.printStackTrace();
-				}
-				mv.addObject("reportsummary", T1Master);
-				mv.addObject("displaymode", "summary");
 			}
+
+		} catch (ParseException e) {
+			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
+
 		// T1rep = t1CurProdServiceRepo.getT1CurProdServices(d1);
 		mv.setViewName("BRRS/M_SECA");
 		System.out.println("scv" + mv.getViewName());
@@ -548,9 +505,12 @@ public class BRRS_M_SECA_ReportService {
 		Date reportDate = updatedEntity.getReportDate();
 		try {
 
-			// First resubmission of this date has no versioned row yet -> null -> starts from version 1
-			// M_SECA_Resub_Summary_Entity resub_Summary_Entity = getLatestResubSummaryVersionByDate(reportDate)
-			// 		.orElseThrow(() -> new RuntimeException("Record not found for REPORT_DATE: " + reportDate));
+			// First resubmission of this date has no versioned row yet -> null -> starts
+			// from version 1
+			// M_SECA_Resub_Summary_Entity resub_Summary_Entity =
+			// getLatestResubSummaryVersionByDate(reportDate)
+			// .orElseThrow(() -> new RuntimeException("Record not found for REPORT_DATE: "
+			// + reportDate));
 			M_SECA_Resub_Summary_Entity resub_Summary_Entity = getLatestResubSummaryVersionByDate(reportDate)
 					.orElse(null);
 
@@ -613,211 +573,203 @@ public class BRRS_M_SECA_ReportService {
 	// =========================================================
 	@Transactional
 	public void updateReport(M_SECA_Summary_Entity updatedEntity) {
-	    System.out.println("Came to M_SECA updateReport (MOD path)");
-	    System.out.println("Report Date: " + updatedEntity.getReportDate());
+		System.out.println("Came to M_SECA updateReport (MOD path)");
+		System.out.println("Report Date: " + updatedEntity.getReportDate());
 
-	    M_SECA_Summary_Entity liveSummary = findLiveByReportDate(updatedEntity.getReportDate());
-	    if (liveSummary == null) {
-	        throw new RuntimeException("Live record not found for REPORT_DATE: " + updatedEntity.getReportDate());
-	    }
+		M_SECA_Summary_Entity liveSummary = findLiveByReportDate(updatedEntity.getReportDate());
+		if (liveSummary == null) {
+			throw new RuntimeException("Live record not found for REPORT_DATE: " + updatedEntity.getReportDate());
+		}
 
-	    M_SECA_Summary_Entity modRecord = findModRecordByReportDate(updatedEntity.getReportDate());
-	    if (modRecord == null) {
-	        modRecord = new M_SECA_Summary_Entity();
-	        BeanUtils.copyProperties(liveSummary, modRecord);
-	    }
+		M_SECA_Summary_Entity modRecord = findModRecordByReportDate(updatedEntity.getReportDate());
+		if (modRecord == null) {
+			modRecord = new M_SECA_Summary_Entity();
+			BeanUtils.copyProperties(liveSummary, modRecord);
+		}
 
-	    M_SECA_Summary_Entity oldcopy = new M_SECA_Summary_Entity();
-	    BeanUtils.copyProperties(modRecord, oldcopy);
+		M_SECA_Summary_Entity oldcopy = new M_SECA_Summary_Entity();
+		BeanUtils.copyProperties(modRecord, oldcopy);
 
-	    applyChangesToEntity(updatedEntity, modRecord);
+		applyChangesToEntity(updatedEntity, modRecord);
 
-	    String changes = auditService.getChanges(oldcopy, modRecord);
+		String changes = auditService.getChanges(oldcopy, modRecord);
 
-	    modRecord.setENTITY_FLG("Y");
-	    modRecord.setMODIFY_FLG("Y");
-	    modRecord.setDEL_FLG("N");
+		modRecord.setENTITY_FLG("Y");
+		modRecord.setMODIFY_FLG("Y");
+		modRecord.setDEL_FLG("N");
 
-	    saveModSummaryEntity(modRecord);
-	    System.out.println("✔ Record saved into BRRS_M_SECA_MOD_SUMMARYTABLE for Checker approval");
+		saveModSummaryEntity(modRecord);
+		System.out.println("✔ Record saved into BRRS_M_SECA_MOD_SUMMARYTABLE for Checker approval");
 
-	    if (changes != null && !changes.isEmpty()) {
-	        auditService.compareEntitiesmanual(oldcopy, modRecord,
-	                updatedEntity.getReportDate().toString(),
-	                "M SECA Summary Screen", "BRRS_M_SECA_MOD_SUMMARYTABLE");
-	    }
+		if (changes != null && !changes.isEmpty()) {
+			auditService.compareEntitiesmanual(oldcopy, modRecord, updatedEntity.getReportDate().toString(),
+					"M SECA Summary Screen", "BRRS_M_SECA_MOD_SUMMARYTABLE");
+		}
 	}
-	
+
 	// ---------------------------------------------------------
 	// Supporting helpers for maker-checker flow
 	// ---------------------------------------------------------
 
-	private static final int[] SECA_R_ROWS = { 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-	        26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-	        48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59 };
+	private static final int[] SECA_R_ROWS = { 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+			31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
+			58, 59 };
 
 	private static final String[] SECA_R_FIELDS = { "PRODUCT", "EQUITY", "BONDS", "BOBC", "TRES_BILLS",
-	        "REPURCHASE_AGREE", "COM_PAPER", "CERT_OF_DEP", "PLEDGED_ASSET", "OTHER", "TOTAL" };
+			"REPURCHASE_AGREE", "COM_PAPER", "CERT_OF_DEP", "PLEDGED_ASSET", "OTHER", "TOTAL" };
 
 	public M_SECA_Summary_Entity findLiveByReportDate(Date reportDate) {
-	    List<M_SECA_Summary_Entity> list = jdbcTemplate.query(
-	            "SELECT * FROM BRRS_M_SECA_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
-	            new Object[] { reportDate }, new GenericRowMapper<>(M_SECA_Summary_Entity.class));
-	    return list.isEmpty() ? null : list.get(0);
+		List<M_SECA_Summary_Entity> list = jdbcTemplate.query(
+				"SELECT * FROM BRRS_M_SECA_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				new Object[] { reportDate }, new GenericRowMapper<>(M_SECA_Summary_Entity.class));
+		return list.isEmpty() ? null : list.get(0);
 	}
 
 	public M_SECA_Summary_Entity findModRecordByReportDate(Date reportDate) {
-	    List<M_SECA_Summary_Entity> list = jdbcTemplate.query(
-	            "SELECT * FROM BRRS_M_SECA_MOD_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
-	            new Object[] { reportDate }, new GenericRowMapper<>(M_SECA_Summary_Entity.class));
-	    return list.isEmpty() ? null : list.get(0);
+		List<M_SECA_Summary_Entity> list = jdbcTemplate.query(
+				"SELECT * FROM BRRS_M_SECA_MOD_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				new Object[] { reportDate }, new GenericRowMapper<>(M_SECA_Summary_Entity.class));
+		return list.isEmpty() ? null : list.get(0);
 	}
 
 	private Object cleanValue(Object value) {
-	    if (value instanceof String) {
-	        String s = ((String) value).trim();
-	        if (s.isEmpty()) return null;
-	        try {
-	            return new java.math.BigDecimal(s);
-	        } catch (NumberFormatException nfe) {
-	            return null;
-	        }
-	    }
-	    return value;
+		if (value instanceof String) {
+			String s = ((String) value).trim();
+			if (s.isEmpty())
+				return null;
+			try {
+				return new java.math.BigDecimal(s);
+			} catch (NumberFormatException nfe) {
+				return null;
+			}
+		}
+		return value;
 	}
 
 	private void applyChangesToEntity(M_SECA_Summary_Entity updatedEntity, M_SECA_Summary_Entity targetEntity) {
-	    for (int row : SECA_R_ROWS) {
-	        String prefix = "R" + row + "_";
-	        for (String field : SECA_R_FIELDS) {
-	            String getterName = "get" + prefix + field;
-	            String setterName = "set" + prefix + field;
-	            try {
-	                Method getter = M_SECA_Summary_Entity.class.getMethod(getterName);
-	                Object value = cleanValue(getter.invoke(updatedEntity));
-	                if (value == null) continue;
-	                Method setter = M_SECA_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
-	                setter.invoke(targetEntity, value);
-	            } catch (NoSuchMethodException e) {
-	                // skip
-	            } catch (Exception e) {
-	                throw new RuntimeException("Error applying field: " + getterName, e);
-	            }
-	        }
-	    }
+		for (int row : SECA_R_ROWS) {
+			String prefix = "R" + row + "_";
+			for (String field : SECA_R_FIELDS) {
+				String getterName = "get" + prefix + field;
+				String setterName = "set" + prefix + field;
+				try {
+					Method getter = M_SECA_Summary_Entity.class.getMethod(getterName);
+					Object value = cleanValue(getter.invoke(updatedEntity));
+					if (value == null)
+						continue;
+					Method setter = M_SECA_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
+					setter.invoke(targetEntity, value);
+				} catch (NoSuchMethodException e) {
+					// skip
+				} catch (Exception e) {
+					throw new RuntimeException("Error applying field: " + getterName, e);
+				}
+			}
+		}
 	}
 
 	public void saveModSummaryEntity(M_SECA_Summary_Entity entity) {
-	    NamedParameterJdbcTemplate namedParamJdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
+		NamedParameterJdbcTemplate namedParamJdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
 
-	    String checkSql = "SELECT COUNT(*) FROM BRRS_M_SECA_MOD_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(:reportDate)";
-	    MapSqlParameterSource checkParams = new MapSqlParameterSource("reportDate", entity.getReportDate());
-	    Integer count = namedParamJdbc.queryForObject(checkSql, checkParams, Integer.class);
+		String checkSql = "SELECT COUNT(*) FROM BRRS_M_SECA_MOD_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(:reportDate)";
+		MapSqlParameterSource checkParams = new MapSqlParameterSource("reportDate", entity.getReportDate());
+		Integer count = namedParamJdbc.queryForObject(checkSql, checkParams, Integer.class);
 
-	    MapSqlParameterSource params = new MapSqlParameterSource()
-	            .addValue("reportDate", entity.getReportDate())
-	            .addValue("reportVersion", entity.getReportVersion())
-	            .addValue("reportFrequency", entity.getREPORT_FREQUENCY())
-	            .addValue("reportCode", entity.getREPORT_CODE())
-	            .addValue("reportDesc", entity.getREPORT_DESC())
-	            .addValue("entityFlg", entity.getENTITY_FLG())
-	            .addValue("modifyFlg", entity.getMODIFY_FLG())
-	            .addValue("delFlg", entity.getDEL_FLG());
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("reportDate", entity.getReportDate())
+				.addValue("reportVersion", entity.getReportVersion())
+				.addValue("reportFrequency", entity.getREPORT_FREQUENCY())
+				.addValue("reportCode", entity.getREPORT_CODE()).addValue("reportDesc", entity.getREPORT_DESC())
+				.addValue("entityFlg", entity.getENTITY_FLG()).addValue("modifyFlg", entity.getMODIFY_FLG())
+				.addValue("delFlg", entity.getDEL_FLG());
 
-	    StringBuilder updateSetSql = new StringBuilder(
-	            "REPORT_VERSION = :reportVersion, REPORT_FREQUENCY = :reportFrequency, "
-	          + "REPORT_CODE = :reportCode, REPORT_DESC = :reportDesc, "
-	          + "ENTITY_FLG = :entityFlg, MODIFY_FLG = :modifyFlg, DEL_FLG = :delFlg");
+		StringBuilder updateSetSql = new StringBuilder(
+				"REPORT_VERSION = :reportVersion, REPORT_FREQUENCY = :reportFrequency, "
+						+ "REPORT_CODE = :reportCode, REPORT_DESC = :reportDesc, "
+						+ "ENTITY_FLG = :entityFlg, MODIFY_FLG = :modifyFlg, DEL_FLG = :delFlg");
 
-	    List<String> insertColumns = new ArrayList<>(Arrays.asList(
-	            "REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY", "REPORT_CODE",
-	            "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
-	    List<String> insertValues = new ArrayList<>(Arrays.asList(
-	            ":reportDate", ":reportVersion", ":reportFrequency", ":reportCode",
-	            ":reportDesc", ":entityFlg", ":modifyFlg", ":delFlg"));
+		List<String> insertColumns = new ArrayList<>(Arrays.asList("REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY",
+				"REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
+		List<String> insertValues = new ArrayList<>(Arrays.asList(":reportDate", ":reportVersion", ":reportFrequency",
+				":reportCode", ":reportDesc", ":entityFlg", ":modifyFlg", ":delFlg"));
 
-	    for (int row : SECA_R_ROWS) {
-	        String prefix = "R" + row + "_";
-	        for (String field : SECA_R_FIELDS) {
-	            String getterName = "get" + prefix + field;
-	            String paramName = "r" + row + "_" + field.toLowerCase();
-	            String columnName = prefix + field.toUpperCase();
-	            try {
-	                Method getter = M_SECA_Summary_Entity.class.getMethod(getterName);
-	                Object value = cleanValue(getter.invoke(entity));
-	                params.addValue(paramName, value);
-	                updateSetSql.append(", ").append(columnName).append(" = :").append(paramName);
-	                insertColumns.add(columnName);
-	                insertValues.add(":" + paramName);
-	            } catch (NoSuchMethodException e) {
-	                // skip
-	            } catch (Exception e) {
-	                throw new RuntimeException("Error mapping MOD column: " + columnName, e);
-	            }
-	        }
-	    }
+		for (int row : SECA_R_ROWS) {
+			String prefix = "R" + row + "_";
+			for (String field : SECA_R_FIELDS) {
+				String getterName = "get" + prefix + field;
+				String paramName = "r" + row + "_" + field.toLowerCase();
+				String columnName = prefix + field.toUpperCase();
+				try {
+					Method getter = M_SECA_Summary_Entity.class.getMethod(getterName);
+					Object value = cleanValue(getter.invoke(entity));
+					params.addValue(paramName, value);
+					updateSetSql.append(", ").append(columnName).append(" = :").append(paramName);
+					insertColumns.add(columnName);
+					insertValues.add(":" + paramName);
+				} catch (NoSuchMethodException e) {
+					// skip
+				} catch (Exception e) {
+					throw new RuntimeException("Error mapping MOD column: " + columnName, e);
+				}
+			}
+		}
 
-	    if (count != null && count > 0) {
-	        namedParamJdbc.update("UPDATE BRRS_M_SECA_MOD_SUMMARYTABLE SET " + updateSetSql
-	                + " WHERE TRUNC(REPORT_DATE) = TRUNC(:reportDate)", params);
-	        System.out.println("✔ BRRS_M_SECA_MOD_SUMMARYTABLE updated successfully.");
-	    } else {
-	        namedParamJdbc.update("INSERT INTO BRRS_M_SECA_MOD_SUMMARYTABLE ("
-	                + String.join(", ", insertColumns) + ") VALUES ("
-	                + String.join(", ", insertValues) + ")", params);
-	        System.out.println("✔ BRRS_M_SECA_MOD_SUMMARYTABLE inserted successfully.");
-	    }
+		if (count != null && count > 0) {
+			namedParamJdbc.update("UPDATE BRRS_M_SECA_MOD_SUMMARYTABLE SET " + updateSetSql
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(:reportDate)", params);
+			System.out.println("✔ BRRS_M_SECA_MOD_SUMMARYTABLE updated successfully.");
+		} else {
+			namedParamJdbc.update("INSERT INTO BRRS_M_SECA_MOD_SUMMARYTABLE (" + String.join(", ", insertColumns)
+					+ ") VALUES (" + String.join(", ", insertValues) + ")", params);
+			System.out.println("✔ BRRS_M_SECA_MOD_SUMMARYTABLE inserted successfully.");
+		}
 	}
-	
+
 	@Transactional
 	public void approveReport(Date reportDate) {
-	    List<M_SECA_Summary_Entity> pending = jdbcTemplate.query(
-	            "SELECT * FROM BRRS_M_SECA_MOD_SUMMARYTABLE "
-	          + "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'",
-	            new Object[] { reportDate }, new GenericRowMapper<>(M_SECA_Summary_Entity.class));
+		List<M_SECA_Summary_Entity> pending = jdbcTemplate.query(
+				"SELECT * FROM BRRS_M_SECA_MOD_SUMMARYTABLE "
+						+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND MODIFY_FLG = 'Y'",
+				new Object[] { reportDate }, new GenericRowMapper<>(M_SECA_Summary_Entity.class));
 
-	    if (pending == null || pending.isEmpty()) {
-	        throw new RuntimeException("No pending modification found for approval on date: " + reportDate);
-	    }
+		if (pending == null || pending.isEmpty()) {
+			throw new RuntimeException("No pending modification found for approval on date: " + reportDate);
+		}
 
-	    transferModValuesToLiveTables(pending.get(0), reportDate);
+		transferModValuesToLiveTables(pending.get(0), reportDate);
 
-	    jdbcTemplate.update(
-	            "UPDATE BRRS_M_SECA_MOD_SUMMARYTABLE SET MODIFY_FLG = 'N' "
-	          + "WHERE TRUNC(REPORT_DATE) = TRUNC(?)", reportDate);
+		jdbcTemplate.update(
+				"UPDATE BRRS_M_SECA_MOD_SUMMARYTABLE SET MODIFY_FLG = 'N' " + "WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				reportDate);
 
-	    System.out.println("✔ M_SECA Checker Approved: MOD values transferred to Summary & Detail live tables.");
+		System.out.println("✔ M_SECA Checker Approved: MOD values transferred to Summary & Detail live tables.");
 	}
 
 	private void transferModValuesToLiveTables(M_SECA_Summary_Entity modRecord, Date reportDate) {
-	    for (int row : SECA_R_ROWS) {
-	        String prefix = "R" + row + "_";
-	        for (String field : SECA_R_FIELDS) {
-	            String getterName = "get" + prefix + field;
-	            String columnName = prefix + field.toUpperCase();
-	            try {
-	                Method getter = M_SECA_Summary_Entity.class.getMethod(getterName);
-	                Object value = cleanValue(getter.invoke(modRecord));
-	                if (value == null) continue;
+		for (int row : SECA_R_ROWS) {
+			String prefix = "R" + row + "_";
+			for (String field : SECA_R_FIELDS) {
+				String getterName = "get" + prefix + field;
+				String columnName = prefix + field.toUpperCase();
+				try {
+					Method getter = M_SECA_Summary_Entity.class.getMethod(getterName);
+					Object value = cleanValue(getter.invoke(modRecord));
+					if (value == null)
+						continue;
 
-	                jdbcTemplate.update(
-	                        "UPDATE BRRS_M_SECA_SUMMARYTABLE SET " + columnName
-	                      + " = ? WHERE TRUNC(REPORT_DATE) = TRUNC(?)", value, reportDate);
+					jdbcTemplate.update("UPDATE BRRS_M_SECA_SUMMARYTABLE SET " + columnName
+							+ " = ? WHERE TRUNC(REPORT_DATE) = TRUNC(?)", value, reportDate);
 
-	                jdbcTemplate.update(
-	                        "UPDATE BRRS_M_SECA_DETAILTABLE SET " + columnName
-	                      + " = ? WHERE TRUNC(REPORT_DATE) = TRUNC(?)", value, reportDate);
+					jdbcTemplate.update("UPDATE BRRS_M_SECA_DETAILTABLE SET " + columnName
+							+ " = ? WHERE TRUNC(REPORT_DATE) = TRUNC(?)", value, reportDate);
 
-	            } catch (NoSuchMethodException e) {
-	                // skip
-	            } catch (Exception e) {
-	                throw new RuntimeException("Error transferring column to live tables: " + columnName, e);
-	            }
-	        }
-	    }
+				} catch (NoSuchMethodException e) {
+					// skip
+				} catch (Exception e) {
+					throw new RuntimeException("Error transferring column to live tables: " + columnName, e);
+				}
+			}
+		}
 	}
-	
-	
 
 	// ------------------------------
 // Directs flow to appropriate Excel generation method based on normal, archival, or resub format
@@ -5342,13 +5294,12 @@ public class BRRS_M_SECA_ReportService {
 	public List<Object[]> getM_SECAResub() {
 		List<Object[]> M_SECAResub = new ArrayList<>();
 		try {
-			// All reporting dates of the RESUB summary table with the latest version of each date
+			// All reporting dates of the RESUB summary table with the latest version of
+			// each date
 			// (version / resub date stay NULL for dates that are not resubmitted yet)
 			String sql = "SELECT REPORT_DATE, MAX(REPORT_VERSION) AS REPORT_VERSION, "
-					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE "
-					+ "FROM BRRS_M_SECA_RESUB_SUMMARY "
-					+ "GROUP BY REPORT_DATE "
-					+ "ORDER BY REPORT_DATE";
+					+ "MAX(REPORT_RESUBDATE) AS REPORT_RESUBDATE " + "FROM BRRS_M_SECA_RESUB_SUMMARY "
+					+ "GROUP BY REPORT_DATE " + "ORDER BY REPORT_DATE";
 
 			M_SECAResub = jdbcTemplate.query(sql, (rs, rowNum) -> new Object[] { rs.getDate("REPORT_DATE"),
 					rs.getBigDecimal("REPORT_VERSION"), rs.getTimestamp("REPORT_RESUBDATE") });
@@ -18782,8 +18733,7 @@ public class BRRS_M_SECA_ReportService {
 
 		logger.info("Service: Starting Excel generation process in memory.");
 
-		List<M_SECA_Resub_Summary_Entity> dataList = getResubSummaryByDateAndVersion(
-				dateformat.parse(todate), version);
+		List<M_SECA_Resub_Summary_Entity> dataList = getResubSummaryByDateAndVersion(dateformat.parse(todate), version);
 
 		if (dataList.isEmpty()) {
 			logger.warn("Service: No data found for M_SECA report. Returning empty result.");
@@ -23262,8 +23212,8 @@ public class BRRS_M_SECA_ReportService {
 			String currency, String dtltype, String type, String format, BigDecimal version) throws Exception {
 		logger.info("Service: Starting Excel generation process in memory.");
 
-		List<M_SECA_Archival_Summary_Entity> dataList = getArchivalSummaryByDateAndVersion(
-				dateformat.parse(todate), version);
+		List<M_SECA_Archival_Summary_Entity> dataList = getArchivalSummaryByDateAndVersion(dateformat.parse(todate),
+				version);
 
 		if (dataList.isEmpty()) {
 			logger.warn("Service: No data found for M_SECA report. Returning empty result.");

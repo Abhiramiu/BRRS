@@ -4129,59 +4129,59 @@ public ResponseEntity<String> updateAllReports(
 	 * .body("Resubmission Update Failed: " + e.getMessage()); } }
 	 */
 
-	@Autowired
-	BRRS_Q_RLFA1_ReportService brrs_q_rlfa1_reportservice;
-
-	@RequestMapping(value = "/Q_RLFA1update", method = { RequestMethod.GET, RequestMethod.POST })
-	@ResponseBody
-	public ResponseEntity<String> updateReport(
-			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
-			@ModelAttribute BRRS_Q_RLFA1_ReportService.Q_RLFA1_Summary_Entity request) {
-
-		try {
-			System.out.println("came to single controller");
-
-			// ✅ set the asondate into entity
-			request.setReport_date(asondate);
-
-			// call services
-			brrs_q_rlfa1_reportservice.updateReport(request);
-
-			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
-		} catch (Exception e) {
-			e.printStackTrace();
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
-		}
-	}
-
-	@RequestMapping(value = "/UpdateQ_RLFA1_ReSub", method = { RequestMethod.GET, RequestMethod.POST })
-	@ResponseBody
-	public ResponseEntity<String> updateReportReSub(
-			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
-			@ModelAttribute BRRS_Q_RLFA1_ReportService.Q_RLFA1_Resub_Summary_Entity request, HttpServletRequest req) {
-
-		try {
-			System.out.println("Came to Resub Controller");
-
-			if (asondate != null) {
-				// Set the asondate into the entity
-				request.setReport_date(asondate);
-				System.out.println("Set Report Date: " + asondate);
-			} else {
-				System.out.println("Asondate parameter is null; using entity value: " + request.getReport_date());
-			}
-
-			// Call service to create a new versioned row
-			brrs_q_rlfa1_reportservice.updateResubReport(request);
-
-			return ResponseEntity.ok("Resubmission Updated Successfully");
-
-		} catch (Exception e) {
-			e.printStackTrace();
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body("Resubmission Update Failed: " + e.getMessage());
-		}
-	}
+//	@Autowired
+//	BRRS_Q_RLFA1_ReportService brrs_q_rlfa1_reportservice;
+//
+//	@RequestMapping(value = "/Q_RLFA1update", method = { RequestMethod.GET, RequestMethod.POST })
+//	@ResponseBody
+//	public ResponseEntity<String> updateReport(
+//			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+//			@ModelAttribute BRRS_Q_RLFA1_ReportService.Q_RLFA1_Summary_Entity request) {
+//
+//		try {
+//			System.out.println("came to single controller");
+//
+//			// ✅ set the asondate into entity
+//			request.setReport_date(asondate);
+//
+//			// call services
+//			brrs_q_rlfa1_reportservice.updateReport(request);
+//
+//			return ResponseEntity.ok("Modified Successfully. Record sent for Checker Approval.");
+//		} catch (Exception e) {
+//			e.printStackTrace();
+//			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
+//		}
+//	}
+//
+//	@RequestMapping(value = "/UpdateQ_RLFA1_ReSub", method = { RequestMethod.GET, RequestMethod.POST })
+//	@ResponseBody
+//	public ResponseEntity<String> updateReportReSub(
+//			@RequestParam(required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date asondate,
+//			@ModelAttribute BRRS_Q_RLFA1_ReportService.Q_RLFA1_Resub_Summary_Entity request, HttpServletRequest req) {
+//
+//		try {
+//			System.out.println("Came to Resub Controller");
+//
+//			if (asondate != null) {
+//				// Set the asondate into the entity
+//				request.setReport_date(asondate);
+//				System.out.println("Set Report Date: " + asondate);
+//			} else {
+//				System.out.println("Asondate parameter is null; using entity value: " + request.getReport_date());
+//			}
+//
+//			// Call service to create a new versioned row
+//			brrs_q_rlfa1_reportservice.updateResubReport(request);
+//
+//			return ResponseEntity.ok("Resubmission Updated Successfully");
+//
+//		} catch (Exception e) {
+//			e.printStackTrace();
+//			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+//					.body("Resubmission Update Failed: " + e.getMessage());
+//		}
+//	}
 
 	@Autowired
 	BRRS_M_RPD_ReportService BRRS_M_RPD_ReportService;

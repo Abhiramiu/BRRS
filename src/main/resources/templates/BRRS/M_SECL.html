@@ -4281,9 +4281,10 @@ alert(version)
 				
 				
 						<!-- Modify button -->
-						 <button type="button" class="custom-tab-btn" onclick="showmodify(this);"
+						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:if="${(role == 'M' or role == 'MAN') and (displaymode == 'summary' or displaymode == 'resubSummary')}"							
+							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? ' addedit'"
+							th:if="${(role == 'M' or role == 'MAN') and (displaymode == 'summary' or displaymode == 'resubSummary') and (type != 'RESUB' or allowdetail == 'YES')}"
 							id="addRecord">
 							Modify
 						</button>

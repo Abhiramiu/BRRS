@@ -17324,6 +17324,13 @@ public class BRRS_M_SEC_ReportService {
 //=======================
 //MODEL AND VIEW METHOD
 //=======================
+	private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " + "WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " + "ELSE 'NO' END "
+				+ "FROM BRRS_M_SEC_ARCHIVALTABLE_SUMMARY1 " + "WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
 
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
@@ -17336,11 +17343,18 @@ public class BRRS_M_SEC_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
 
 		int pageSize = pageable.getPageSize();
 		int currentPage = pageable.getPageNumber();
 		int startItem = currentPage * pageSize;
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+		mv.addObject("isHighestVersion", false);
+		mv.addObject("allowdetail", "NO");
 
 		try {
 
@@ -17353,6 +17367,21 @@ public class BRRS_M_SEC_ReportService {
 			System.out.println("DATE      : " + d1);
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
+
+			boolean isHighestVersion = false;
+			String allowdetail = "NO";
+
+			if ("RESUB".equalsIgnoreCase(type) && version != null) {
+				allowdetail = getishighestversion(d1, version);
+				isHighestVersion = "YES".equalsIgnoreCase(allowdetail);
+			} else if (!"ARCHIVAL".equalsIgnoreCase(type)) {
+				isHighestVersion = true;
+				allowdetail = "YES";
+			}
+
+			mv.addObject("isHighestVersion", isHighestVersion);
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("isHighestVersion : " + isHighestVersion + ", allowdetail : " + allowdetail);
 
 			// ===========================================================
 			// SUMMARY SECTION
@@ -17369,7 +17398,6 @@ public class BRRS_M_SEC_ReportService {
 				System.out.println("Archival Summary Size : " + T1Master.size());
 
 				mv.addObject("displaymode", "summary");
-				mv.addObject("isHighestVersion", false);
 				mv.addObject("reportsummary1", T1Master);
 				mv.addObject("reportsummary2", T2Master);
 				mv.addObject("reportsummary3", T3Master);
@@ -17384,14 +17412,9 @@ public class BRRS_M_SEC_ReportService {
 				List<M_SEC_RESUB_Summary_Entity3> T3Master = getdatabydateListarchival19(d1, version);
 				List<M_SEC_RESUB_Summary_Entity4> T4Master = getdatabydateListarchival20(d1, version);
 
-				BigDecimal maxVersion = findMaxVersion17(d1);
-				boolean isHighestVersion = (maxVersion == null) || (version.compareTo(maxVersion) >= 0);
-
 				System.out.println("Resub Summary Size : " + T1Master.size());
 
 				mv.addObject("displaymode", "resub");
-				mv.addObject("maxVersion", maxVersion);
-				mv.addObject("isHighestVersion", isHighestVersion);
 				mv.addObject("reportsummary1", T1Master);
 				mv.addObject("reportsummary2", T2Master);
 				mv.addObject("reportsummary3", T3Master);
@@ -17412,7 +17435,6 @@ public class BRRS_M_SEC_ReportService {
 				System.out.println("T4Master Size: " + T4Master.size());
 
 				mv.addObject("displaymode", "summary");
-				mv.addObject("isHighestVersion", true);
 				mv.addObject("reportsummary1", T1Master);
 				mv.addObject("reportsummary2", T2Master);
 				mv.addObject("reportsummary3", T3Master);
@@ -17485,11 +17507,9 @@ public class BRRS_M_SEC_ReportService {
 		System.out.println("View set to: " + mv.getViewName());
 
 		return mv;
-	}
-
-	// =========================================================================
-	// NORMAL UPDATE WORKFLOW (REPLICATED FROM Q_STAFF TO M_SEC VIA MOD TABLES)
-	// =========================================================================
+	}// =========================================================================
+		// NORMAL UPDATE WORKFLOW (REPLICATED FROM Q_STAFF TO M_SEC VIA MOD TABLES)
+		// =========================================================================
 
 	// Fetch existing live summary record (baseline reference)
 	public BRRS_M_SEC_Summary_Entity1 findByReportDate1(Date reportDate) {
@@ -17549,7 +17569,8 @@ public class BRRS_M_SEC_ReportService {
 		return list.isEmpty() ? null : list.get(0);
 	}
 
-	// 1. Safe entity updater with strict number parsing / cleaning (replicated from Q_STAFF)
+	// 1. Safe entity updater with strict number parsing / cleaning (replicated from
+	// Q_STAFF)
 	private <T> void applyChangesToEntity(int startRow, int endRow, String[] fields, Class<T> clazz, T updatedEntity,
 			T targetEntity) {
 		for (int i = startRow; i <= endRow; i++) {
@@ -17619,7 +17640,8 @@ public class BRRS_M_SEC_ReportService {
 					"Record not found in live summary table 1 for REPORT_DATE : " + updatedEntity.getReport_date());
 		}
 
-		// 2. Check if a mod record already exists. If not, copy from live summary baseline.
+		// 2. Check if a mod record already exists. If not, copy from live summary
+		// baseline.
 		BRRS_M_SEC_Summary_Entity1 modRecord = findModRecordByReportDate1(updatedEntity.getReport_date());
 		if (modRecord == null) {
 			modRecord = new BRRS_M_SEC_Summary_Entity1();
@@ -17670,7 +17692,8 @@ public class BRRS_M_SEC_ReportService {
 					"Record not found in live summary table 2 for REPORT_DATE : " + updatedEntity.getReport_date());
 		}
 
-		// 2. Check if a mod record already exists. If not, copy from live summary baseline.
+		// 2. Check if a mod record already exists. If not, copy from live summary
+		// baseline.
 		BRRS_M_SEC_Summary_Entity2 modRecord = findModRecordByReportDate2(updatedEntity.getReport_date());
 		if (modRecord == null) {
 			modRecord = new BRRS_M_SEC_Summary_Entity2();
@@ -17721,7 +17744,8 @@ public class BRRS_M_SEC_ReportService {
 					"Record not found in live summary table 3 for REPORT_DATE : " + updatedEntity.getReport_date());
 		}
 
-		// 2. Check if a mod record already exists. If not, copy from live summary baseline.
+		// 2. Check if a mod record already exists. If not, copy from live summary
+		// baseline.
 		BRRS_M_SEC_Summary_Entity3 modRecord = findModRecordByReportDate3(updatedEntity.getReport_date());
 		if (modRecord == null) {
 			modRecord = new BRRS_M_SEC_Summary_Entity3();
@@ -17773,7 +17797,8 @@ public class BRRS_M_SEC_ReportService {
 					"Record not found in live summary table 4 for REPORT_DATE : " + updatedEntity.getReport_date());
 		}
 
-		// 2. Check if a mod record already exists. If not, copy from live summary baseline.
+		// 2. Check if a mod record already exists. If not, copy from live summary
+		// baseline.
 		BRRS_M_SEC_Summary_Entity4 modRecord = findModRecordByReportDate4(updatedEntity.getReport_date());
 		if (modRecord == null) {
 			modRecord = new BRRS_M_SEC_Summary_Entity4();
@@ -17824,22 +17849,19 @@ public class BRRS_M_SEC_ReportService {
 		MapSqlParameterSource checkParams = new MapSqlParameterSource("reportDate", entity.getReport_date());
 		Integer count = namedParamJdbc.queryForObject(checkSql, checkParams, Integer.class);
 
-		MapSqlParameterSource params = new MapSqlParameterSource()
-				.addValue("reportDate", entity.getReport_date())
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("reportDate", entity.getReport_date())
 				.addValue("reportVersion", entity.getReport_version())
 				.addValue("reportFrequency", entity.getReport_frequency())
-				.addValue("reportCode", entity.getReport_code())
-				.addValue("reportDesc", entity.getReport_desc())
-				.addValue("entity_flg", entity.getEntity_flg())
-				.addValue("modify_flg", entity.getModify_flg())
+				.addValue("reportCode", entity.getReport_code()).addValue("reportDesc", entity.getReport_desc())
+				.addValue("entity_flg", entity.getEntity_flg()).addValue("modify_flg", entity.getModify_flg())
 				.addValue("del_flg", entity.getDel_flg());
 
 		StringBuilder updateSetSql = new StringBuilder(
 				"REPORT_VERSION = :reportVersion, REPORT_FREQUENCY = :reportFrequency, REPORT_CODE = :reportCode, REPORT_DESC = :reportDesc, MODIFY_FLG = :modify_flg, ENTITY_FLG = :entity_flg, DEL_FLG = :del_flg");
-		List<String> insertColumns = new ArrayList<>(Arrays.asList(
-				"REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
-		List<String> insertValues = new ArrayList<>(Arrays.asList(
-				":reportDate", ":reportVersion", ":reportFrequency", ":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
+		List<String> insertColumns = new ArrayList<>(Arrays.asList("REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY",
+				"REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
+		List<String> insertValues = new ArrayList<>(Arrays.asList(":reportDate", ":reportVersion", ":reportFrequency",
+				":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
 
 		int start = 11;
 		int end = 19;
@@ -17902,22 +17924,19 @@ public class BRRS_M_SEC_ReportService {
 		MapSqlParameterSource checkParams = new MapSqlParameterSource("reportDate", entity.getReport_date());
 		Integer count = namedParamJdbc.queryForObject(checkSql, checkParams, Integer.class);
 
-		MapSqlParameterSource params = new MapSqlParameterSource()
-				.addValue("reportDate", entity.getReport_date())
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("reportDate", entity.getReport_date())
 				.addValue("reportVersion", entity.getReport_version())
 				.addValue("reportFrequency", entity.getReport_frequency())
-				.addValue("reportCode", entity.getReport_code())
-				.addValue("reportDesc", entity.getReport_desc())
-				.addValue("entity_flg", entity.getEntity_flg())
-				.addValue("modify_flg", entity.getModify_flg())
+				.addValue("reportCode", entity.getReport_code()).addValue("reportDesc", entity.getReport_desc())
+				.addValue("entity_flg", entity.getEntity_flg()).addValue("modify_flg", entity.getModify_flg())
 				.addValue("del_flg", entity.getDel_flg());
 
 		StringBuilder updateSetSql = new StringBuilder(
 				"REPORT_VERSION = :reportVersion, REPORT_FREQUENCY = :reportFrequency, REPORT_CODE = :reportCode, REPORT_DESC = :reportDesc, MODIFY_FLG = :modify_flg, ENTITY_FLG = :entity_flg, DEL_FLG = :del_flg");
-		List<String> insertColumns = new ArrayList<>(Arrays.asList(
-				"REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
-		List<String> insertValues = new ArrayList<>(Arrays.asList(
-				":reportDate", ":reportVersion", ":reportFrequency", ":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
+		List<String> insertColumns = new ArrayList<>(Arrays.asList("REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY",
+				"REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
+		List<String> insertValues = new ArrayList<>(Arrays.asList(":reportDate", ":reportVersion", ":reportFrequency",
+				":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
 
 		int start = 11;
 		int end = 16;
@@ -17980,22 +17999,19 @@ public class BRRS_M_SEC_ReportService {
 		MapSqlParameterSource checkParams = new MapSqlParameterSource("reportDate", entity.getReport_date());
 		Integer count = namedParamJdbc.queryForObject(checkSql, checkParams, Integer.class);
 
-		MapSqlParameterSource params = new MapSqlParameterSource()
-				.addValue("reportDate", entity.getReport_date())
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("reportDate", entity.getReport_date())
 				.addValue("reportVersion", entity.getReport_version())
 				.addValue("reportFrequency", entity.getReport_frequency())
-				.addValue("reportCode", entity.getReport_code())
-				.addValue("reportDesc", entity.getReport_desc())
-				.addValue("entity_flg", entity.getEntity_flg())
-				.addValue("modify_flg", entity.getModify_flg())
+				.addValue("reportCode", entity.getReport_code()).addValue("reportDesc", entity.getReport_desc())
+				.addValue("entity_flg", entity.getEntity_flg()).addValue("modify_flg", entity.getModify_flg())
 				.addValue("del_flg", entity.getDel_flg());
 
 		StringBuilder updateSetSql = new StringBuilder(
 				"REPORT_VERSION = :reportVersion, REPORT_FREQUENCY = :reportFrequency, REPORT_CODE = :reportCode, REPORT_DESC = :reportDesc, MODIFY_FLG = :modify_flg, ENTITY_FLG = :entity_flg, DEL_FLG = :del_flg");
-		List<String> insertColumns = new ArrayList<>(Arrays.asList(
-				"REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
-		List<String> insertValues = new ArrayList<>(Arrays.asList(
-				":reportDate", ":reportVersion", ":reportFrequency", ":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
+		List<String> insertColumns = new ArrayList<>(Arrays.asList("REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY",
+				"REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
+		List<String> insertValues = new ArrayList<>(Arrays.asList(":reportDate", ":reportVersion", ":reportFrequency",
+				":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
 
 		int start = 26;
 		int end = 31;
@@ -18059,22 +18075,19 @@ public class BRRS_M_SEC_ReportService {
 		MapSqlParameterSource checkParams = new MapSqlParameterSource("reportDate", entity.getReport_date());
 		Integer count = namedParamJdbc.queryForObject(checkSql, checkParams, Integer.class);
 
-		MapSqlParameterSource params = new MapSqlParameterSource()
-				.addValue("reportDate", entity.getReport_date())
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("reportDate", entity.getReport_date())
 				.addValue("reportVersion", entity.getReport_version())
 				.addValue("reportFrequency", entity.getReport_frequency())
-				.addValue("reportCode", entity.getReport_code())
-				.addValue("reportDesc", entity.getReport_desc())
-				.addValue("entity_flg", entity.getEntity_flg())
-				.addValue("modify_flg", entity.getModify_flg())
+				.addValue("reportCode", entity.getReport_code()).addValue("reportDesc", entity.getReport_desc())
+				.addValue("entity_flg", entity.getEntity_flg()).addValue("modify_flg", entity.getModify_flg())
 				.addValue("del_flg", entity.getDel_flg());
 
 		StringBuilder updateSetSql = new StringBuilder(
 				"REPORT_VERSION = :reportVersion, REPORT_FREQUENCY = :reportFrequency, REPORT_CODE = :reportCode, REPORT_DESC = :reportDesc, MODIFY_FLG = :modify_flg, ENTITY_FLG = :entity_flg, DEL_FLG = :del_flg");
-		List<String> insertColumns = new ArrayList<>(Arrays.asList(
-				"REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY", "REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
-		List<String> insertValues = new ArrayList<>(Arrays.asList(
-				":reportDate", ":reportVersion", ":reportFrequency", ":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
+		List<String> insertColumns = new ArrayList<>(Arrays.asList("REPORT_DATE", "REPORT_VERSION", "REPORT_FREQUENCY",
+				"REPORT_CODE", "REPORT_DESC", "ENTITY_FLG", "MODIFY_FLG", "DEL_FLG"));
+		List<String> insertValues = new ArrayList<>(Arrays.asList(":reportDate", ":reportVersion", ":reportFrequency",
+				":reportCode", ":reportDesc", ":entity_flg", ":modify_flg", ":del_flg"));
 
 		int start = 36;
 		int end = 43;
@@ -18515,54 +18528,37 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_RESUB_SUMMARYTABLE1 SET "
-					+ "R11_PRODUCT = ?, R11_TCA = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA = ?, "
-					+ "R16_PRODUCT = ?, R16_TCA = ?, "
-					+ "R17_PRODUCT = ?, R17_TCA = ?, "
-					+ "R18_PRODUCT = ?, R18_TCA = ?, "
-					+ "R19_PRODUCT = ?, R19_TCA = ?, "
+			String sql = "UPDATE BRRS_M_SEC_RESUB_SUMMARYTABLE1 SET " + "R11_PRODUCT = ?, R11_TCA = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA = ?, " + "R13_PRODUCT = ?, R13_TCA = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA = ?, " + "R15_PRODUCT = ?, R15_TCA = ?, "
+					+ "R16_PRODUCT = ?, R16_TCA = ?, " + "R17_PRODUCT = ?, R17_TCA = ?, "
+					+ "R18_PRODUCT = ?, R18_TCA = ?, " + "R19_PRODUCT = ?, R19_TCA = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA(), entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA(), entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA(), entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(),
+					entity.getR18_TCA(), entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReportResubDate(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(), entity.getReport_date(),
+					entity.getReport_version());
 			System.out.println("✅ Resub Summary1 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_RESUB_SUMMARYTABLE1 ("
-					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, "
-					+ "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, " + "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
 					+ "R13_PRODUCT, R13_TCA, R14_PRODUCT, R14_TCA, R15_PRODUCT, R15_TCA, "
 					+ "R16_PRODUCT, R16_TCA, R17_PRODUCT, R17_TCA, R18_PRODUCT, R18_TCA, "
 					+ "R19_PRODUCT, R19_TCA, REPORT_FREQUENCY, REPORT_CODE, "
 					+ "REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReport_frequency(), entity.getReport_code(),
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(), entity.getR12_TCA(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(), entity.getR14_TCA(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(), entity.getR16_TCA(),
+					entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(), entity.getR18_TCA(),
+					entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Summary1 inserted");
 		}
@@ -18574,26 +18570,19 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_RESUB_SUMMARYTABLE2 SET "
-					+ "R11_PRODUCT = ?, R11_TCA2 = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA2 = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA2 = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA2 = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA2 = ?, "
+			String sql = "UPDATE BRRS_M_SEC_RESUB_SUMMARYTABLE2 SET " + "R11_PRODUCT = ?, R11_TCA2 = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA2 = ?, " + "R13_PRODUCT = ?, R13_TCA2 = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA2 = ?, " + "R15_PRODUCT = ?, R15_TCA2 = ?, "
 					+ "R16_PRODUCT = ?, R16_TCA2 = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA2(), entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA2(), entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA2(), entity.getReportResubDate(), entity.getReport_frequency(),
+					entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(),
+					entity.getDel_flg(), entity.getReport_date(), entity.getReport_version());
 			System.out.println("✅ Resub Summary2 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_RESUB_SUMMARYTABLE2 ("
@@ -18603,16 +18592,12 @@ public class BRRS_M_SEC_ReportService {
 					+ "R15_PRODUCT, R15_TCA2, R16_PRODUCT, R16_TCA2, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(), entity.getR12_TCA2(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(), entity.getR14_TCA2(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(), entity.getR16_TCA2(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Summary2 inserted");
 		}
 	}
@@ -18633,13 +18618,30 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -18654,15 +18656,34 @@ public class BRRS_M_SEC_ReportService {
 					+ "R30_PRODUCT, R30_0_1Y_FT, R30_0_1Y_HTM, R30_0_1Y_TOTAL, R30_1_5Y_FT, R30_1_5Y_HTM, R30_1_5Y_TOTAL, R30_O5Y_FT, R30_O5Y_HTM, R30_O5Y_TOTAL, R30_T_FT, R30_T_HTM, R30_T_TOTAL, "
 					+ "R31_PRODUCT, R31_0_1Y_FT, R31_0_1Y_HTM, R31_0_1Y_TOTAL, R31_1_5Y_FT, R31_1_5Y_HTM, R31_1_5Y_TOTAL, R31_O5Y_FT, R31_O5Y_HTM, R31_O5Y_TOTAL, R31_T_FT, R31_T_HTM, R31_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
-					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Summary3 inserted");
 		}
 	}
@@ -18685,15 +18706,38 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -18711,17 +18755,41 @@ public class BRRS_M_SEC_ReportService {
 					+ "R43_PRODUCT, R43_0_1Y_FT, R43_0_1Y_HTM, R43_0_1Y_TOTAL, R43_1_5Y_FT, R43_1_5Y_HTM, R43_1_5Y_TOTAL, R43_O5Y_FT, R43_O5Y_HTM, R43_O5Y_TOTAL, R43_T_FT, R43_T_HTM, R43_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Summary4 inserted");
 		}
 	}
@@ -18732,54 +18800,37 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_RESUB_DETAILTABLE1 SET "
-					+ "R11_PRODUCT = ?, R11_TCA = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA = ?, "
-					+ "R16_PRODUCT = ?, R16_TCA = ?, "
-					+ "R17_PRODUCT = ?, R17_TCA = ?, "
-					+ "R18_PRODUCT = ?, R18_TCA = ?, "
-					+ "R19_PRODUCT = ?, R19_TCA = ?, "
+			String sql = "UPDATE BRRS_M_SEC_RESUB_DETAILTABLE1 SET " + "R11_PRODUCT = ?, R11_TCA = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA = ?, " + "R13_PRODUCT = ?, R13_TCA = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA = ?, " + "R15_PRODUCT = ?, R15_TCA = ?, "
+					+ "R16_PRODUCT = ?, R16_TCA = ?, " + "R17_PRODUCT = ?, R17_TCA = ?, "
+					+ "R18_PRODUCT = ?, R18_TCA = ?, " + "R19_PRODUCT = ?, R19_TCA = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA(), entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA(), entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA(), entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(),
+					entity.getR18_TCA(), entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReportResubDate(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(), entity.getReport_date(),
+					entity.getReport_version());
 			System.out.println("✅ Resub Detail1 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_RESUB_DETAILTABLE1 ("
-					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, "
-					+ "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, " + "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
 					+ "R13_PRODUCT, R13_TCA, R14_PRODUCT, R14_TCA, R15_PRODUCT, R15_TCA, "
 					+ "R16_PRODUCT, R16_TCA, R17_PRODUCT, R17_TCA, R18_PRODUCT, R18_TCA, "
 					+ "R19_PRODUCT, R19_TCA, REPORT_FREQUENCY, REPORT_CODE, "
 					+ "REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReport_frequency(), entity.getReport_code(),
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(), entity.getR12_TCA(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(), entity.getR14_TCA(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(), entity.getR16_TCA(),
+					entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(), entity.getR18_TCA(),
+					entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Detail1 inserted");
 		}
@@ -18791,26 +18842,19 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_RESUB_DETAILTABLE2 SET "
-					+ "R11_PRODUCT = ?, R11_TCA2 = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA2 = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA2 = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA2 = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA2 = ?, "
+			String sql = "UPDATE BRRS_M_SEC_RESUB_DETAILTABLE2 SET " + "R11_PRODUCT = ?, R11_TCA2 = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA2 = ?, " + "R13_PRODUCT = ?, R13_TCA2 = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA2 = ?, " + "R15_PRODUCT = ?, R15_TCA2 = ?, "
 					+ "R16_PRODUCT = ?, R16_TCA2 = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA2(), entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA2(), entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA2(), entity.getReportResubDate(), entity.getReport_frequency(),
+					entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(),
+					entity.getDel_flg(), entity.getReport_date(), entity.getReport_version());
 			System.out.println("✅ Resub Detail2 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_RESUB_DETAILTABLE2 ("
@@ -18820,16 +18864,12 @@ public class BRRS_M_SEC_ReportService {
 					+ "R15_PRODUCT, R15_TCA2, R16_PRODUCT, R16_TCA2, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(), entity.getR12_TCA2(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(), entity.getR14_TCA2(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(), entity.getR16_TCA2(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Detail2 inserted");
 		}
 	}
@@ -18850,13 +18890,30 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -18872,15 +18929,33 @@ public class BRRS_M_SEC_ReportService {
 					+ "R31_PRODUCT, R31_0_1Y_FT, R31_0_1Y_HTM, R31_0_1Y_TOTAL, R31_1_5Y_FT, R31_1_5Y_HTM, R31_1_5Y_TOTAL, R31_O5Y_FT, R31_O5Y_HTM, R31_O5Y_TOTAL, R31_T_FT, R31_T_HTM, R31_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Detail3 inserted");
 		}
 	}
@@ -18903,15 +18978,38 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -18929,17 +19027,41 @@ public class BRRS_M_SEC_ReportService {
 					+ "R43_PRODUCT, R43_0_1Y_FT, R43_0_1Y_HTM, R43_0_1Y_TOTAL, R43_1_5Y_FT, R43_1_5Y_HTM, R43_1_5Y_TOTAL, R43_O5Y_FT, R43_O5Y_HTM, R43_O5Y_TOTAL, R43_T_FT, R43_T_HTM, R43_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Resub Detail4 inserted");
 		}
 	}
@@ -18950,54 +19072,37 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_SUMMARY1 SET "
-					+ "R11_PRODUCT = ?, R11_TCA = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA = ?, "
-					+ "R16_PRODUCT = ?, R16_TCA = ?, "
-					+ "R17_PRODUCT = ?, R17_TCA = ?, "
-					+ "R18_PRODUCT = ?, R18_TCA = ?, "
-					+ "R19_PRODUCT = ?, R19_TCA = ?, "
+			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_SUMMARY1 SET " + "R11_PRODUCT = ?, R11_TCA = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA = ?, " + "R13_PRODUCT = ?, R13_TCA = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA = ?, " + "R15_PRODUCT = ?, R15_TCA = ?, "
+					+ "R16_PRODUCT = ?, R16_TCA = ?, " + "R17_PRODUCT = ?, R17_TCA = ?, "
+					+ "R18_PRODUCT = ?, R18_TCA = ?, " + "R19_PRODUCT = ?, R19_TCA = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA(), entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA(), entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA(), entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(),
+					entity.getR18_TCA(), entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReportResubDate(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(), entity.getReport_date(),
+					entity.getReport_version());
 			System.out.println("✅ Archival Summary1 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_ARCHIVALTABLE_SUMMARY1 ("
-					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, "
-					+ "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, " + "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
 					+ "R13_PRODUCT, R13_TCA, R14_PRODUCT, R14_TCA, R15_PRODUCT, R15_TCA, "
 					+ "R16_PRODUCT, R16_TCA, R17_PRODUCT, R17_TCA, R18_PRODUCT, R18_TCA, "
 					+ "R19_PRODUCT, R19_TCA, REPORT_FREQUENCY, REPORT_CODE, "
 					+ "REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReport_frequency(), entity.getReport_code(),
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(), entity.getR12_TCA(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(), entity.getR14_TCA(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(), entity.getR16_TCA(),
+					entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(), entity.getR18_TCA(),
+					entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Summary1 inserted");
 		}
@@ -19009,26 +19114,19 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_SUMMARY2 SET "
-					+ "R11_PRODUCT = ?, R11_TCA2 = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA2 = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA2 = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA2 = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA2 = ?, "
+			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_SUMMARY2 SET " + "R11_PRODUCT = ?, R11_TCA2 = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA2 = ?, " + "R13_PRODUCT = ?, R13_TCA2 = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA2 = ?, " + "R15_PRODUCT = ?, R15_TCA2 = ?, "
 					+ "R16_PRODUCT = ?, R16_TCA2 = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA2(), entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA2(), entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA2(), entity.getReportResubDate(), entity.getReport_frequency(),
+					entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(),
+					entity.getDel_flg(), entity.getReport_date(), entity.getReport_version());
 			System.out.println("✅ Archival Summary2 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_ARCHIVALTABLE_SUMMARY2 ("
@@ -19038,16 +19136,12 @@ public class BRRS_M_SEC_ReportService {
 					+ "R15_PRODUCT, R15_TCA2, R16_PRODUCT, R16_TCA2, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(), entity.getR12_TCA2(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(), entity.getR14_TCA2(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(), entity.getR16_TCA2(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Summary2 inserted");
 		}
 	}
@@ -19068,13 +19162,30 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -19090,15 +19201,33 @@ public class BRRS_M_SEC_ReportService {
 					+ "R31_PRODUCT, R31_0_1Y_FT, R31_0_1Y_HTM, R31_0_1Y_TOTAL, R31_1_5Y_FT, R31_1_5Y_HTM, R31_1_5Y_TOTAL, R31_O5Y_FT, R31_O5Y_HTM, R31_O5Y_TOTAL, R31_T_FT, R31_T_HTM, R31_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Summary3 inserted");
 		}
 	}
@@ -19121,15 +19250,38 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -19147,17 +19299,41 @@ public class BRRS_M_SEC_ReportService {
 					+ "R43_PRODUCT, R43_0_1Y_FT, R43_0_1Y_HTM, R43_0_1Y_TOTAL, R43_1_5Y_FT, R43_1_5Y_HTM, R43_1_5Y_TOTAL, R43_O5Y_FT, R43_O5Y_HTM, R43_O5Y_TOTAL, R43_T_FT, R43_T_HTM, R43_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Summary4 inserted");
 		}
 	}
@@ -19168,54 +19344,37 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_DETAIL1 SET "
-					+ "R11_PRODUCT = ?, R11_TCA = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA = ?, "
-					+ "R16_PRODUCT = ?, R16_TCA = ?, "
-					+ "R17_PRODUCT = ?, R17_TCA = ?, "
-					+ "R18_PRODUCT = ?, R18_TCA = ?, "
-					+ "R19_PRODUCT = ?, R19_TCA = ?, "
+			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_DETAIL1 SET " + "R11_PRODUCT = ?, R11_TCA = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA = ?, " + "R13_PRODUCT = ?, R13_TCA = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA = ?, " + "R15_PRODUCT = ?, R15_TCA = ?, "
+					+ "R16_PRODUCT = ?, R16_TCA = ?, " + "R17_PRODUCT = ?, R17_TCA = ?, "
+					+ "R18_PRODUCT = ?, R18_TCA = ?, " + "R19_PRODUCT = ?, R19_TCA = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA(), entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA(), entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA(), entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(),
+					entity.getR18_TCA(), entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReportResubDate(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(), entity.getReport_date(),
+					entity.getReport_version());
 			System.out.println("✅ Archival Detail1 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_ARCHIVALTABLE_DETAIL1 ("
-					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, "
-					+ "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
+					+ "REPORT_DATE, REPORT_VERSION, REPORT_RESUBDATE, " + "R11_PRODUCT, R11_TCA, R12_PRODUCT, R12_TCA, "
 					+ "R13_PRODUCT, R13_TCA, R14_PRODUCT, R14_TCA, R15_PRODUCT, R15_TCA, "
 					+ "R16_PRODUCT, R16_TCA, R17_PRODUCT, R17_TCA, R18_PRODUCT, R18_TCA, "
 					+ "R19_PRODUCT, R19_TCA, REPORT_FREQUENCY, REPORT_CODE, "
 					+ "REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA(),
-					entity.getR17_PRODUCT(), entity.getR17_TCA(),
-					entity.getR18_PRODUCT(), entity.getR18_TCA(),
-					entity.getR19_PRODUCT(), entity.getR19_TCA(),
-					entity.getReport_frequency(), entity.getReport_code(),
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA(), entity.getR12_PRODUCT(), entity.getR12_TCA(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA(), entity.getR14_PRODUCT(), entity.getR14_TCA(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA(), entity.getR16_PRODUCT(), entity.getR16_TCA(),
+					entity.getR17_PRODUCT(), entity.getR17_TCA(), entity.getR18_PRODUCT(), entity.getR18_TCA(),
+					entity.getR19_PRODUCT(), entity.getR19_TCA(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Detail1 inserted");
 		}
@@ -19227,26 +19386,19 @@ public class BRRS_M_SEC_ReportService {
 				new Object[] { entity.getReport_date(), entity.getReport_version() }, Integer.class);
 
 		if (count != null && count > 0) {
-			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_DETAIL2 SET "
-					+ "R11_PRODUCT = ?, R11_TCA2 = ?, "
-					+ "R12_PRODUCT = ?, R12_TCA2 = ?, "
-					+ "R13_PRODUCT = ?, R13_TCA2 = ?, "
-					+ "R14_PRODUCT = ?, R14_TCA2 = ?, "
-					+ "R15_PRODUCT = ?, R15_TCA2 = ?, "
+			String sql = "UPDATE BRRS_M_SEC_ARCHIVALTABLE_DETAIL2 SET " + "R11_PRODUCT = ?, R11_TCA2 = ?, "
+					+ "R12_PRODUCT = ?, R12_TCA2 = ?, " + "R13_PRODUCT = ?, R13_TCA2 = ?, "
+					+ "R14_PRODUCT = ?, R14_TCA2 = ?, " + "R15_PRODUCT = ?, R15_TCA2 = ?, "
 					+ "R16_PRODUCT = ?, R16_TCA2 = ?, "
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
-					entity.getReport_date(), entity.getReport_version());
+			jdbcTemplate.update(sql, entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(),
+					entity.getR12_TCA2(), entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(),
+					entity.getR14_TCA2(), entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(),
+					entity.getR16_TCA2(), entity.getReportResubDate(), entity.getReport_frequency(),
+					entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(),
+					entity.getDel_flg(), entity.getReport_date(), entity.getReport_version());
 			System.out.println("✅ Archival Detail2 updated");
 		} else {
 			String sql = "INSERT INTO BRRS_M_SEC_ARCHIVALTABLE_DETAIL2 ("
@@ -19256,16 +19408,12 @@ public class BRRS_M_SEC_ReportService {
 					+ "R15_PRODUCT, R15_TCA2, R16_PRODUCT, R16_TCA2, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR11_PRODUCT(), entity.getR11_TCA2(),
-					entity.getR12_PRODUCT(), entity.getR12_TCA2(),
-					entity.getR13_PRODUCT(), entity.getR13_TCA2(),
-					entity.getR14_PRODUCT(), entity.getR14_TCA2(),
-					entity.getR15_PRODUCT(), entity.getR15_TCA2(),
-					entity.getR16_PRODUCT(), entity.getR16_TCA2(),
-					entity.getReport_frequency(), entity.getReport_code(),
-					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR11_PRODUCT(), entity.getR11_TCA2(), entity.getR12_PRODUCT(), entity.getR12_TCA2(),
+					entity.getR13_PRODUCT(), entity.getR13_TCA2(), entity.getR14_PRODUCT(), entity.getR14_TCA2(),
+					entity.getR15_PRODUCT(), entity.getR15_TCA2(), entity.getR16_PRODUCT(), entity.getR16_TCA2(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Detail2 inserted");
 		}
 	}
@@ -19286,13 +19434,30 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -19308,15 +19473,33 @@ public class BRRS_M_SEC_ReportService {
 					+ "R31_PRODUCT, R31_0_1Y_FT, R31_0_1Y_HTM, R31_0_1Y_TOTAL, R31_1_5Y_FT, R31_1_5Y_HTM, R31_1_5Y_TOTAL, R31_O5Y_FT, R31_O5Y_HTM, R31_O5Y_TOTAL, R31_T_FT, R31_T_HTM, R31_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(), entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(), entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(), entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
-					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(), entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(), entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(), entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
-					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(), entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(), entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(), entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
-					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(), entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(), entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(), entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
-					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(), entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(), entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(), entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
-					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(), entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(), entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(), entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR26_PRODUCT(), entity.getR26_0_1Y_FT(), entity.getR26_0_1Y_HTM(),
+					entity.getR26_0_1Y_TOTAL(), entity.getR26_1_5Y_FT(), entity.getR26_1_5Y_HTM(),
+					entity.getR26_1_5Y_TOTAL(), entity.getR26_O5Y_FT(), entity.getR26_O5Y_HTM(),
+					entity.getR26_O5Y_TOTAL(), entity.getR26_T_FT(), entity.getR26_T_HTM(), entity.getR26_T_TOTAL(),
+					entity.getR27_PRODUCT(), entity.getR27_0_1Y_FT(), entity.getR27_0_1Y_HTM(),
+					entity.getR27_0_1Y_TOTAL(), entity.getR27_1_5Y_FT(), entity.getR27_1_5Y_HTM(),
+					entity.getR27_1_5Y_TOTAL(), entity.getR27_O5Y_FT(), entity.getR27_O5Y_HTM(),
+					entity.getR27_O5Y_TOTAL(), entity.getR27_T_FT(), entity.getR27_T_HTM(), entity.getR27_T_TOTAL(),
+					entity.getR28_PRODUCT(), entity.getR28_0_1Y_FT(), entity.getR28_0_1Y_HTM(),
+					entity.getR28_0_1Y_TOTAL(), entity.getR28_1_5Y_FT(), entity.getR28_1_5Y_HTM(),
+					entity.getR28_1_5Y_TOTAL(), entity.getR28_O5Y_FT(), entity.getR28_O5Y_HTM(),
+					entity.getR28_O5Y_TOTAL(), entity.getR28_T_FT(), entity.getR28_T_HTM(), entity.getR28_T_TOTAL(),
+					entity.getR29_PRODUCT(), entity.getR29_0_1Y_FT(), entity.getR29_0_1Y_HTM(),
+					entity.getR29_0_1Y_TOTAL(), entity.getR29_1_5Y_FT(), entity.getR29_1_5Y_HTM(),
+					entity.getR29_1_5Y_TOTAL(), entity.getR29_O5Y_FT(), entity.getR29_O5Y_HTM(),
+					entity.getR29_O5Y_TOTAL(), entity.getR29_T_FT(), entity.getR29_T_HTM(), entity.getR29_T_TOTAL(),
+					entity.getR30_PRODUCT(), entity.getR30_0_1Y_FT(), entity.getR30_0_1Y_HTM(),
+					entity.getR30_0_1Y_TOTAL(), entity.getR30_1_5Y_FT(), entity.getR30_1_5Y_HTM(),
+					entity.getR30_1_5Y_TOTAL(), entity.getR30_O5Y_FT(), entity.getR30_O5Y_HTM(),
+					entity.getR30_O5Y_TOTAL(), entity.getR30_T_FT(), entity.getR30_T_HTM(), entity.getR30_T_TOTAL(),
+					entity.getR31_PRODUCT(), entity.getR31_0_1Y_FT(), entity.getR31_0_1Y_HTM(),
+					entity.getR31_0_1Y_TOTAL(), entity.getR31_1_5Y_FT(), entity.getR31_1_5Y_HTM(),
+					entity.getR31_1_5Y_TOTAL(), entity.getR31_O5Y_FT(), entity.getR31_O5Y_HTM(),
+					entity.getR31_O5Y_TOTAL(), entity.getR31_T_FT(), entity.getR31_T_HTM(), entity.getR31_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Detail3 inserted");
 		}
 	}
@@ -19339,15 +19522,38 @@ public class BRRS_M_SEC_ReportService {
 					+ "REPORT_RESUBDATE = ?, REPORT_FREQUENCY = ?, REPORT_CODE = ?, "
 					+ "REPORT_DESC = ?, ENTITY_FLG = ?, MODIFY_FLG = ?, DEL_FLG = ? "
 					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
-			jdbcTemplate.update(sql,
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+			jdbcTemplate.update(sql, entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
 					entity.getReportResubDate(), entity.getReport_frequency(), entity.getReport_code(),
 					entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg(),
 					entity.getReport_date(), entity.getReport_version());
@@ -19365,17 +19571,41 @@ public class BRRS_M_SEC_ReportService {
 					+ "R43_PRODUCT, R43_0_1Y_FT, R43_0_1Y_HTM, R43_0_1Y_TOTAL, R43_1_5Y_FT, R43_1_5Y_HTM, R43_1_5Y_TOTAL, R43_O5Y_FT, R43_O5Y_HTM, R43_O5Y_TOTAL, R43_T_FT, R43_T_HTM, R43_T_TOTAL, "
 					+ "REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
 					+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-			jdbcTemplate.update(sql,
-					entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
-					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(), entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(), entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(), entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
-					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(), entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(), entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(), entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
-					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(), entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(), entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(), entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
-					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(), entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(), entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(), entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
-					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(), entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(), entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(), entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
-					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(), entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(), entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(), entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
-					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(), entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(), entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(), entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
-					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(), entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(), entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(), entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
-					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(), entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
+			jdbcTemplate.update(sql, entity.getReport_date(), entity.getReport_version(), entity.getReportResubDate(),
+					entity.getR36_PRODUCT(), entity.getR36_0_1Y_FT(), entity.getR36_0_1Y_HTM(),
+					entity.getR36_0_1Y_TOTAL(), entity.getR36_1_5Y_FT(), entity.getR36_1_5Y_HTM(),
+					entity.getR36_1_5Y_TOTAL(), entity.getR36_O5Y_FT(), entity.getR36_O5Y_HTM(),
+					entity.getR36_O5Y_TOTAL(), entity.getR36_T_FT(), entity.getR36_T_HTM(), entity.getR36_T_TOTAL(),
+					entity.getR37_PRODUCT(), entity.getR37_0_1Y_FT(), entity.getR37_0_1Y_HTM(),
+					entity.getR37_0_1Y_TOTAL(), entity.getR37_1_5Y_FT(), entity.getR37_1_5Y_HTM(),
+					entity.getR37_1_5Y_TOTAL(), entity.getR37_O5Y_FT(), entity.getR37_O5Y_HTM(),
+					entity.getR37_O5Y_TOTAL(), entity.getR37_T_FT(), entity.getR37_T_HTM(), entity.getR37_T_TOTAL(),
+					entity.getR38_PRODUCT(), entity.getR38_0_1Y_FT(), entity.getR38_0_1Y_HTM(),
+					entity.getR38_0_1Y_TOTAL(), entity.getR38_1_5Y_FT(), entity.getR38_1_5Y_HTM(),
+					entity.getR38_1_5Y_TOTAL(), entity.getR38_O5Y_FT(), entity.getR38_O5Y_HTM(),
+					entity.getR38_O5Y_TOTAL(), entity.getR38_T_FT(), entity.getR38_T_HTM(), entity.getR38_T_TOTAL(),
+					entity.getR39_PRODUCT(), entity.getR39_0_1Y_FT(), entity.getR39_0_1Y_HTM(),
+					entity.getR39_0_1Y_TOTAL(), entity.getR39_1_5Y_FT(), entity.getR39_1_5Y_HTM(),
+					entity.getR39_1_5Y_TOTAL(), entity.getR39_O5Y_FT(), entity.getR39_O5Y_HTM(),
+					entity.getR39_O5Y_TOTAL(), entity.getR39_T_FT(), entity.getR39_T_HTM(), entity.getR39_T_TOTAL(),
+					entity.getR40_PRODUCT(), entity.getR40_0_1Y_FT(), entity.getR40_0_1Y_HTM(),
+					entity.getR40_0_1Y_TOTAL(), entity.getR40_1_5Y_FT(), entity.getR40_1_5Y_HTM(),
+					entity.getR40_1_5Y_TOTAL(), entity.getR40_O5Y_FT(), entity.getR40_O5Y_HTM(),
+					entity.getR40_O5Y_TOTAL(), entity.getR40_T_FT(), entity.getR40_T_HTM(), entity.getR40_T_TOTAL(),
+					entity.getR41_PRODUCT(), entity.getR41_0_1Y_FT(), entity.getR41_0_1Y_HTM(),
+					entity.getR41_0_1Y_TOTAL(), entity.getR41_1_5Y_FT(), entity.getR41_1_5Y_HTM(),
+					entity.getR41_1_5Y_TOTAL(), entity.getR41_O5Y_FT(), entity.getR41_O5Y_HTM(),
+					entity.getR41_O5Y_TOTAL(), entity.getR41_T_FT(), entity.getR41_T_HTM(), entity.getR41_T_TOTAL(),
+					entity.getR42_PRODUCT(), entity.getR42_0_1Y_FT(), entity.getR42_0_1Y_HTM(),
+					entity.getR42_0_1Y_TOTAL(), entity.getR42_1_5Y_FT(), entity.getR42_1_5Y_HTM(),
+					entity.getR42_1_5Y_TOTAL(), entity.getR42_O5Y_FT(), entity.getR42_O5Y_HTM(),
+					entity.getR42_O5Y_TOTAL(), entity.getR42_T_FT(), entity.getR42_T_HTM(), entity.getR42_T_TOTAL(),
+					entity.getR43_PRODUCT(), entity.getR43_0_1Y_FT(), entity.getR43_0_1Y_HTM(),
+					entity.getR43_0_1Y_TOTAL(), entity.getR43_1_5Y_FT(), entity.getR43_1_5Y_HTM(),
+					entity.getR43_1_5Y_TOTAL(), entity.getR43_O5Y_FT(), entity.getR43_O5Y_HTM(),
+					entity.getR43_O5Y_TOTAL(), entity.getR43_T_FT(), entity.getR43_T_HTM(), entity.getR43_T_TOTAL(),
+					entity.getReport_frequency(), entity.getReport_code(), entity.getReport_desc(),
+					entity.getEntity_flg(), entity.getModify_flg(), entity.getDel_flg());
 			System.out.println("✅ Archival Detail4 inserted");
 		}
 	}

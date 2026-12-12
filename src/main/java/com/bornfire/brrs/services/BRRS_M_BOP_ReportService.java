@@ -10860,132 +10860,159 @@ public class M_BOP_RESUB_Detail_Entity {
          new SimpleDateFormat("dd-MMM-yyyy");
 		 
 
-public ModelAndView getM_BOPView(
-        String reportId,
-        String fromdate,
-        String todate,
-        String currency,
-        String dtltype,
-        Pageable pageable,
-        String type,
-        BigDecimal version, HttpServletRequest req1,Model md) {
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 
-    ModelAndView mv = new ModelAndView();
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_BOP_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
 
-    String userid = (String) req1.getSession().getAttribute("USERID");
-    System.out.println("User Id Maker and Checker: " + userid);
-    String role = userProfileRep.getUserRole(userid);
-    md.addAttribute("role", role);
-    System.out.println("Role: " + role);
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
 
+	public ModelAndView getM_BOPView(
+	        String reportId,
+	        String fromdate,
+	        String todate,
+	        String currency,
+	        String dtltype,
+	        Pageable pageable,
+	        String type,
+	        BigDecimal version, HttpServletRequest req1, Model md) {
 
-    System.out.println("M_BOP View Called");
-    System.out.println("Type = " + type);
-    System.out.println("Version = " + version);
-    System.out.println("DtlType = " + dtltype);
+	    ModelAndView mv = new ModelAndView();
 
-    try {
+	    String userid = (String) req1.getSession().getAttribute("USERID");
+	    System.out.println("User Id Maker and Checker: " + userid);
+	    String role = userProfileRep.getUserRole(userid);
+	    md.addAttribute("role", role);
+	    mv.addObject("role", role);
+	    System.out.println("Role: " + role);
 
-        Date dt = dateformat.parse(todate);
+	    mv.addObject("type", type != null ? type : "");
+	    mv.addObject("dtltype", dtltype != null ? dtltype : "");
+	    mv.addObject("version", version);
 
-        // =====================================================
-        // DETAIL
-        // =====================================================
+	    System.out.println("M_BOP View Called");
+	    System.out.println("Type = " + type);
+	    System.out.println("Version = " + version);
+	    System.out.println("DtlType = " + dtltype);
 
-        if ("detail".equalsIgnoreCase(dtltype)) {
+	    String allowdetail = "NO";
 
-            // ARCHIVAL DETAIL
-            if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
+	    try {
 
-                List<M_BOP_Archival_Detail_Entity> T1Master =
-                        getDetaildatabydateListarchival(dt, version);
+	        Date dt = dateformat.parse(todate);
 
-                System.out.println("Archival Detail Size = " + T1Master.size());
+	        if (version != null) {
+	            allowdetail = getishighestversion(dt, version);
+	        }
+	        mv.addObject("allowdetail", allowdetail);
+	        System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
-                mv.addObject("reportsummary", T1Master);
-                mv.addObject("displaymode", "detail");
-            }
+	        // =====================================================
+	        // DETAIL
+	        // =====================================================
 
-            // RESUB DETAIL
-            else if ("RESUB".equalsIgnoreCase(type) && version != null) {
+	        if ("detail".equalsIgnoreCase(dtltype)) {
 
-                List<M_BOP_RESUB_Detail_Entity> T1Master =
-                        getResubDetaildatabydateList(dt, version);
+	            // ARCHIVAL DETAIL
+	            if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
 
-                System.out.println("Resub Detail Size = " + T1Master.size());
+	                List<M_BOP_Archival_Detail_Entity> T1Master =
+	                        getDetaildatabydateListarchival(dt, version);
 
-                mv.addObject("reportsummary", T1Master);
-                mv.addObject("displaymode", "detail");
-            }
+	                System.out.println("Archival Detail Size = " + T1Master.size());
 
-            // NORMAL DETAIL
-            else {
+	                mv.addObject("reportsummary", T1Master);
+	                mv.addObject("displaymode", "detail");
+	            }
 
-                List<M_BOP_Detail_Entity> T1Master =
-                        getDetaildatabydateList(dt);
+	            // RESUB DETAIL
+	            else if ("RESUB".equalsIgnoreCase(type) && version != null) {
 
-                System.out.println("Normal Detail Size = " + T1Master.size());
+	                List<M_BOP_RESUB_Detail_Entity> T1Master =
+	                        getResubDetaildatabydateList(dt, version);
 
-                mv.addObject("reportsummary", T1Master);
-                mv.addObject("displaymode", "detail");
-            }
-        }
+	                System.out.println("Resub Detail Size = " + T1Master.size());
 
-        // =====================================================
-        // SUMMARY
-        // =====================================================
+	                mv.addObject("reportsummary", T1Master);
+	                mv.addObject("displaymode", "detail");
+	            }
 
-        else {
+	            // NORMAL DETAIL
+	            else {
 
-            // ARCHIVAL SUMMARY
-            if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
+	                List<M_BOP_Detail_Entity> T1Master =
+	                        getDetaildatabydateList(dt);
 
-                List<M_BOP_Archival_Summary_Entity> T1Master =
-                        getDataByDateListArchival(dt, version);
+	                System.out.println("Normal Detail Size = " + T1Master.size());
 
-                System.out.println("Archival Summary Size = " + T1Master.size());
+	                mv.addObject("reportsummary", T1Master);
+	                mv.addObject("displaymode", "detail");
+	            }
+	        }
 
-                mv.addObject("reportsummary", T1Master);
-            }
+	        // =====================================================
+	        // SUMMARY
+	        // =====================================================
 
-            // RESUB SUMMARY
-            else if ("RESUB".equalsIgnoreCase(type) && version != null) {
+	        else {
 
-                List<M_BOP_RESUB_Summary_Entity> T1Master =
-                        getResubSummarydatabydateListarchival(dt, version);
+	            // ARCHIVAL SUMMARY
+	            if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
 
-                System.out.println("Resub Summary Size = " + T1Master.size());
+	                List<M_BOP_Archival_Summary_Entity> T1Master =
+	                        getDataByDateListArchival(dt, version);
 
-                mv.addObject("reportsummary", T1Master);
-            }
+	                System.out.println("Archival Summary Size = " + T1Master.size());
 
-            // NORMAL SUMMARY
-            else {
+	                mv.addObject("reportsummary", T1Master);
+	            }
 
-                List<M_BOP_Summary_Entity> T1Master =
-                        getSummaryDataByDate(dt);
+	            // RESUB SUMMARY
+	            else if ("RESUB".equalsIgnoreCase(type) && version != null) {
 
-                System.out.println("Normal Summary Size = " + T1Master.size());
+	                List<M_BOP_RESUB_Summary_Entity> T1Master =
+	                        getResubSummarydatabydateListarchival(dt, version);
 
-                mv.addObject("reportsummary", T1Master);
-            }
+	                System.out.println("Resub Summary Size = " + T1Master.size());
 
-            mv.addObject("displaymode", "summary");
-        }
+	                mv.addObject("reportsummary", T1Master);
+	            }
 
-        mv.addObject("report_date", dateformat.format(dt));
+	            // NORMAL SUMMARY
+	            else {
 
-    } catch (Exception e) {
-        e.printStackTrace();
-    }
+	                List<M_BOP_Summary_Entity> T1Master =
+	                        getSummaryDataByDate(dt);
 
-    mv.setViewName("BRRS/M_BOP");
+	                System.out.println("Normal Summary Size = " + T1Master.size());
 
-    System.out.println("View Loaded : " + mv.getViewName());
+	                mv.addObject("reportsummary", T1Master);
+	            }
 
-    return mv;
-}
-	
+	            mv.addObject("displaymode", "summary");
+	        }
+
+	        mv.addObject("report_date", dateformat.format(dt));
+
+	    } catch (Exception e) {
+	        e.printStackTrace();
+	        mv.addObject("allowdetail", allowdetail);
+	    }
+
+	    mv.setViewName("BRRS/M_BOP");
+
+	    System.out.println("View Loaded : " + mv.getViewName());
+
+	    return mv;
+	}
 	
 //=====================================================
 // MODEL AND VIEW METHOD detail

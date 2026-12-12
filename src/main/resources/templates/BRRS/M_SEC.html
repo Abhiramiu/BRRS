@@ -2771,7 +2771,7 @@ setTimeout(function () {
 						<!-- Modify button -->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? 'addedit'"
+							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? ' addedit'"
 							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or isHighestVersion)}"
 							id="addRecord">Modify</button>
 

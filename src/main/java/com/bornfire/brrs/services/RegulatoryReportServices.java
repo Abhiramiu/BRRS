@@ -1436,6 +1436,12 @@ public class RegulatoryReportServices {
 			repdetail = brrs_q_atf_reportservice.getQ_ATFcurrentDtl(reportId, fromdate, todate, currency, dtltype,
 					pageable, Filter, type, version, req1, md);
 			break;
+		case "Q_RLFA1":
+
+			repdetail = brrs_q_rlfa1_reportservice.getQ_RLFA1currentDtl(reportId, fromdate, todate,
+					currency, dtltype, pageable, Filter, type, version);
+			break;
+			
 
 		case "M_SCI_E":
 
@@ -4165,6 +4171,13 @@ public class RegulatoryReportServices {
 			fileData = brrs_q_atf_reportservice.getQ_ATFDetailExcel(filename, fromdate, todate, currency, dtltype, type,
 					version);
 		}
+		else if ("Q_RLFA1_Detail".equals(filename))
+
+		{
+			logger.info("Getting Inside Q_RLFA1");
+			fileData = brrs_q_rlfa1_reportservice.getQ_RLFA1DetailExcel(filename, fromdate, todate, currency, dtltype, type,
+					version);
+		}
 
 		else if ("M_SCI_E".equals(filename)) {
 
@@ -4587,7 +4600,10 @@ public class RegulatoryReportServices {
 				modelAndView = brrs_q_atf_reportservice.getViewOrEditPage(request.getParameter("SNO"),
 						request.getParameter("formmode"), request.getParameter("type"));
 				break;
-
+			case "Q_RLFA1":
+				modelAndView = brrs_q_rlfa1_reportservice.getViewOrEditPage(request.getParameter("SNO"),
+						request.getParameter("formmode"), request.getParameter("type"));
+				break;
 			case "M_FAS":
 				modelAndView = BRRS_M_FAS_reportservice.getViewOrEditPage(request.getParameter("acctNo"),
 						request.getParameter("formmode"), request.getParameter("type"), request);
@@ -4894,7 +4910,9 @@ public class RegulatoryReportServices {
 			case "Q_ATF":
 				response = brrs_q_atf_reportservice.callregenprocedure(request);
 				break;
-
+			case "Q_RLFA1":
+				response = brrs_q_rlfa1_reportservice.callregenprocedure(request);
+				break;
 			case "M_DEP2":
 				response = BRRS_M_DEP2_reportservice.callregenprocedure(request);
 				break;
@@ -5058,7 +5076,9 @@ public class RegulatoryReportServices {
 			case "Q_ATF":
 				response = brrs_q_atf_reportservice.updateDetailEdit(request);
 				break;
-
+			case "Q_RLFA1":
+				response = brrs_q_rlfa1_reportservice.updateDetailEdit(request);
+				break;
 			case "M_PD":
 				response = BRRS_M_PD_ReportService.updateDetailEdit(request);
 				break;

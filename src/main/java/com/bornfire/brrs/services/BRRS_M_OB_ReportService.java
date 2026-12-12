@@ -84,8 +84,23 @@ public class BRRS_M_OB_ReportService {
 	// ------------------------------
 	// Renders the M_OB report view screen
 	// ------------------------------
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_OB_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getBRRS_M_OBView(String reportId, String fromdate, String todate, String currency,
-			String dtltype, Pageable pageable, String type, BigDecimal version,HttpServletRequest req1,Model md) {
+			String dtltype, Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 
 		ModelAndView mv = new ModelAndView();
 
@@ -93,8 +108,13 @@ public class BRRS_M_OB_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
-		
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+
 		Session hs = sessionFactory.getCurrentSession();
 
 		int pageSize = pageable.getPageSize();
@@ -103,10 +123,18 @@ public class BRRS_M_OB_ReportService {
 		System.out.println("dtltype...." + dtltype);
 		System.out.println("type...." + type);
 
+		String allowdetail = "NO";
+
 		try {
 
 			// Parse only once
 			Date d1 = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(d1, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 			System.out.println("======= VIEW SCREEN =======");
 			System.out.println("TYPE      : " + type);
@@ -143,7 +171,7 @@ public class BRRS_M_OB_ReportService {
 			else {
 				List<M_OB_Summary_Entity> T1Master = jdbcTemplate.query(
 						"SELECT * FROM BRRS_M_OB_SUMMARYTABLE WHERE REPORT_DATE = ?",
-						new Object[] { dateformat.parse(todate) }, new M_OB_Summary_RowMapper());
+						new Object[] { d1 }, new M_OB_Summary_RowMapper());
 				System.out.println("T1Master Size " + T1Master.size());
 				mv.addObject("displaymode", "summary");
 				mv.addObject("reportsummary", T1Master);
@@ -178,7 +206,7 @@ public class BRRS_M_OB_ReportService {
 
 					List<M_OB_Detail_Entity> T1Master = jdbcTemplate.query(
 							"SELECT * FROM BRRS_M_OB_DETAILTABLE WHERE REPORT_DATE = ?",
-							new Object[] { dateformat.parse(todate) }, new M_OB_Detail_RowMapper());
+							new Object[] { d1 }, new M_OB_Detail_RowMapper());
 					System.out.println("Details......T1Master Size " + T1Master.size());
 					mv.addObject("displaymode", "Details");
 					mv.addObject("reportsummary", T1Master);
@@ -187,14 +215,13 @@ public class BRRS_M_OB_ReportService {
 
 		} catch (ParseException e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/M_OB");
 		System.out.println("View set to: " + mv.getViewName());
 		return mv;
 	}
-
-
 	// =====================================================
 	// FIND LIVE & MOD SUMMARY RECORDS
 	// =====================================================

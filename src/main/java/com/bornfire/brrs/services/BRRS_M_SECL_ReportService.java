@@ -107,6 +107,21 @@ public class BRRS_M_SECL_ReportService {
 	// ------------------------------
 // Fetches and displays view data for M_SECL report based on type
 // ------------------------------
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_SECL_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getM_SECLView(String reportId, String fromdate, String todate, String currency, String dtltype,
 			Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 		ModelAndView mv = new ModelAndView();
@@ -115,7 +130,12 @@ public class BRRS_M_SECL_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
 
 		Session hs = sessionFactory.getCurrentSession();
 
@@ -123,13 +143,21 @@ public class BRRS_M_SECL_ReportService {
 		int currentPage = pageable.getPageNumber();
 		int startItem = currentPage * pageSize;
 
+		String allowdetail = "NO";
+
 		try {
 			Date d1 = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(d1, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 			// ---------- CASE 1: ARCHIVAL ----------
 			if ("ARCHIVAL".equalsIgnoreCase(type)) {
 
-				if (dtltype.equals("details")) {
+				if ("details".equals(dtltype)) {
 					System.out.println(version + " = Before Set default Value");
 					version = (version == null) ? new BigDecimal("1") : version;
 					System.out.println(version + " = Version");
@@ -155,7 +183,7 @@ public class BRRS_M_SECL_ReportService {
 
 			// ---------- CASE 2: RESUB ----------
 			else if ("RESUB".equalsIgnoreCase(type) && version != null) {
-				if (dtltype.equals("details")) {
+				if ("details".equals(dtltype)) {
 					System.out.println("RESUB");
 					List<?> T1Master = jdbcTemplate.query(
 							"SELECT * FROM BRRS_M_SECL_RESUB_DETAIL WHERE REPORT_DATE = ? AND REPORT_VERSION = ?",
@@ -190,7 +218,7 @@ public class BRRS_M_SECL_ReportService {
 
 			// ---------- CASE 3: NORMAL ----------
 			else {
-				if (dtltype.equals("details")) {
+				if ("details".equals(dtltype)) {
 					List<M_SECL_Detail_Entity> T1Master = jdbcTemplate.query(
 							"SELECT * FROM BRRS_M_SECL_DETAILTABLE WHERE REPORT_DATE = ?",
 							new M_SECL_Detail_Entity_RowMapper(),
@@ -237,6 +265,7 @@ public class BRRS_M_SECL_ReportService {
 
 		} catch (ParseException e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/M_SECL");
@@ -244,7 +273,6 @@ public class BRRS_M_SECL_ReportService {
 		System.out.println("View set to: " + mv.getViewName());
 		return mv;
 	}
-
 	// =========================================================
 	// MAKER STEP — write maker edits into BRRS_M_SECL_MOD_SUMMARYTABLE only.
 	// LIVE Summary/Detail tables are untouched until Checker approves.

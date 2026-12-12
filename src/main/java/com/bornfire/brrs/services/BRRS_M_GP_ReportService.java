@@ -15567,6 +15567,21 @@ public class BRRS_M_GP_ReportService {
 
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_GP_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getM_GPView(String reportId, String fromdate, String todate, String currency, String dtltype,
 			Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 
@@ -15576,7 +15591,12 @@ public class BRRS_M_GP_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
 
 		int pageSize = pageable.getPageSize();
 		int currentPage = pageable.getPageNumber();
@@ -15587,9 +15607,17 @@ public class BRRS_M_GP_ReportService {
 		System.out.println("Version = " + version);
 		System.out.println("DtlType = " + dtltype);
 
+		String allowdetail = "NO";
+
 		try {
 
 			Date dt = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(dt, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 			// =====================================================
 			// DETAIL
@@ -15676,6 +15704,7 @@ public class BRRS_M_GP_ReportService {
 
 		} catch (Exception e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/M_GP");
@@ -15684,7 +15713,6 @@ public class BRRS_M_GP_ReportService {
 
 		return mv;
 	}
-
 //=====================================================
 // MODEL AND VIEW METHOD detail
 //=====================================================

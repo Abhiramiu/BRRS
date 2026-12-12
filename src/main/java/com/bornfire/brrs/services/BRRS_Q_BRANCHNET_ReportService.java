@@ -13639,6 +13639,21 @@ public class BRRS_Q_BRANCHNET_ReportService {
 
 	}
 
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_Q_BRANCHNET_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
 	public ModelAndView getQ_BRANCHNETView(String reportId, String fromdate, String todate, String currency,
@@ -13650,6 +13665,7 @@ public class BRRS_Q_BRANCHNET_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
 
 		System.out.println("Q_BRANCHNET View Called");
@@ -13657,9 +13673,23 @@ public class BRRS_Q_BRANCHNET_ReportService {
 		System.out.println("Version = " + version);
 		System.out.println("DtlType = " + dtltype);
 
+		// Pass button/view condition attributes to Thymeleaf
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+
+		String allowdetail = "NO";
+
 		try {
 
 			Date dt = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(dt, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
+
 			if ("detail".equalsIgnoreCase(dtltype)) {
 
 				// ARCHIVAL DETAIL
@@ -13734,6 +13764,7 @@ public class BRRS_Q_BRANCHNET_ReportService {
 
 		} catch (Exception e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/Q_BRANCHNET");
@@ -13742,7 +13773,6 @@ public class BRRS_Q_BRANCHNET_ReportService {
 
 		return mv;
 	}
-
 // Archival View
 	public List<Object[]> getQ_BRANCHNETArchival() {
 

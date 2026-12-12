@@ -3021,11 +3021,11 @@ function fileuploads(btn) {
 						
 <!-- Modify button -->
 <button type="button" class="custom-tab-btn"
-        onclick="showmodify(this);"
-        title="Click to EDIT Records"
-		th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary'}"
-       th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-        id="addRecord">Modify</button>
+	onclick="showmodify(this);"
+	title="Click to EDIT Records"
+	th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary' and (type != 'RESUB' or allowdetail == 'YES')}"
+	th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? ' addedit'"
+	id="addRecord">Modify</button>
 
 <!-- Cancel button (hidden initially) -->
 <button type="button" class="custom-tab-btn"

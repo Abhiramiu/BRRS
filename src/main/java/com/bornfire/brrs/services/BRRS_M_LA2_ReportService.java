@@ -3150,6 +3150,21 @@ public class BRRS_M_LA2_ReportService {
 
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_LA2_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getBRRS_M_LA2View(String reportId, String fromdate, String todate, String currency,
 			String dtltype, Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 
@@ -3159,7 +3174,13 @@ public class BRRS_M_LA2_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+
 		Session hs = sessionFactory.getCurrentSession();
 
 		int pageSize = pageable.getPageSize();
@@ -3168,10 +3189,18 @@ public class BRRS_M_LA2_ReportService {
 		System.out.println("dtltype...." + dtltype);
 		System.out.println("type...." + type);
 
+		String allowdetail = "NO";
+
 		try {
 
 			// Parse only once
 			Date dt = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(dt, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 			System.out.println("======= VIEW SCREEN =======");
 			System.out.println("TYPE      : " + type);
@@ -3180,19 +3209,6 @@ public class BRRS_M_LA2_ReportService {
 			System.out.println("VERSION   : " + version);
 			System.out.println("==========================");
 
-//			// Modify is allowed only on the highest version of the report date.
-//			// Non-RESUB screens are not version-restricted.
-//			boolean isLatestVersion = true;
-//			if ("RESUB".equalsIgnoreCase(type)) {
-//				BigDecimal highestVersion = getMaxVersionAcrossTables1(dt);
-//				if (highestVersion == null) {
-//					isLatestVersion = (version == null);
-//				} else {
-//					isLatestVersion = (version != null && version.compareTo(highestVersion) == 0);
-//				}
-//			}
-//			mv.addObject("isLatestVersion", isLatestVersion);
-
 			// ===========================================================
 			// SUMMARY SECTION
 			// ===========================================================
@@ -3200,7 +3216,7 @@ public class BRRS_M_LA2_ReportService {
 			// ---------- CASE 1: ARCHIVAL ----------
 			if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
 				List<M_LA2_Archival_Summary_Entity> T1Master = getdatabydateListarchival1(dt, version);
-						mv.addObject("displaymode", "summary");
+				mv.addObject("displaymode", "summary");
 
 				mv.addObject("reportsummary", T1Master);
 			}
@@ -3289,13 +3305,13 @@ public class BRRS_M_LA2_ReportService {
 
 		} catch (ParseException e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/M_LA2");
 		System.out.println("View set to: " + mv.getViewName());
 		return mv;
 	}
-
 	@Transactional
 	public void updateReport(M_LA2_Summary_Entity updatedEntity) {
 

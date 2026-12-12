@@ -511,6 +511,21 @@ public class BRRS_M_INT_RATES_FCA_ReportService {
 			R_PLACEHOLDERS + ",?,?,?,?,?,?,?,?,?)", params);
 	}
 
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_INT_RATES_FCA_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getINT_RATES_FCAView(
 	        String reportId,
 	        String fromdate,
@@ -519,7 +534,7 @@ public class BRRS_M_INT_RATES_FCA_ReportService {
 	        String dtltype,
 	        Pageable pageable,
 	        String type,
-	        BigDecimal version,HttpServletRequest req1,Model md) {
+	        BigDecimal version, HttpServletRequest req1, Model md) {
 
 	    ModelAndView mv = new ModelAndView();
 
@@ -527,16 +542,29 @@ public class BRRS_M_INT_RATES_FCA_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
 
 	    int pageSize = pageable.getPageSize();
 	    int currentPage = pageable.getPageNumber();
 	    int startItem = currentPage * pageSize;
 
+		String allowdetail = "NO";
+
 	    try {
 
 	        // Parse only once
 	        Date d1 = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(d1, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 	        System.out.println("======= VIEW DEBUG =======");
 	        System.out.println("TYPE      : " + type);
@@ -630,6 +658,7 @@ public class BRRS_M_INT_RATES_FCA_ReportService {
 
 	    } catch (ParseException e) {
 	        e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 	    }
 
 	    mv.setViewName("BRRS/M_INT_RATES_FCA");
@@ -638,7 +667,6 @@ public class BRRS_M_INT_RATES_FCA_ReportService {
 
 	    return mv;
 	}
-
 	@Transactional
 	public void updateReport(M_INT_RATES_FCA_Summary_Entity updatedEntity) {
 		System.out.println("Came to M_INT_RATES_FCA Update");

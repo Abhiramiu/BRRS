@@ -697,6 +697,21 @@ public class BRRS_M_TBS_ReportService {
 				+ R_PLACEHOLDERS + ",?,?,?,?,?,?)", params);
 	}
 
+private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " +
+				"WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " +
+				"ELSE 'NO' END " +
+				"FROM BRRS_M_TBS_ARCHIVALTABLE_SUMMARY " +
+				"WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(
+				sql,
+				new Object[]{reportVersion, reportDate},
+				String.class
+		);
+	}
+
 	public ModelAndView getBRRS_M_TBSView(String reportId, String fromdate, String todate, String currency,
 			String dtltype, Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 
@@ -706,7 +721,12 @@ public class BRRS_M_TBS_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
+
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
 
 		int pageSize = pageable.getPageSize();
 		int currentPage = pageable.getPageNumber();
@@ -714,10 +734,18 @@ public class BRRS_M_TBS_ReportService {
 		System.out.println("dtltype...." + dtltype);
 		System.out.println("type...." + type);
 
+		String allowdetail = "NO";
+
 		try {
 
 			// Parse only once
 			Date d1 = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(d1, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 			System.out.println("======= VIEW SCREEN =======");
 			System.out.println("TYPE      : " + type);
@@ -748,7 +776,7 @@ public class BRRS_M_TBS_ReportService {
 
 			// ---------- CASE 3: NORMAL ----------
 			else {
-				List<M_TBS_Summary_Entity> T1Master = getSummaryByDate(dateformat.parse(todate));
+				List<M_TBS_Summary_Entity> T1Master = getSummaryByDate(d1);
 				System.out.println("T1Master Size " + T1Master.size());
 				mv.addObject("displaymode", "summary");
 				mv.addObject("reportsummary", T1Master);
@@ -777,7 +805,7 @@ public class BRRS_M_TBS_ReportService {
 				// DETAIL + NORMAL
 				else {
 
-					List<M_TBS_Detail_Entity> T1Master = getDetailByDate(dateformat.parse(todate));
+					List<M_TBS_Detail_Entity> T1Master = getDetailByDate(d1);
 					System.out.println("Details......T1Master Size " + T1Master.size());
 					mv.addObject("displaymode", "Details");
 					mv.addObject("reportsummary", T1Master);
@@ -786,13 +814,13 @@ public class BRRS_M_TBS_ReportService {
 
 		} catch (ParseException e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/M_TBS");
 		System.out.println("View set to: " + mv.getViewName());
 		return mv;
 	}
-
 @Transactional
 	public void updateReport(M_TBS_Summary_Entity updatedEntity) {
 		System.out.println("Came to M_TBS Unified Update");

@@ -16673,6 +16673,13 @@ public class BRRS_Q_RLFA2_ReportService {
 //=====================================================
 // MODEL AND VIEW METHOD summary Q_RLFA2
 //=====================================================
+	private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
+
+		String sql = "SELECT CASE " + "WHEN ? = MAX(REPORT_VERSION) THEN 'YES' " + "ELSE 'NO' END "
+				+ "FROM BRRS_Q_RLFA2_ARCHIVALTABLE_SUMMARY " + "WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		return jdbcTemplate.queryForObject(sql, new Object[] { reportVersion, reportDate }, String.class);
+	}
 
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
@@ -16685,6 +16692,7 @@ public class BRRS_Q_RLFA2_ReportService {
 		System.out.println("User Id Maker and Checker: " + userid);
 		String role = userProfileRep.getUserRole(userid);
 		md.addAttribute("role", role);
+		mv.addObject("role", role);
 		System.out.println("Role: " + role);
 
 		int pageSize = pageable.getPageSize();
@@ -16696,9 +16704,21 @@ public class BRRS_Q_RLFA2_ReportService {
 		System.out.println("Version = " + version);
 		System.out.println("DtlType = " + dtltype);
 
+		mv.addObject("type", type != null ? type : "");
+		mv.addObject("dtltype", dtltype != null ? dtltype : "");
+		mv.addObject("version", version);
+
+		String allowdetail = "NO";
+
 		try {
 
 			Date dt = dateformat.parse(todate);
+
+			if (version != null) {
+				allowdetail = getishighestversion(dt, version);
+			}
+			mv.addObject("allowdetail", allowdetail);
+			System.out.println("AllowDetail (Highest Version): " + allowdetail);
 
 			// =====================================================
 			// DETAIL
@@ -16783,6 +16803,7 @@ public class BRRS_Q_RLFA2_ReportService {
 
 		} catch (Exception e) {
 			e.printStackTrace();
+			mv.addObject("allowdetail", allowdetail);
 		}
 
 		mv.setViewName("BRRS/Q_RLFA2");
@@ -16791,7 +16812,6 @@ public class BRRS_Q_RLFA2_ReportService {
 
 		return mv;
 	}
-
 //=====================================================
 // MODEL AND VIEW METHOD detail
 //=====================================================

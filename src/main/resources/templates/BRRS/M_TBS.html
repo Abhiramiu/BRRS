@@ -1273,8 +1273,8 @@ PURPOSE		: BRRS MANUAL REPORT
 						<!-- Modify button -->
 						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
 							title="Click to EDIT Records"
-							th:classappend="${session.PERMISSIONS == 'W'} AND ${dtltype == 'report'} ? addedit "
-							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail'}"
+							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? ' addedit'"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and dtltype ne 'detail' and (type != 'RESUB' or allowdetail == 'YES')}"
 							id="addRecord">Modify</button>
 
 						<!-- Cancel button (hidden initially) -->
