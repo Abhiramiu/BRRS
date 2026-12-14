@@ -36,6 +36,7 @@ PURPOSE		: BWRBRREPORT
 	<script th:src="@{/webjars/jquery-form/4.2.2/jquery.form.min.js}"></script>
 	<script th:src="@{/webjars/datatables/1.10.19/js/jquery.dataTables.min.js}"></script>
 	<script th:src="@{/webjars/datatables/1.10.19/js/dataTables.bootstrap4.min.js}"></script>
+	
 	<style>
 		.btns {
 			float: right;
@@ -360,10 +361,17 @@ PURPOSE		: BWRBRREPORT
 		}
 	</style>
 	<script th:inline="javascript">
+		const allowdetail = /*[[${allowdetail}]]*/ 'NO';
+		const type = /*[[${type}]]*/ '';
+		/*<![CDATA[*/
+		const reportId = /*[[${reportid}]]*/ 'Q_STAFF';
+		/*]]>*/
+	</script>
+	<script th:inline="javascript">
 		$(document).ready(function () {
 			var table = $('#reportdetail').DataTable({
 				scrollY: "550px",
-				// scrollX: true,
+				scrollX: true,
 				scrollCollapse: true,
 				autoWidth: false,
 				paging: true,
@@ -371,16 +379,12 @@ PURPOSE		: BWRBRREPORT
 				lengthChange: false,
 				ordering: true,
 				pageLength: 100,
-				fixedHeader: true, // ✅ You can simply set it to true
-				// ✅ Column width settings
+				fixedHeader: true,
 				columnDefs: [
 					{width: "60px", targets: 0},
-					{width: "100px", targets: 1},
-					{width: "250px", targets: 5},
-					{width: "250px", targets: 7},
-
-					// ⭐ Right align these 5 columns
-					{className: "dt-right", targets: [3, 4, 5, 7, 8]}
+					{width: "80px", targets: 1},
+					{width: "220px", targets: 4},
+					{className: "dt-right", targets: [5, 6]}
 				],
 
 				dom: '<"d-flex justify-content-between align-items-center mb-2"f p>t'
@@ -435,7 +439,7 @@ PURPOSE		: BWRBRREPORT
 
 					if (roleId === "ADM-M" || roleId === "USR-M") {
 						document.querySelectorAll(
-							"#btn-format, #btn-email, .PDF-download-menu"
+							"#btn-format, #btn-email, #btn-detail-download, .PDF-download-menu"
 						).forEach(el => el.style.display = "none");
 					}
 
@@ -456,19 +460,22 @@ PURPOSE		: BWRBRREPORT
 			window.history.back();
 		}
 
-		//to fetch summary from the database - called from the summary button
 		function showdetails() {
+			if ((type === "RESUB" || type === "ARCHIVAL") && allowdetail === "NO") {
+				showResultModal("Information", "Detail page is only available for highest report version only");
+				return;
+			}
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid}(
-			        dtltype='detail',
+			var Callurl = /*[[@{'/Reports/' + ${reportid} + '/Details'(
+			        asondate=${asondate},
 			        fromdate=${fromdate},
 			        todate=${todate},
+			        currency=${currency},
+			        dtltype=${dtltype},
 			        type=${type},
-			        asondate=${asondate},
 			        version=${version}
-			    )}]]*/
-				location.href = Callurl;
-
+			    )}]]*/ "";
+			location.href = Callurl;
 		}
 		function showsummary() {
 			$('#loader').modal('show');
@@ -481,9 +488,9 @@ PURPOSE		: BWRBRREPORT
 		function showdetailsbyRowAndColumn(a) {
 			var RowId = a.getAttribute("RowId");
 			var ColumnId = a.getAttribute("ColumnId");
-			var cellValue = a.textContent || a.innerText;
+			var cellValue = (a.textContent || a.innerText || "").trim();
 
-			if (cellValue !== "0") {
+			if (cellValue !== "" && cellValue !== "0" && cellValue !== "0.00") {
 				// Set dynamic message in modal (instead of confirm)
 				document.getElementById("cellresultModalLabel").innerText =
 					"Do you want to open details for Row: " +
@@ -527,9 +534,45 @@ PURPOSE		: BWRBRREPORT
 
 		let previousUrl = document.referrer;
 
-		function submitQ_STAFFUpdate() {
+		function openQSTAFFDetail(elem, mode) {
+			var elemType = elem.getAttribute('data-type') || '';
+			if (elemType === "ARCHIVAL") {
+				showResultModal('BRRS', "Archived Data cannot be modified");
+				return;
+			}
+			const SNO = elem.getAttribute("data-SNo");
+			const asondate = elem.getAttribute("data-asondate");
+			location.href = `/BRRS/Reports/${reportId}/Detailspage?formmode=${mode}&SNO=${SNO}&asondate=${asondate}&type=${elemType}`;
+		}
 
-			const formData = $('#Q_STAFFDetailForm').serialize();
+		function submitQ_STAFFUpdate() {
+			let formData = $('#Q_STAFFDetailForm').serialize();
+			let userAnswer = null;
+
+			if (new URLSearchParams(formData).get('type') === 'RESUB' && !$('#confirmModal').data('answered')) {
+				$('#confirmModal').modal('show');
+
+				$('#btnConfirmYes').off('click').on('click', function () {
+					$('#confirmModal').modal('hide');
+					$('#confirmModal').data('answered', 'YES');
+					submitQ_STAFFUpdate();
+				});
+
+				$('#btnConfirmNo').off('click').on('click', function () {
+					$('#confirmModal').modal('hide');
+					$('#confirmModal').data('answered', 'NO');
+					submitQ_STAFFUpdate();
+				});
+
+				return;
+			}
+
+			userAnswer = $('#confirmModal').data('answered');
+			if (userAnswer === 'NO') {
+				formData += '&entry=NO';
+			}
+
+			$('#confirmModal').data('answered', null);
 
 			$('#loader').modal('show');
 
@@ -542,7 +585,13 @@ PURPOSE		: BWRBRREPORT
 					$('#loader').modal('hide');
 
 					if (response && response.toLowerCase().includes('success')) {
-						showResultModalDU('BRRS', response);
+						if (userAnswer === 'NO') {
+							document.getElementById('resultModalLabel2').innerText = 'Success';
+							document.getElementById('resultModalBody2').innerText = response;
+							showModalElement('resultModal2');
+						} else {
+							showResultModalDU('Success', response);
+						}
 					} else {
 						showResultModalDU('Information', response || 'No data updated.');
 					}
@@ -555,9 +604,177 @@ PURPOSE		: BWRBRREPORT
 			});
 		}
 
+		function regenerateProcedure() {
+			let rawDate = /*[[${todate}]]*/ 'fallback-string';
+			let cleanDate = rawDate.replace(/['"]/g, '');
+			let formattedDate = cleanDate;
+			let dateParts = cleanDate.split(/[\/\-]/);
+			if (dateParts.length === 3) {
+				formattedDate = dateParts[2] + '-' + dateParts[1] + '-' + dateParts[0];
+			}
+			let formData = 'type=RESUB&entry=NO&reportDate=' + formattedDate;
 
+			$('#loader').modal('show');
 
+			$.ajax({
+				url: '/BRRS/Reports/' + reportId + '/regenprocedure',
+				type: 'POST',
+				data: formData,
+				success: function (response) {
+					$('#loader').modal('hide');
+					if (response && response.toLowerCase().includes('success')) {
+						document.getElementById('resultModalLabel2').innerText = 'Success';
+						document.getElementById('resultModalBody2').innerText = response;
+						showModalElement('resultModal2');
+					} else {
+						showResultModalDU('Information', response || 'No data updated.');
+					}
+				},
+				error: function () {
+					$('#loader').modal('hide');
+					showResultModalDU('Error', 'Failed to process request. Please try again.');
+				}
+			});
+		}
 
+		function redirecttoarchlist() {
+			window.location.href = '/BRRS/Resubmission?rptcode=' + reportId;
+		}
+
+		function showModalElement(modalId) {
+			const el = document.getElementById(modalId);
+			if (!el) return;
+			if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+				new bootstrap.Modal(el).show();
+			} else {
+				$('#' + modalId).modal('show');
+			}
+		}
+
+		function showResultModalDU(title, message) {
+			document.getElementById('resultModalLabel1').innerText = title;
+			document.getElementById('resultModalBody1').innerText = message;
+			showModalElement('resultModal1');
+		}
+
+		function redirectBack() {
+			if (previousUrl) {
+				window.location.href = previousUrl;
+			} else {
+				window.history.back();
+			}
+		}
+
+		function startReport(button) {
+			const alertMsg = document.getElementById("alertMessage");
+
+			const filename = button.getAttribute('data-filename');
+			const fromdate = button.getAttribute('data-fromdate');
+			const todate = button.getAttribute('data-todate');
+			const currency = button.getAttribute('data-currency');
+			const dtltype = button.getAttribute('data-dtltype');
+			const type = button.getAttribute('data-type');
+			const version = button.getAttribute('data-version');
+
+			const sessionfilename = sessionStorage.getItem("filename");
+
+			if (sessionfilename === filename) {
+				alertMsg.innerHTML = 'Download request already processing...';
+				showAlert();
+				return;
+			}
+
+			alertMsg.innerHTML = 'Download request started...';
+			showAlert();
+
+			const downloadUrl = '/BRRS/Reports/startreport'
+				+ '?filename=' + encodeURIComponent(filename)
+				+ '&fromdate=' + encodeURIComponent(fromdate)
+				+ '&todate=' + encodeURIComponent(todate)
+				+ '&currency=' + encodeURIComponent(currency)
+				+ '&dtltype=' + encodeURIComponent(dtltype)
+				+ '&type=' + encodeURIComponent(type)
+				+ '&version=' + encodeURIComponent(version);
+
+			fetch(downloadUrl)
+				.then(res => res.text())
+				.then(jobId => {
+					alertMsg.innerHTML = 'Request received. Job ID: ' + jobId;
+					showAlert();
+
+					sessionStorage.setItem("jobId", jobId);
+					sessionStorage.setItem("filename", filename);
+
+					checkReport(jobId, button);
+				});
+		}
+
+		function checkReport(jobId, button) {
+			const alertMsg = document.getElementById("alertMessage");
+
+			fetch('/BRRS/Reports/checkreport?jobId=' + encodeURIComponent(jobId))
+				.then(res => res.text())
+				.then(status => {
+					if (status === "READY") {
+						alertMsg.innerHTML = 'Report ready! Downloading...';
+						showAlert();
+
+						const filename = sessionStorage.getItem("filename");
+						downloadDetailfile(jobId, filename, button);
+
+						sessionStorage.removeItem("jobId");
+						sessionStorage.removeItem("filename");
+					} else if (status === "PROCESSING") {
+						alertMsg.innerHTML = 'Report processing...';
+						showAlert();
+
+						setTimeout(() => checkReport(jobId, button), 4000);
+					} else if (status === "ERROR") {
+						alertMsg.innerHTML = 'No data available to download.';
+						showAlert();
+
+						sessionStorage.removeItem("jobId");
+						sessionStorage.removeItem("filename");
+					}
+				});
+		}
+
+		function downloadDetailfile(jobId, filename, button) {
+			$.ajax({
+				url: '/BRRS/Reports/downloaddetailExcel',
+				type: 'GET',
+				data: {
+					jobId: jobId,
+					filename: filename,
+					type: button.getAttribute('data-type'),
+					version: button.getAttribute('data-version'),
+					todate: button.getAttribute('data-todate')
+				},
+				xhrFields: {responseType: 'blob'},
+				success: function (data) {
+					if (data && data.size > 100) {
+						const blob = new Blob([data], {type: 'application/vnd.ms-excel'});
+						const url = window.URL.createObjectURL(blob);
+
+						const a = document.createElement('a');
+						a.href = url;
+						a.download = filename + ".xlsx";
+						document.body.appendChild(a);
+						a.click();
+
+						window.URL.revokeObjectURL(url);
+						document.body.removeChild(a);
+
+						showResultModal('BRRS', filename + '.xlsx downloaded successfully.');
+					} else {
+						showResultModal('Information', 'No data found to download.');
+					}
+				},
+				error: function () {
+					showResultModal('Error', 'Failed to download file. Please try again.');
+				}
+			});
+		}
 
 	</script>
 	<script>
@@ -617,9 +834,14 @@ PURPOSE		: BWRBRREPORT
 				"R23_SENIOR_MANAGEMENT_COMPENSATION", "R24_SENIOR_MANAGEMENT_COMPENSATION",
 				"R25_SENIOR_MANAGEMENT_COMPENSATION", "R26_SENIOR_MANAGEMENT_COMPENSATION",
 				"R27_SENIOR_MANAGEMENT_COMPENSATION", "R28_SENIOR_MANAGEMENT_COMPENSATION",
-				// 8C — Staff Loans labels (R33-R38)
+				// 8C — Staff Loans labels & mapped cells (R33-R38)
 				"R33_STAFF_LOANS", "R34_STAFF_LOANS", "R35_STAFF_LOANS",
 				"R36_STAFF_LOANS", "R37_STAFF_LOANS", "R38_STAFF_LOANS",
+				"R33_ORIGINAL_AMT", "R33_BALANCE_OUTSTANDING", "R33_NO_OF_ACS", "R33_INTEREST_RATE",
+				"R34_ORIGINAL_AMT", "R34_BALANCE_OUTSTANDING", "R34_NO_OF_ACS", "R34_INTEREST_RATE",
+				"R35_ORIGINAL_AMT", "R35_BALANCE_OUTSTANDING", "R35_NO_OF_ACS", "R35_INTEREST_RATE",
+				"R36_ORIGINAL_AMT", "R36_BALANCE_OUTSTANDING", "R36_NO_OF_ACS", "R36_INTEREST_RATE",
+				"R37_ORIGINAL_AMT", "R37_BALANCE_OUTSTANDING", "R37_NO_OF_ACS", "R37_INTEREST_RATE",
 				// Totals (auto-calculated)
 				"R15_LOCAL", "R15_EXPARIATES", "R15_TOTAL",
 				"R9_TOTAL", "R10_TOTAL", "R11_TOTAL", "R12_TOTAL",
@@ -709,17 +931,20 @@ PURPOSE		: BWRBRREPORT
 		}
 
 		// ---- R38 TOTAL (R33–R37) ----
+		function getCellNumericValue(selector) {
+			let el = $(selector);
+			if (!el.length) return 0;
+			let raw = el.is("input, textarea, select") ? el.val() : el.text();
+			return parseFloat((raw || "").replace(/,/g, "")) || 0;
+		}
+
 		function calculateR38Totals() {
 			let originalAmt = 0, balanceOutstanding = 0, noOfAc = 0;
 
 			for (let i = 33; i <= 37; i++) {
-				let oA = parseFloat($("#R" + i + "_ORIGINAL_AMT").val().replace(/,/g, "")) || 0;
-				let bO = parseFloat($("#R" + i + "_BALANCE_OUTSTANDING").val().replace(/,/g, "")) || 0;
-				let nOAc = parseFloat($("#R" + i + "_NO_OF_ACS").val().replace(/,/g, "")) || 0;
-
-				originalAmt += oA;
-				balanceOutstanding += bO;
-				noOfAc += nOAc;
+				originalAmt += getCellNumericValue("#R" + i + "_ORIGINAL_AMT");
+				balanceOutstanding += getCellNumericValue("#R" + i + "_BALANCE_OUTSTANDING");
+				noOfAc += getCellNumericValue("#R" + i + "_NO_OF_ACS");
 			}
 
 			$("#R38_ORIGINAL_AMT").val(originalAmt.toLocaleString('en-US'));
@@ -992,28 +1217,21 @@ PURPOSE		: BWRBRREPORT
 							Report Date: <span th:text="${#strings.replace(asondate, '/', '-')}">2025-07-04</span>
 						</span>
 
-						<!-- DETAILS button (hide when dtltype = 'detail') -->
+						<!-- DETAILS button (show on summary) -->
 						<button type="button" class="custom-tab-btn" id="custom-tab-btnDetails" onclick="showdetails()"
-							th:if="${dtltype ne 'detail'}">Details</button>
+							th:if="${displaymode == 'summary'}">Details</button>
 
-						<!-- SUMMARY button (show when dtltype = 'detail') -->
+						<!-- SUMMARY button (show on Details) -->
 						<button type="button" class="custom-tab-btn" id="custom-tab-btnSummary" onclick="showsummary()"
-							th:if="${dtltype eq 'detail'}">Summary</button>
+							th:if="${displaymode == 'Details'}">Summary</button>
 
 
 						<!-- Modify button -->
-						<button type="button"
-						        class="custom-tab-btn"
-						        onclick="showmodify(this);"
-						        title="Click to EDIT Records"
-						        th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? 'addedit' : ''"
-						        th:if="${(role == 'M' or role == 'MAN')
-						                and type != 'ARCHIVAL'
-						                and dtltype ne 'detail'
-						                and (isHighestVersion == 'YES' or version == null)}"
-						        id="addRecord">
-						    Modify
-						</button>
+						<button type="button" class="custom-tab-btn" onclick="showmodify(this);"
+							title="Click to EDIT Records"
+							th:classappend="${session.PERMISSIONS == 'W' and dtltype == 'report'} ? 'addedit' : ''"
+							th:if="${(role == 'M' or role == 'MAN') and type != 'ARCHIVAL' and displaymode == 'summary' and (isHighestVersion == 'YES' or version == null)}"
+							id="addRecord">Modify</button>
 
 
 						<!-- Cancel button (hidden initially) -->
@@ -1022,7 +1240,7 @@ PURPOSE		: BWRBRREPORT
 
 
 						<button type="button" class="custom-tab-btn" id="btn-format" onclick="downloadfile(this)"
-							th:if="${(displaymode == 'summary' or displaymode == 'detail' or displaymode == 'resub') and role != 'M'}"
+							th:if="${(displaymode == 'summary' or displaymode == 'resub' or displaymode == 'resubSummary') and role != 'M'}"
 							th:attr="data-reportid=${reportid},
 							           data-asondate=${asondate},
 							           data-fromdate=${fromdate},
@@ -1036,7 +1254,7 @@ PURPOSE		: BWRBRREPORT
 						</button>
 
 						<button type="button" class="custom-tab-btn" id="btn-email" onclick="downloadfile(this)"
-							th:if="${(displaymode == 'summary' or displaymode == 'detail' or displaymode == 'resub') and role != 'M'}"
+							th:if="${(displaymode == 'summary'or displaymode == 'resub' or displaymode == 'resubSummary') and role != 'M'}"
 							th:attr="data-reportid=${reportid},
 							    data-asondate=${asondate},
 							    data-fromdate=${fromdate},
@@ -1072,15 +1290,25 @@ PURPOSE		: BWRBRREPORT
 							</div>
 						</div>
 
+						<button th:if="${displaymode == 'Details' and role != 'M'}" type="button" class="custom-tab-btn"
+							id="btn-detail-download" onclick="startReport(this);" th:attr="
+						        data-fromdate=${fromdate},
+						        data-todate=${todate},
+						        data-type=${type},
+						        data-version=${version},
+						        data-filename='Q_STAFFDetail'">
+							<i class="fa fa-download"></i>
+						</button>
+
 					</div>
 
 				</div>
-				<p th:if="${displaymode == 'summary'and type != 'ARCHIVAL'}" style="text-align: left; font-weight: bold; 
+				<p th:if="${displaymode == 'summary' and type != 'ARCHIVAL' and type != 'RESUB'}" style="text-align: left; font-weight: bold; 
 						color: white;  font-size: 20px;  background-color: rgb(107, 122, 143); 
 						margin-top:10px; margin-bottom:10px;padding: 5px;">Summary View - Q STAFF</p>
 
 				<!-- Detail text -->
-				<p th:if="${displaymode == 'detail' and type != 'ARCHIVAL'}" style="text-align: left; font-weight: bold;
+				<p th:if="${(displaymode == 'Details' or displaymode == 'detail') and type != 'ARCHIVAL' and type != 'RESUB'}" style="text-align: left; font-weight: bold;
 					 color: white;  font-size: 20px;  background-color: rgb(107, 122, 143); 
 					 margin-top:10px; margin-bottom:10px;padding: 5px;">Detail View - Q STAFF</p>
 
@@ -1091,21 +1319,21 @@ PURPOSE		: BWRBRREPORT
 					Archival Summary View - Q STAFF
 				</p>
 
-				<p th:if="${type == 'ARCHIVAL' and displaymode == 'detail'}" style="text-align: left; font-weight: bold;
+				<p th:if="${type == 'ARCHIVAL' and (displaymode == 'Details' or displaymode == 'detail')}" style="text-align: left; font-weight: bold;
           color: white; font-size: 20px;
           background-color: rgb(107, 122, 143); 
           margin-top:10px; margin-bottom:10px; padding: 5px;">
 					Archival Detail View - Q STAFF
 				</p>
 
-				<p th:if="${type == 'RESUB' and displaymode == 'resubSummary'}" style="text-align: left; font-weight: bold; 
+				<p th:if="${type == 'RESUB' and (displaymode == 'resubSummary' or displaymode == 'summary')}" style="text-align: left; font-weight: bold; 
 						          color: white; font-size: 20px;
 						          background-color: rgb(107, 122, 143); 
 						          margin-top:10px; margin-bottom:10px; padding: 5px;">
 					Resubmission Summary View -Q STAFF
 				</p>
 
-				<p th:if="${type == 'RESUB' and displaymode == 'resubDetail'}" style="text-align: left; font-weight: bold;
+				<p th:if="${type == 'RESUB' and (displaymode == 'resubDetail' or displaymode == 'Details' or displaymode == 'detail')}" style="text-align: left; font-weight: bold;
 						          color: white; font-size: 20px;
 						          background-color: rgb(107, 122, 143); 
 						          margin-top:10px; margin-bottom:10px; padding: 5px;">
@@ -1113,7 +1341,7 @@ PURPOSE		: BWRBRREPORT
 				</p>
 
 				<div
-					th:if="${displaymode == 'summary' or displaymode == 'detail'or displaymode == 'resubSummary'or displaymode == 'resubDetail'}">
+					th:if="${displaymode == 'summary' or displaymode == 'resubSummary'}">
 
 
 					<div class="row">
@@ -1668,195 +1896,136 @@ PURPOSE		: BWRBRREPORT
 
 											<!-- R33 -->
 											<tr>
-												<td id="ROW33" style="font-weight: bold;">
-													<input class="display-input Show_input" type="text"
-														th:value="'Mortgage'" id="R33_STAFF_LOANS"
-														name="R33_STAFF_LOANS"
-														style="background-color: #FFFFFF; width: 100%; height: 33px; border: none; text-align: left;"
-														readonly />
+												<td id="ROW33" style="font-weight: bold;"
+													th:text="${report.R33_STAFF_LOANS != null ? report.R33_STAFF_LOANS : 'Mortgage'}">
 												</td>
-												<td id="ROW33" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R33_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R33_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}"
-														id="R33_ORIGINAL_AMT" name="R33_ORIGINAL_AMT"
-														style="background-color: #FFFFFF; width: 100%; height: 33px; border: none; text-align: right;"
-														readonly />
+												<td id="R33_ORIGINAL_AMT" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R33', ColumnId='C2'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R33_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R33_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW33" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R33_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R33_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R33_BALANCE_OUTSTANDING" name="R33_BALANCE_OUTSTANDING"
-														style="background-color: #FFFFFF; width: 100%; height: 33px; border: none; text-align: right;"
-														readonly />
+												<td id="R33_BALANCE_OUTSTANDING" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R33', ColumnId='C3'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R33_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R33_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW33" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R33_NO_OF_ACS != null ? #numbers.formatDecimal(report.R33_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R33_NO_OF_ACS" name="R33_NO_OF_ACS"
-														style="background-color: #FFFFFF; width: 100%; height: 33px; border: none; text-align: right;"
-														readonly />
+												<td id="R33_NO_OF_ACS" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R33', ColumnId='C4'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R33_NO_OF_ACS != null ? #numbers.formatDecimal(report.R33_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW33" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R33_INTEREST_RATE != null ? #numbers.formatDecimal(report.R33_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}"
-														id="R33_INTEREST_RATE" name="R33_INTEREST_RATE"
-														style="background-color: #FFFFFF; width: 100%; height: 33px; border: none; text-align: right;"
-														readonly />
+												<td id="R33_INTEREST_RATE" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R33', ColumnId='C5'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R33_INTEREST_RATE != null ? #numbers.formatDecimal(report.R33_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}">
 												</td>
 											</tr>
 
 											<!-- R34 -->
 											<tr>
-												<td id="ROW34" style="font-weight: bold;">
-													<input class="display-input Show_input" type="text" th:value="'Car'"
-														id="R34_STAFF_LOANS" name="R34_STAFF_LOANS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: left;"
-														readonly />
+												<td id="ROW34" style="font-weight: bold;"
+													th:text="${report.R34_STAFF_LOANS != null ? report.R34_STAFF_LOANS : 'Car'}">
 												</td>
-												<td id="ROW34" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R34_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R34_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}"
-														id="R34_ORIGINAL_AMT" name="R34_ORIGINAL_AMT"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R34_ORIGINAL_AMT" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R34', ColumnId='C2'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R34_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R34_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW34" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R34_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R34_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R34_BALANCE_OUTSTANDING" name="R34_BALANCE_OUTSTANDING"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R34_BALANCE_OUTSTANDING" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R34', ColumnId='C3'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R34_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R34_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW34" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R34_NO_OF_ACS != null ? #numbers.formatDecimal(report.R34_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R34_NO_OF_ACS" name="R34_NO_OF_ACS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R34_NO_OF_ACS" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R34', ColumnId='C4'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R34_NO_OF_ACS != null ? #numbers.formatDecimal(report.R34_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW34" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R34_INTEREST_RATE != null ? #numbers.formatDecimal(report.R34_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}"
-														id="R34_INTEREST_RATE" name="R34_INTEREST_RATE"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R34_INTEREST_RATE" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R34', ColumnId='C5'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R34_INTEREST_RATE != null ? #numbers.formatDecimal(report.R34_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}">
 												</td>
 											</tr>
 
 											<!-- R35 -->
 											<tr>
-												<td id="ROW35" style="font-weight: bold;">
-													<input class="display-input Show_input" type="text"
-														th:value="'Personal (Secured)'" id="R35_STAFF_LOANS"
-														name="R35_STAFF_LOANS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: left;"
-														readonly />
+												<td id="ROW35" style="font-weight: bold;"
+													th:text="${report.R35_STAFF_LOANS != null ? report.R35_STAFF_LOANS : 'Personal (Secured)'}">
 												</td>
-												<td id="ROW35" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R35_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R35_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}"
-														id="R35_ORIGINAL_AMT" name="R35_ORIGINAL_AMT"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R35_ORIGINAL_AMT" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R35', ColumnId='C2'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R35_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R35_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW35" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R35_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R35_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R35_BALANCE_OUTSTANDING" name="R35_BALANCE_OUTSTANDING"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R35_BALANCE_OUTSTANDING" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R35', ColumnId='C3'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R35_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R35_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW35" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R35_NO_OF_ACS != null ? #numbers.formatDecimal(report.R35_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R35_NO_OF_ACS" name="R35_NO_OF_ACS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R35_NO_OF_ACS" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R35', ColumnId='C4'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R35_NO_OF_ACS != null ? #numbers.formatDecimal(report.R35_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW35" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R35_INTEREST_RATE != null ? #numbers.formatDecimal(report.R35_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}"
-														id="R35_INTEREST_RATE" name="R35_INTEREST_RATE"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R35_INTEREST_RATE" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R35', ColumnId='C5'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R35_INTEREST_RATE != null ? #numbers.formatDecimal(report.R35_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}">
 												</td>
 											</tr>
 
 											<!-- R36 -->
 											<tr>
-												<td id="ROW36" style="font-weight: bold;">
-													<input class="display-input Show_input" type="text"
-														th:value="'Other Advances (Secured)'" id="R36_STAFF_LOANS"
-														name="R36_STAFF_LOANS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: left;"
-														readonly />
+												<td id="ROW36" style="font-weight: bold;"
+													th:text="${report.R36_STAFF_LOANS != null ? report.R36_STAFF_LOANS : 'Other Advances (Secured)'}">
 												</td>
-												<td id="ROW36" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R36_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R36_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}"
-														id="R36_ORIGINAL_AMT" name="R36_ORIGINAL_AMT"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R36_ORIGINAL_AMT" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R36', ColumnId='C2'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R36_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R36_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW36" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R36_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R36_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R36_BALANCE_OUTSTANDING" name="R36_BALANCE_OUTSTANDING"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R36_BALANCE_OUTSTANDING" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R36', ColumnId='C3'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R36_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R36_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW36" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R36_NO_OF_ACS != null ? #numbers.formatDecimal(report.R36_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R36_NO_OF_ACS" name="R36_NO_OF_ACS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R36_NO_OF_ACS" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R36', ColumnId='C4'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R36_NO_OF_ACS != null ? #numbers.formatDecimal(report.R36_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW36" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R36_INTEREST_RATE != null ? #numbers.formatDecimal(report.R36_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}"
-														id="R36_INTEREST_RATE" name="R36_INTEREST_RATE"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R36_INTEREST_RATE" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R36', ColumnId='C5'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R36_INTEREST_RATE != null ? #numbers.formatDecimal(report.R36_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}">
 												</td>
 											</tr>
 
 											<!-- R37 -->
 											<tr>
-												<td id="ROW37" style="font-weight: bold;">
-													<input class="display-input Show_input" type="text"
-														th:value="'Unsecured Staff Loans'" id="R37_STAFF_LOANS"
-														name="R37_STAFF_LOANS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: left;"
-														readonly />
+												<td id="ROW37" style="font-weight: bold;"
+													th:text="${report.R37_STAFF_LOANS != null ? report.R37_STAFF_LOANS : 'Unsecured Staff Loans'}">
 												</td>
-												<td id="ROW37" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R37_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R37_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}"
-														id="R37_ORIGINAL_AMT" name="R37_ORIGINAL_AMT"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R37_ORIGINAL_AMT" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R37', ColumnId='C2'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R37_ORIGINAL_AMT != null ? #numbers.formatDecimal(report.R37_ORIGINAL_AMT, 0, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW37" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R37_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R37_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R37_BALANCE_OUTSTANDING" name="R37_BALANCE_OUTSTANDING"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R37_BALANCE_OUTSTANDING" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R37', ColumnId='C3'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R37_BALANCE_OUTSTANDING != null ? #numbers.formatDecimal(report.R37_BALANCE_OUTSTANDING, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW37" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R37_NO_OF_ACS != null ? #numbers.formatDecimal(report.R37_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}"
-														id="R37_NO_OF_ACS" name="R37_NO_OF_ACS"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R37_NO_OF_ACS" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R37', ColumnId='C4'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R37_NO_OF_ACS != null ? #numbers.formatDecimal(report.R37_NO_OF_ACS, 1, 'COMMA', 0, 'POINT') : '0'}">
 												</td>
-												<td id="ROW37" style="font-weight: bold;padding-left: 20px;">
-													<input class="display-input Show_input" type="text"
-														th:value="${report.R37_INTEREST_RATE != null ? #numbers.formatDecimal(report.R37_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}"
-														id="R37_INTEREST_RATE" name="R37_INTEREST_RATE"
-														style="background-color: #FFFFFF; width: 100%; height: 28px; border: none; text-align: right;"
-														readonly />
+												<td id="R37_INTEREST_RATE" style="text-align: right; cursor: pointer;"
+													th:attr="RowId='R37', ColumnId='C5'"
+													onclick="showdetailsbyRowAndColumn(this)"
+													th:text="${report.R37_INTEREST_RATE != null ? #numbers.formatDecimal(report.R37_INTEREST_RATE, 1, 'COMMA', 2, 'POINT') : '0.00'}">
 												</td>
 											</tr>
 
@@ -1916,8 +2085,7 @@ PURPOSE		: BWRBRREPORT
 					</div>
 				</div>
 
-				<!-- ------------------- -->
-				<!-- <div th:if="${displaymode == 'Details'}">
+				<div th:if="${displaymode == 'Details'}">
 					<div class="row">
 						<div class="col-sm-12">
 							<div class="table-responsive" style="border-right: 1px solid #dee2e6;">
@@ -1925,15 +2093,15 @@ PURPOSE		: BWRBRREPORT
 									<thead class="thead-light">
 										<tr>
 											<th></th>
-											<th>S No</th>
-											<th>CUST ID</th>
-											<th>ACCT NUMBER</th>
-											<th>ACCT NAME</th>
-											<th style="text-align:right;">ACCT BALANCE</th>
-											<th style="text-align:right;">AVERAGE</th>
-											<th>REPORT LABEL</th>
-											<th>REPORT ADDL CRITERIA</th>
-											<th>REPORT DATE</th>
+											<th style="text-align:left;">S No</th>
+											<th style="text-align:left;">CUST ID</th>
+											<th style="text-align:left;">ACCT NUMBER</th>
+											<th style="text-align:left;">ACCT NAME</th>
+											<th style="text-align:right;">ACCT BALANCE IN PULA</th>
+											<th style="text-align:right;">SANCTION LIMIT</th>
+											<th style="text-align:left;">REPORT LABEL</th>
+											<th style="text-align:left;">REPORT ADDL CRITERIA1</th>
+											<th style="text-align:left;">REPORT_DATE</th>
 										</tr>
 
 									</thead>
@@ -1944,51 +2112,40 @@ PURPOSE		: BWRBRREPORT
 												<a data-toggle="tooltip" class="editrec"
 													title="Click to Edit this Record">
 													<i class="fas fa-edit" style="color: black; cursor:pointer;"
-														th:attr="data-acctNo=${report.acctNumber},
-														data-asondate=${#dates.format(report.REPORT_DATE, 'dd-MM-yyyy')},data-type=${type}"
-														onclick="openPL_SCHSDetail(this, 'edit')"></i>
-
+														th:attr="data-SNo=${report.sno},
+														data-asondate=${#dates.format(report.reportDate, 'dd-MM-yyyy')},
+														data-type=${type}"
+														onclick="openQSTAFFDetail(this, 'edit')"></i>
 												</a>
 											</td>
 
-
-											<td th:text="${srlno.index + 1}" style="text-align:left"></td>
-											<td th:text="${report.custId}" style="text-align:left"></td>
-											<td th:text="${report.acctNumber}" style="text-align:left"></td>
-											<td th:text="${report.acctName}" style="text-align:left"></td>
+											<td style="text-align:left;" th:text="${srlno.index + 1}"></td>
+											<td style="text-align:left;" th:text="${report.custId}"></td>
+											<td style="text-align:left;" th:text="${report.acctNumber}"></td>
+											<td style="text-align:left;" th:text="${report.acctName}"></td>
 											<td style="text-align:right;"
-												th:text="${#numbers.formatDecimal(report.acctBalanceInpula == null ? 0 : report.acctBalanceInpula, 1, 'COMMA', 0, 'POINT')}">
+												th:text="${#numbers.formatDecimal(report.acctBalanceInPula == null ? 0 : report.acctBalanceInPula, 1, 'COMMA', 0, 'POINT')}">
 											</td>
-											<td style="text-align:right" th:text="${report.average != null ?
-      #numbers.formatDecimal(report.average, 1, 'COMMA', 0, 'POINT') : '0'}">
+											<td style="text-align:right;"
+												th:text="${#numbers.formatDecimal(report.sanctionLimit == null ? 0 : report.sanctionLimit, 1, 'COMMA', 0, 'POINT')}">
 											</td>
-
-											<td th:text="${report.reportLabel}" style="text-align:left"></td>
-											<td th:text="${report.reportAddlCriteria1}" style="text-align:left"></td>
-											<td th:text="${#dates.format(report.REPORT_DATE, 'dd-MM-yyyy')}"
-												style="text-align:left"></td>
+											<td style="text-align:left;" th:text="${report.reportLabel}"></td>
+											<td style="text-align:left;" th:text="${report.reportAddlCriteria1}"></td>
+											<td style="text-align:left;"
+												th:text="${#dates.format(report.reportDate, 'dd-MM-yyyy')}"></td>
 										</tr>
 									</tbody>
 								</table>
 
 							</div>
-
-							<!-- Submit Button -->
-				<!-- <div style="text-align: center; margin-top: 15px; background-color: white;">
-								<button id="submitButton" type="button" class="custom-tab-btn Show_input"
-									onclick="updateform();" style="display: none;">
-									Submit
-								</button>
-							</div>
 						</div>
 					</div>
-				</div> -->
+				</div>
 
-				<!-- <div th:if="${formmode == 'edit'}" class="card">
-
+				<div th:if="${formmode == 'edit'}" class="card">
 
 					<div class="card-body">
-						<form th:object="${PL_SCHSData}" method="post" id="Q_STAFFDetailForm">
+						<form th:object="${Q_STAFFData}" method="post" id="Q_STAFFDetailForm">
 							<div class="row formline" style="margin-top:10px;">
 								<label class="col-sm-2">Customer ID</label>
 								<div class="col-sm-3">
@@ -2008,24 +2165,26 @@ PURPOSE		: BWRBRREPORT
 							<div class="row formline" style="margin-top:10px;">
 								<label class="col-sm-2">Account Name</label>
 								<div class="col-sm-3">
-									<input type="text" th:field="*{acctName}" class="form-control form-control-sm"
-										readonly />
+									<input type="text" th:field="*{acctName}" name="acctName"
+										class="form-control form-control-sm" readonly />
 								</div>
 
 								<div class="col-sm-1"></div>
 
 								<label class="col-sm-2">Acct Balance</label>
 								<div class="col-sm-3">
-									<input type="number" step="0.01" th:field="*{acctBalanceInpula}"
-										class="form-control form-control-sm" style="text-align:right;" />
+									<input type="number" step="0.01" th:field="*{acctBalanceInPula}"
+										name="acctBalanceInPula" class="form-control form-control-sm"
+										style="text-align:right; background-color: #ffef00 !important;" />
 								</div>
 							</div>
 
 							<div class="row formline" style="margin-top:10px;">
-								<label class="col-sm-2">Average</label>
+								<label class="col-sm-2">Sanction Limit</label>
 								<div class="col-sm-3">
-									<input type="number" step="0.01" th:field="*{average}"
-										class="form-control form-control-sm" style="text-align:right;" />
+									<input type="number" step="0.01" th:field="*{sanctionLimit}"
+										name="sanctionLimit" class="form-control form-control-sm"
+										style="text-align:right; background-color: #ffef00 !important;" />
 								</div>
 
 								<div class="col-sm-1"></div>
@@ -2048,11 +2207,16 @@ PURPOSE		: BWRBRREPORT
 
 								<label class="col-sm-2">Report Date</label>
 								<div class="col-sm-3">
-									<input type="date" name="reportDate" class="form-control form-control-sm" readonly
-										th:value="${#dates.format(PL_SCHSData.reportDate, 'yyyy-MM-dd')}" />
+									<input type="date" id="reportDate" name="reportDate" class="form-control form-control-sm" readonly
+										th:value="${Q_STAFFData?.reportDate != null ? #dates.format(Q_STAFFData.reportDate, 'yyyy-MM-dd') : ''}" />
 								</div>
 							</div>
 
+							<div class="col-sm-3">
+								<input type="hidden" th:field="*{sno}" class="form-control form-control-sm" readonly />
+								<input type="hidden" th:value="${type}" name="type" class="form-control form-control-sm"
+									readonly />
+							</div>
 
 							<div style="text-align:center; margin-top:20px;">
 								<button type="button" class="custom-tab-btn" th:if="${formmode == 'edit'}"
@@ -2060,7 +2224,7 @@ PURPOSE		: BWRBRREPORT
 							</div>
 						</form>
 					</div>
-				</div> -->
+				</div>
 			</div>
 		</div>
 
@@ -2094,6 +2258,58 @@ PURPOSE		: BWRBRREPORT
 						<!-- Your custom styled button -->
 						<button type="button" class="custom-tab-btn" onclick="closemodel()"
 							data-bs-dismiss="modal">OK</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- For Edit in Detail page -->
+		<div class="modal fade" id="resultModal1" tabindex="-1">
+			<div class="modal-dialog modal-dialog-centered">
+				<div class="modal-content">
+					<div class="menu-title-header">
+						<div class="modal-title " id="resultModalLabel1" style="text-align: center; color: white;">
+						</div>
+					</div>
+					<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+						<p id="resultModalBody1"></p>
+						<button type="button" class="custom-tab-btn" onclick="redirectBack()">OK</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="modal fade" id="confirmModal">
+			<div class="modal-dialog modal-dialog-centered">
+				<div class="modal-content">
+					<div class="menu-title-header">
+						<div class="modal-title" id="confirmModalLabel" style="text-align: center; color: white;">
+							Confirmation</div>
+					</div>
+					<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+						<p id="confirmModalBody">Would you like to make further modifications?</p>
+
+						<div style="display: flex; justify-content: center; gap: 15px; margin-top: 20px;">
+							<button type="button" id="btnConfirmYes" class="custom-tab-btn"
+								data-dismiss="modal">Modify</button>
+							<button type="button" id="btnConfirmNo" class="custom-tab-btn" data-dismiss="modal">
+								Regenerate</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="modal fade" id="resultModal2" tabindex="-1">
+			<div class="modal-dialog modal-dialog-centered">
+				<div class="modal-content">
+					<div class="menu-title-header">
+						<div class="modal-title " id="resultModalLabel2" style="text-align: center; color: white;">
+						</div>
+					</div>
+					<div class="modal-body" style="text-align: center; font-size: 1.1rem;">
+						<p id="resultModalBody2"></p>
+						<button type="button" class="custom-tab-btn" onclick="redirecttoarchlist()">OK</button>
 					</div>
 				</div>
 			</div>

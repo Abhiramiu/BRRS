@@ -1402,6 +1402,11 @@ public class RegulatoryReportServices {
 					currency, dtltype, pageable, Filter, type, version, req1, md);
 			break;
 
+		case "Q_STAFF":
+			repdetail = BRRS_Q_STAFF_report_service.getQ_STAFFcurrentDtl(reportId, fromdate, todate,
+					currency, dtltype, pageable, Filter, type, version, req1, md);
+			break;
+
 		case "M_IRB":
 			repdetail = brrs_m_irb_reportService.getM_IRBcurrentDtl(reportId, fromdate, todate, currency, dtltype,
 					pageable, Filter, type, version, req1, md);
@@ -4132,6 +4137,10 @@ public class RegulatoryReportServices {
 			fileData = BRRS_Q_SMME_Intrest_Income_ReportService.BRRS_Q_SMMEDetailExcel(filename, fromdate, todate,
 					currency, dtltype, type, version);
 
+		} else if (filename.equals("Q_STAFFDetail")) {
+			fileData = BRRS_Q_STAFF_report_service.BRRS_Q_STAFFDetailExcel(filename, fromdate, todate,
+					currency, dtltype, type, version);
+
 		} else if ("M_FASDetail".equals(filename)) {
 			fileData = BRRS_M_FAS_reportservice.BRRS_M_FASDetailExcel(filename, fromdate, todate, currency, dtltype,
 					type, version);
@@ -4624,6 +4633,11 @@ public class RegulatoryReportServices {
 						request.getParameter("formmode"), request.getParameter("type"));
 				break;
 
+			case "Q_STAFF":
+				modelAndView = BRRS_Q_STAFF_report_service.getViewOrEditPage(request.getParameter("SNO"),
+						request.getParameter("formmode"), request.getParameter("type"));
+				break;
+
 			case "M_PD":
 				modelAndView = BRRS_M_PD_ReportService.getViewOrEditPage(request.getParameter("acctNo"),
 						request.getParameter("formmode"));
@@ -4886,6 +4900,9 @@ public class RegulatoryReportServices {
 			case "Q_SMME":
 				response = BRRS_Q_SMME_Intrest_Income_ReportService.callregenprocedure(request);
 				break;
+			case "Q_STAFF":
+				response = BRRS_Q_STAFF_report_service.callregenprocedure(request);
+				break;
 			case "FORMAT_III":
 				response = BRRS_FORMAT_III_ReportService.callregenprocedure(request);
 				break;
@@ -5112,6 +5129,9 @@ public class RegulatoryReportServices {
 
 			case "Q_SMME":
 				response = BRRS_Q_SMME_Intrest_Income_ReportService.updateDetailEdit(request);
+				break;
+			case "Q_STAFF":
+				response = BRRS_Q_STAFF_report_service.updateDetailEdit(request);
 				break;
 			case "ADISB1":
 				response = BRRS_ADISB1_ReportService.updateDetailEdit(request);
