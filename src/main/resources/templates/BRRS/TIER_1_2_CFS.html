@@ -820,75 +820,75 @@ function cancelModify() {
 		}
 
 
- function fileuploads(btn) {
-     const asondate = btn.getAttribute("data-todate");
-     const type = btn.getAttribute("data-type");
+		function fileuploads(btn) {
+			const asondate = btn.getAttribute("data-todate");
+			const type = btn.getAttribute("data-type");
 
-     // Show loader
-     $('#loader').modal('show');
+			// Show loader
+			$('#loader').modal('show');
 
-     try {
-         // ✅ Step 1: Calculate totals
+			try {
+				// ✅ Step 1: Calculate totals
 
-         // ✅ Step 2: Remove commas from all text inputs
-         $("#fileupload input[type='text']").each(function () {
-             $(this).val($(this).val().replace(/,/g, ''));
-         });
+				// ✅ Step 2: Remove commas from all text inputs
+				$("#fileupload input[type='text']").each(function () {
+					$(this).val($(this).val().replace(/,/g, ''));
+				});
 
-         // ✅ Step 3: Validate form
-         if (!$("#fileupload").valid()) {
-             $('#loader').modal('hide');
-             return;
-         }
+				// ✅ Step 3: Validate form
+				if (!$("#fileupload").valid()) {
+					$('#loader').modal('hide');
+					return;
+				}
 
-         // ✅ Step 4: Build FormData
-         const formData = new FormData();
-         formData.append("asondate", asondate);
-         formData.append("type", type);
+				// ✅ Step 4: Build FormData
+				const formData = new FormData();
+				formData.append("asondate", asondate);
+				formData.append("type", type);
 
-         $('#fileupload').find(':input').each(function () {
-             const name = $(this).attr('name');
-             if (name) {
-                 formData.append(name, $(this).val());
-             }
-         });
+				$('#fileupload').find(':input').each(function () {
+					const name = $(this).attr('name');
+					if (name) {
+						formData.append(name, $(this).val());
+					}
+				});
 
-         // ✅ Step 5: AJAX submission
-         $.ajax({
-             url: './TIER_1_2_CFSupdateAll',
-             type: 'POST',
-             data: formData,
-             processData: false,
-             contentType: false,
-             dataType: 'text',
-             success: function () {
-                 $("#resultModalLabel").text("BRRS");
-                 $("#resultModalBody").text(" Updated Successfully.");
-                 $("#resultModal").modal("show");
-             },
-             error: function (jqXHR) {
-                 console.error("Error response:", jqXHR.responseText);
-                 $("#resultModalLabel").text("Error");
-                 $("#resultModalBody").text("Update failed. Check console for details.");
-                 $("#resultModal").modal("show");
-             },
-             complete: function () {
-                 $('#loader').modal('hide');
-             }
-         });
+				// ✅ Step 5: AJAX submission
+				$.ajax({
+					url: './TIER_1_2_CFSupdateAll',
+					type: 'POST',
+					data: formData,
+					processData: false,
+					contentType: false,
+					dataType: 'text',
+					success: function () {
+						$("#resultModalLabel").text("BRRS");
+						$("#resultModalBody").text(" Updated Successfully.");
+						$("#resultModal").modal("show");
+					},
+					error: function (jqXHR) {
+						console.error("Error response:", jqXHR.responseText);
+						$("#resultModalLabel").text("Error");
+						$("#resultModalBody").text("Update failed. Check console for details.");
+						$("#resultModal").modal("show");
+					},
+					complete: function () {
+						$('#loader').modal('hide');
+					}
+				});
 
-     } catch (error) {
-         console.error("Error in fileuploads function:", error);
-         $('#loader').modal('hide');
-         $("#resultModalLabel").text("Error");
-         $("#resultModalBody").text("Unexpected error occurred. Check console.");
-         $("#resultModal").modal("show");
-     }
- }
+			} catch (error) {
+				console.error("Error in fileuploads function:", error);
+				$('#loader').modal('hide');
+				$("#resultModalLabel").text("Error");
+				$("#resultModalBody").text("Unexpected error occurred. Check console.");
+				$("#resultModal").modal("show");
+			}
+		}
 	</script>
 
 	<script th:inline="javascript">
-       /*<![CDATA[*/
+		/*<![CDATA[*/
 		const reportId = /*[[${reportid}]]*/ null;
 		/*]]>*/
 	</script>
@@ -1115,7 +1115,8 @@ function cancelModify() {
         </button> -->
 
 						<!-- Download button - Summary -->
-						<button type="button" class="custom-tab-btn" th:if="${displaymode == 'summary' and role != 'M'}" th:attr="data-reportid=${reportid}, 
+						<button type="button" class="custom-tab-btn" th:if="${displaymode == 'summary' and role != 'M'}"
+							th:attr="data-reportid=${reportid}, 
                      data-asondate=${asondate}, 
                      data-fromdate=${fromdate}, 
                      data-todate=${todate}, 
@@ -1128,7 +1129,8 @@ function cancelModify() {
 						</button>
 
 						<!-- Download button - Details -->
-						<button type="button" class="custom-tab-btn" th:if="${displaymode == 'Details' and role != 'M'}" th:attr="data-reportid=${reportid}, 
+						<button type="button" class="custom-tab-btn" th:if="${displaymode == 'Details' and role != 'M'}"
+							th:attr="data-reportid=${reportid}, 
                      data-asondate=${asondate}, 
                      data-fromdate=${fromdate}, 
                      data-todate=${todate}, 
@@ -1181,8 +1183,7 @@ function cancelModify() {
 											<td style="text-align:left;">1) Paid-up Capital :</td>
 											<td id="R10_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R10_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
-												style="text-align: right;vertical-align:bottom; width: 200px;"
-											>
+												style="text-align: right;vertical-align:bottom; width: 200px;">
 											</td>
 											<td id="R10_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R10_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
@@ -1196,14 +1197,12 @@ function cancelModify() {
 												in Subsidiaries</td>
 											<td id="R11_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R11_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
-												style="text-align: right;vertical-align:bottom; width: 200px;"
-												>
+												style="text-align: right;vertical-align:bottom; width: 200px;">
 											</td>
 											<td id="R11_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R11_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R11', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R11', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R12 -->
@@ -1213,14 +1212,12 @@ function cancelModify() {
 											<td id="R12_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R12_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R12', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R12', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R12_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R12_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R12', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R12', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R13 -->
@@ -1230,8 +1227,7 @@ function cancelModify() {
 											<td id="R13_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R13_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R13', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R13', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R13_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R13_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
@@ -1257,14 +1253,12 @@ function cancelModify() {
 											<td id="R16_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R16_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R16', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R16', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R16_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R16_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R16', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R16', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R17 -->
@@ -1273,14 +1267,12 @@ function cancelModify() {
 											<td id="R17_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R17_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R17', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R17', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R17_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R17_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R17', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R17', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R18 -->
@@ -1289,14 +1281,12 @@ function cancelModify() {
 											<td id="R18_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R18_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R18', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R18', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R18_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R18_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R18', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R18', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R19 -->
@@ -1306,14 +1296,12 @@ function cancelModify() {
 											<td id="R19_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R19_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R19', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R19', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R19_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R19_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R19', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R19', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R20 -->
@@ -1322,8 +1310,7 @@ function cancelModify() {
 											<td id="R20_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R20_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R20', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R20', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R20_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R20_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
@@ -1360,14 +1347,12 @@ function cancelModify() {
 											<td id="R26_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R26_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R26', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R26', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R26_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R26_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R26', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R26', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R27 -->
@@ -1376,14 +1361,12 @@ function cancelModify() {
 											<td id="R27_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R27_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R27', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R27', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R27_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R27_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R27', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R27', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R28 -->
@@ -1393,14 +1376,12 @@ function cancelModify() {
 											<td id="R28_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R28_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R28', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R28', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R28_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R28_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R28', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R28', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R29 -->
@@ -1410,14 +1391,12 @@ function cancelModify() {
 											<td id="R29_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R29_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R29', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R29', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R29_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R29_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R29', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R29', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R30 -->
@@ -1427,14 +1406,12 @@ function cancelModify() {
 											<td id="R30_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R30_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R30', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R30', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R30_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R30_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R30', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R30', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R31 -->
@@ -1444,14 +1421,12 @@ function cancelModify() {
 											<td id="R31_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R31_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R31', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R31', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R31_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R31_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R31', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R31', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R32 -->
@@ -1460,14 +1435,12 @@ function cancelModify() {
 											<td id="R32_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R32_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R32', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R32', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R32_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R32_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R32', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R32', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R33 -->
@@ -1476,14 +1449,12 @@ function cancelModify() {
 											<td id="R33_VALUE_IN_I_COLUMN"
 												th:text="${#numbers.formatDecimal(reportsummary.R33_VALUE_IN_I_COLUMN,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R33', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R33', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R33_BWP_AMOUNT"
 												th:text="${#numbers.formatDecimal(reportsummary.R33_BWP_AMOUNT,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R33', reportAddlCriteria1='C3'"
-												>
+												th:attr="reportLable='R33', reportAddlCriteria1='C3'">
 											</td>
 										</tr>
 										<!-- R35 -->
@@ -1558,7 +1529,7 @@ function cancelModify() {
 												PERCENTAGE OF CAPITAL FUND TO RISK WEIGHTED ASSETS
 											</td>
 											<td id="R46_PERCENTAGE_CF_TO_RWA"
-												th:text="${#numbers.formatDecimal(reportsummary.R46_PERCENTAGE_CF_TO_RWA,1,'COMMA',0,'POINT')} + '%'"
+												th:text="${#numbers.formatDecimal(reportsummary.R46_PERCENTAGE_CF_TO_RWA,1,'COMMA',2,'POINT')} + '%'"
 												style="text-align: right;vertical-align:bottom; width: 200px;background-color: rgb(107, 122, 143);color: white;"
 												th:attr="reportLable='R46', reportAddlCriteria1='C2'">
 											</td>
@@ -1571,7 +1542,7 @@ function cancelModify() {
 												Tier-I
 											</td>
 											<td id="R47_PERCENTAGE_TIER1"
-												th:text="${#numbers.formatDecimal(reportsummary.R47_PERCENTAGE_TIER1,1,'COMMA',0,'POINT')} + '%'"
+												th:text="${#numbers.formatDecimal(reportsummary.R47_PERCENTAGE_TIER1,1,'COMMA',2,'POINT')} + '%'"
 												style="text-align: right;vertical-align:bottom;font-weight:bold; width: 200px;background-color: rgb(107, 122, 143);color: white;"
 												th:attr="reportLable='R47', reportAddlCriteria1='C2'">
 											</td>
@@ -1584,7 +1555,7 @@ function cancelModify() {
 												Tier-II
 											</td>
 											<td id="R48_PERCENTAGE_TIER2"
-												th:text="${#numbers.formatDecimal(reportsummary.R48_PERCENTAGE_TIER2,1,'COMMA',0,'POINT')} + '%'"
+												th:text="${#numbers.formatDecimal(reportsummary.R48_PERCENTAGE_TIER2,1,'COMMA',2,'POINT')} + '%'"
 												style="text-align: right;vertical-align:bottom;font-weight:bold; width: 200px;background-color: rgb(107, 122, 143);color: white;"
 												th:attr="reportLable='R48', reportAddlCriteria1='C2'">
 											</td>
@@ -1620,8 +1591,7 @@ function cancelModify() {
 											<td id="R52_DOMESTIC_RISK_ASSETS"
 												th:text="${#numbers.formatDecimal(reportsummary.R52_DOMESTIC_RISK_ASSETS,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R52', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R52', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R52_FOREIGN_RISK_ASSETS"
 												th:text="${#numbers.formatDecimal(reportsummary.R52_FOREIGN_RISK_ASSETS,1,'COMMA',0,'POINT')}"
@@ -1641,8 +1611,7 @@ function cancelModify() {
 											<td id="R53_DOMESTIC_RISK_ASSETS"
 												th:text="${#numbers.formatDecimal(reportsummary.R53_DOMESTIC_RISK_ASSETS,1,'COMMA',0,'POINT')}"
 												style="text-align: right;vertical-align:bottom; width: 200px;"
-												th:attr="reportLable='R53', reportAddlCriteria1='C2'"
-												>
+												th:attr="reportLable='R53', reportAddlCriteria1='C2'">
 											</td>
 											<td id="R53_FOREIGN_RISK_ASSETS"
 												th:text="${#numbers.formatDecimal(reportsummary.R53_FOREIGN_RISK_ASSETS,1,'COMMA',0,'POINT')}"
@@ -1722,7 +1691,8 @@ function cancelModify() {
 							<tbody style="font-family: Arial;">
 								<tr th:each="report, srlno : ${reportdetails}">
 									<td>
-										<a data-toggle="tooltip" class="editrec" title="Click to Edit this Record" th:if="${role == 'M' or role == 'MAN'}">
+										<a data-toggle="tooltip" class="editrec" title="Click to Edit this Record"
+											th:if="${role == 'M' or role == 'MAN'}">
 											<i class="fas fa-edit" style="color: black; cursor:pointer;" th:attr="data-acctNo=${report.acctNumber},
                       data-asondate=${#dates.format(report.reportDate, 'dd-MM-yyyy')},data-type=${type}"
 												onclick="openDetail(this, 'edit')"></i>
