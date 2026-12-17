@@ -17,7 +17,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
+import org.apache.poi.ss.usermodel.CellType;
 import javax.servlet.http.HttpServletRequest;
 import javax.transaction.Transactional;
 
@@ -110,7 +110,10 @@ public class BRRS_FORMAT_II_ReportService {
 		}
 	}
 
-	/** R13_PRODUCT, R13_AMT, R13_AMT_SUB_ADD, ... for every row (with trailing ", "). */
+	/**
+	 * R13_PRODUCT, R13_AMT, R13_AMT_SUB_ADD, ... for every row (with trailing ",
+	 * ").
+	 */
 	private String summaryColumns() {
 		StringBuilder sb = new StringBuilder();
 		for (int r = FIRST_ROW; r <= LAST_ROW; r++) {
@@ -199,8 +202,8 @@ public class BRRS_FORMAT_II_ReportService {
 	}
 
 	// ─── Current detail by label and criteria ──────────────────────────────────
-	public List<FORMAT_II_Detail_Entity> getdetailDataByRowIdAndColumnId(String reportLabel,
-			String reportAddlCriteria1, Date reportDate) {
+	public List<FORMAT_II_Detail_Entity> getdetailDataByRowIdAndColumnId(String reportLabel, String reportAddlCriteria1,
+			Date reportDate) {
 		return jdbcTemplate.query(
 				"SELECT * FROM BRRS_FORMAT_II_DETAILTABLE WHERE REPORT_LABEL = ? AND REPORT_ADDL_CRITERIA_1 = ? AND TRUNC(REPORT_DATE) = TRUNC(?)",
 				new Object[] { reportLabel, reportAddlCriteria1, reportDate }, new FORMAT_II_Detail_RowMapper());
@@ -396,8 +399,7 @@ public class BRRS_FORMAT_II_ReportService {
 				mv.addObject("reportmaster12", detailList);
 
 				BigDecimal verDecimal = toBigDecimal(version);
-				mv.addObject("allowdetail",
-						verDecimal != null ? getishighestversion(parsedDate, verDecimal) : "NO");
+				mv.addObject("allowdetail", verDecimal != null ? getishighestversion(parsedDate, verDecimal) : "NO");
 
 				System.out.println(type + " DETAIL COUNT: " + detailList.size());
 			}
@@ -407,8 +409,7 @@ public class BRRS_FORMAT_II_ReportService {
 				List<FORMAT_II_Detail_Entity> currentDetailList;
 
 				if (reportLabel != null && reportAddlCriteria1 != null) {
-					currentDetailList = getdetailDataByRowIdAndColumnId(reportLabel, reportAddlCriteria1,
-							parsedDate);
+					currentDetailList = getdetailDataByRowIdAndColumnId(reportLabel, reportAddlCriteria1, parsedDate);
 				} else {
 					currentDetailList = getDetaildatabydateList(parsedDate);
 				}
@@ -424,8 +425,7 @@ public class BRRS_FORMAT_II_ReportService {
 			mv.addObject("errorMessage", e.getMessage());
 		}
 
-		String formattedDdmmyyyy = parsedDate != null ? new SimpleDateFormat("dd/MM/yyyy").format(parsedDate)
-				: todate;
+		String formattedDdmmyyyy = parsedDate != null ? new SimpleDateFormat("dd/MM/yyyy").format(parsedDate) : todate;
 
 		mv.setViewName("BRRS/FORMAT_II");
 		mv.addObject("displaymode", "Details");
@@ -493,7 +493,7 @@ public class BRRS_FORMAT_II_ReportService {
 	// Update summary (manual fields: R21_AMT and R25_AMT_SUB_DEL)
 	// =========================================================
 	private static final String F2_LIVE_TABLE = "BRRS_FORMAT_II_SUMMARYTABLE";
-	private static final String F2_MOD_TABLE  = "BRRS_FORMAT_II_MOD_SUMMARYTABLE";
+	private static final String F2_MOD_TABLE = "BRRS_FORMAT_II_MOD_SUMMARYTABLE";
 
 	@Transactional
 	public ResponseEntity<?> updateReport(FORMAT_II_Summary_Entity updatedEntity) {
@@ -617,8 +617,8 @@ public class BRRS_FORMAT_II_ReportService {
 				if (isResub) {
 					if (isResubNoEntry) {
 						// REGENERATE: do NOT overwrite the old version in archival summary.
-						jdbcTemplate.update("DELETE FROM BRRS_FORMAT_II_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
-								sqlDate);
+						jdbcTemplate.update(
+								"DELETE FROM BRRS_FORMAT_II_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
 
 						String columnsPart = summaryColumns();
 
@@ -686,7 +686,8 @@ public class BRRS_FORMAT_II_ReportService {
 		}
 	}
 
-	// Saves into BRRS_FORMAT_II_MOD_SUMMARYTABLE (insert if no row for the date, else update)
+	// Saves into BRRS_FORMAT_II_MOD_SUMMARYTABLE (insert if no row for the date,
+	// else update)
 	public void saveModSummaryEntity(FORMAT_II_Summary_Entity e) {
 		java.sql.Date sqlDate = new java.sql.Date(e.getReport_date().getTime());
 
@@ -695,11 +696,13 @@ public class BRRS_FORMAT_II_ReportService {
 				sqlDate);
 
 		if (count != null && count > 0) {
-			jdbcTemplate.update("UPDATE " + F2_MOD_TABLE + " SET R21_AMT=?, R25_AMT_SUB_DEL=?, REPORT_VERSION=?, "
-					+ "REPORT_FREQUENCY=?, REPORT_CODE=?, REPORT_DESC=?, ENTITY_FLG=?, MODIFY_FLG=?, DEL_FLG=? "
-					+ "WHERE TRUNC(REPORT_DATE)=TRUNC(?)", e.getR21_amt(), e.getR25_amt_sub_del(),
-					e.getReport_version(), e.getReport_frequency(), e.getReport_code(), e.getReport_desc(),
-					e.getEntity_flg(), e.getModify_flg(), e.getDel_flg(), sqlDate);
+			jdbcTemplate.update(
+					"UPDATE " + F2_MOD_TABLE + " SET R21_AMT=?, R25_AMT_SUB_DEL=?, REPORT_VERSION=?, "
+							+ "REPORT_FREQUENCY=?, REPORT_CODE=?, REPORT_DESC=?, ENTITY_FLG=?, MODIFY_FLG=?, DEL_FLG=? "
+							+ "WHERE TRUNC(REPORT_DATE)=TRUNC(?)",
+					e.getR21_amt(), e.getR25_amt_sub_del(), e.getReport_version(), e.getReport_frequency(),
+					e.getReport_code(), e.getReport_desc(), e.getEntity_flg(), e.getModify_flg(), e.getDel_flg(),
+					sqlDate);
 		} else {
 			jdbcTemplate.update("INSERT INTO " + F2_MOD_TABLE + " (REPORT_DATE, R21_AMT, R25_AMT_SUB_DEL, "
 					+ "REPORT_VERSION, REPORT_FREQUENCY, REPORT_CODE, REPORT_DESC, ENTITY_FLG, MODIFY_FLG, DEL_FLG) "
@@ -733,6 +736,7 @@ public class BRRS_FORMAT_II_ReportService {
 
 		System.out.println("FORMAT_II Checker Approved Successfully");
 	}
+
 	// =========================================================
 	// View / edit detail page
 	// =========================================================
@@ -762,7 +766,8 @@ public class BRRS_FORMAT_II_ReportService {
 		}
 		String effectiveAcct = (reqAcctNo != null && !reqAcctNo.trim().isEmpty()) ? reqAcctNo : acctNo;
 
-		System.out.println("getViewOrEditPage: acctNo=" + effectiveAcct + ", reportDate=" + reportDate + ", type=" + type);
+		System.out.println(
+				"getViewOrEditPage: acctNo=" + effectiveAcct + ", reportDate=" + reportDate + ", type=" + type);
 
 		FORMAT_II_Detail_Entity entity = null;
 
@@ -1023,16 +1028,15 @@ public class BRRS_FORMAT_II_ReportService {
 				return;
 			}
 
-			int rowsDeleted = jdbcTemplate.update(
-					"DELETE FROM BRRS_FORMAT_II_DETAILTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+			int rowsDeleted = jdbcTemplate
+					.update("DELETE FROM BRRS_FORMAT_II_DETAILTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
 			System.out.println("Detail rows deleted before transfer: " + rowsDeleted);
 
 			String colsJoined = String.join(", ", commonCols);
 			String insertSql;
 			if (liveCols.contains("SNO")) {
 				insertSql = "INSERT INTO BRRS_FORMAT_II_DETAILTABLE (SNO, " + colsJoined + ") SELECT ROWNUM AS SNO, "
-						+ colsJoined
-						+ " FROM BRRS_FORMAT_II_ARCHIVALTABLE_DETAIL WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+						+ colsJoined + " FROM BRRS_FORMAT_II_ARCHIVALTABLE_DETAIL WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
 			} else {
 				insertSql = "INSERT INTO BRRS_FORMAT_II_DETAILTABLE (" + colsJoined + ") SELECT " + colsJoined
 						+ " FROM BRRS_FORMAT_II_ARCHIVALTABLE_DETAIL WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
@@ -1070,7 +1074,8 @@ public class BRRS_FORMAT_II_ReportService {
 						Integer.class, sqlDate);
 
 				if (liveSumCount == null || liveSumCount == 0) {
-					// Live summary empty (e.g. triggered from Details view) -> restore from latest archival
+					// Live summary empty (e.g. triggered from Details view) -> restore from latest
+					// archival
 					Integer currentMaxVersion = jdbcTemplate.queryForObject(
 							"SELECT NVL(MAX(REPORT_VERSION), 0) FROM BRRS_FORMAT_II_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
 							Integer.class, sqlDate);
@@ -1085,7 +1090,8 @@ public class BRRS_FORMAT_II_ReportService {
 						System.out.println("Archival summary restored to live summary: " + sumCopied);
 					}
 				} else {
-					System.out.println("Live summary already contains modified staged values; preserving for procedure.");
+					System.out
+							.println("Live summary already contains modified staged values; preserving for procedure.");
 				}
 				jdbcTemplate.update(
 						"UPDATE BRRS_FORMAT_II_SUMMARYTABLE SET REPORT_DATE = TRUNC(REPORT_DATE) WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
@@ -1101,8 +1107,8 @@ public class BRRS_FORMAT_II_ReportService {
 			// Post-execution archival handling
 			if (isResubNoEntry) {
 				// Delete detail records from live table
-				int rowsDeletedAfter = jdbcTemplate.update(
-						"DELETE FROM BRRS_FORMAT_II_DETAILTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+				int rowsDeletedAfter = jdbcTemplate
+						.update("DELETE FROM BRRS_FORMAT_II_DETAILTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
 				System.out.println("Live detail records deleted after procedure: " + rowsDeletedAfter);
 
 				// Next version number
@@ -1122,8 +1128,8 @@ public class BRRS_FORMAT_II_ReportService {
 				System.out.println("Summary rows archived: " + rowsArchived);
 
 				// Delete temporary live summary records
-				int rowsDeletedSum = jdbcTemplate.update(
-						"DELETE FROM BRRS_FORMAT_II_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
+				int rowsDeletedSum = jdbcTemplate
+						.update("DELETE FROM BRRS_FORMAT_II_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)", sqlDate);
 				System.out.println("Live summary rows deleted after archiving: " + rowsDeletedSum);
 			}
 		} catch (Exception e) {
@@ -1204,8 +1210,8 @@ public class BRRS_FORMAT_II_ReportService {
 					row.createCell(2).setCellValue(item.getAcctName());
 
 					Cell balanceCell = row.createCell(3);
-					balanceCell.setCellValue(item.getAcctBalanceInpula() != null
-							? item.getAcctBalanceInpula().doubleValue() : 0);
+					balanceCell.setCellValue(
+							item.getAcctBalanceInpula() != null ? item.getAcctBalanceInpula().doubleValue() : 0);
 					balanceCell.setCellStyle(balanceStyle);
 
 					Cell avgCell = row.createCell(4);
@@ -1214,8 +1220,10 @@ public class BRRS_FORMAT_II_ReportService {
 
 					row.createCell(5).setCellValue(item.getReportLabel());
 					row.createCell(6).setCellValue(item.getReportAddlCriteria_1());
-					row.createCell(7).setCellValue(item.getReportDate() != null
-							? new SimpleDateFormat("dd-MM-yyyy").format(item.getReportDate()) : "");
+					row.createCell(7)
+							.setCellValue(item.getReportDate() != null
+									? new SimpleDateFormat("dd-MM-yyyy").format(item.getReportDate())
+									: "");
 
 					for (int j = 0; j < 8; j++) {
 						if (j != 3 && j != 4) {
@@ -1250,16 +1258,15 @@ public class BRRS_FORMAT_II_ReportService {
 	// =========================================================
 	// Summary Excel download
 	// =========================================================
-	public byte[] getFORMAT_IIExcel(String filename, String reportId, String fromdate, String todate,
-			String currency, String dtltype, String type, BigDecimal version) throws Exception {
+	public byte[] getFORMAT_IIExcel(String filename, String reportId, String fromdate, String todate, String currency,
+			String dtltype, String type, BigDecimal version) throws Exception {
 		logger.info("Service: Starting Excel generation process in memory. FORMAT_II");
 
 		// ARCHIVAL / RESUB check (resub versions live in the archival summary table)
 		if (("ARCHIVAL".equalsIgnoreCase(type) || "RESUB".equalsIgnoreCase(type)) && version != null
 				&& version.compareTo(BigDecimal.ZERO) >= 0) {
 			logger.info("Service: Generating {} report for version {}", type, version);
-			return getExcelFORMAT_IIARCHIVAL(filename, reportId, fromdate, todate, currency, dtltype, type,
-					version);
+			return getExcelFORMAT_IIARCHIVAL(filename, reportId, fromdate, todate, currency, dtltype, type, version);
 		}
 
 		List<FORMAT_II_Summary_Entity> dataList = getDataByDate(dateformat.parse(todate));
@@ -1279,8 +1286,7 @@ public class BRRS_FORMAT_II_ReportService {
 
 		logger.info("Service: Starting Excel generation process in memory (archival).");
 
-		List<FORMAT_II_Archival_Summary_Entity> dataList = getDataByDateListArchival(dateformat.parse(todate),
-				version);
+		List<FORMAT_II_Archival_Summary_Entity> dataList = getDataByDateListArchival(dateformat.parse(todate), version);
 
 		if (dataList.isEmpty()) {
 			logger.warn("Service: No data found for FORMAT_II archival report. Returning empty result.");
@@ -1345,14 +1351,28 @@ public class BRRS_FORMAT_II_ReportService {
 			// --- End of Style Definitions ---
 
 			// Rows 13..28 -> Excel columns E..H (amt, amt_sub_add, amt_sub_del, amt_total)
+			// Cells that already contain a formula in the template are skipped,
+			// so Excel keeps calculating them itself.
 			for (int r = FIRST_ROW; r <= LAST_ROW; r++) {
 				Row row = sheet.getRow(r - 1);
 				if (row == null) {
 					row = sheet.createRow(r - 1);
 				}
 				for (int c = 0; c < AMT_FIELDS.length; c++) {
+
+					Cell cell = row.getCell(4 + c);
+
+					// Template cell has a formula -> do not overwrite it
+					if (cell != null && cell.getCellTypeEnum() == CellType.FORMULA) {
+						continue;
+					}
+
 					BigDecimal v = getAmt(record, r, AMT_FIELDS[c]);
-					Cell cell = row.createCell(4 + c);
+
+					if (cell == null) {
+						cell = row.createCell(4 + c);
+					}
+
 					if (v != null) {
 						cell.setCellValue(v.doubleValue());
 						cell.setCellStyle(numberStyle);
@@ -1392,7 +1412,6 @@ public class BRRS_FORMAT_II_ReportService {
 			return out.toByteArray();
 		}
 	}
-
 	// =========================================================
 	// RowMappers
 	// =========================================================
@@ -1486,22 +1505,38 @@ public class BRRS_FORMAT_II_ReportService {
 
 	public static class FORMAT_II_Summary_Entity {
 
-		private String r13_product; private BigDecimal r13_amt, r13_amt_sub_add, r13_amt_sub_del, r13_amt_total;
-		private String r14_product; private BigDecimal r14_amt, r14_amt_sub_add, r14_amt_sub_del, r14_amt_total;
-		private String r15_product; private BigDecimal r15_amt, r15_amt_sub_add, r15_amt_sub_del, r15_amt_total;
-		private String r16_product; private BigDecimal r16_amt, r16_amt_sub_add, r16_amt_sub_del, r16_amt_total;
-		private String r17_product; private BigDecimal r17_amt, r17_amt_sub_add, r17_amt_sub_del, r17_amt_total;
-		private String r18_product; private BigDecimal r18_amt, r18_amt_sub_add, r18_amt_sub_del, r18_amt_total;
-		private String r19_product; private BigDecimal r19_amt, r19_amt_sub_add, r19_amt_sub_del, r19_amt_total;
-		private String r20_product; private BigDecimal r20_amt, r20_amt_sub_add, r20_amt_sub_del, r20_amt_total;
-		private String r21_product; private BigDecimal r21_amt, r21_amt_sub_add, r21_amt_sub_del, r21_amt_total;
-		private String r22_product; private BigDecimal r22_amt, r22_amt_sub_add, r22_amt_sub_del, r22_amt_total;
-		private String r23_product; private BigDecimal r23_amt, r23_amt_sub_add, r23_amt_sub_del, r23_amt_total;
-		private String r24_product; private BigDecimal r24_amt, r24_amt_sub_add, r24_amt_sub_del, r24_amt_total;
-		private String r25_product; private BigDecimal r25_amt, r25_amt_sub_add, r25_amt_sub_del, r25_amt_total;
-		private String r26_product; private BigDecimal r26_amt, r26_amt_sub_add, r26_amt_sub_del, r26_amt_total;
-		private String r27_product; private BigDecimal r27_amt, r27_amt_sub_add, r27_amt_sub_del, r27_amt_total;
-		private String r28_product; private BigDecimal r28_amt, r28_amt_sub_add, r28_amt_sub_del, r28_amt_total;
+		private String r13_product;
+		private BigDecimal r13_amt, r13_amt_sub_add, r13_amt_sub_del, r13_amt_total;
+		private String r14_product;
+		private BigDecimal r14_amt, r14_amt_sub_add, r14_amt_sub_del, r14_amt_total;
+		private String r15_product;
+		private BigDecimal r15_amt, r15_amt_sub_add, r15_amt_sub_del, r15_amt_total;
+		private String r16_product;
+		private BigDecimal r16_amt, r16_amt_sub_add, r16_amt_sub_del, r16_amt_total;
+		private String r17_product;
+		private BigDecimal r17_amt, r17_amt_sub_add, r17_amt_sub_del, r17_amt_total;
+		private String r18_product;
+		private BigDecimal r18_amt, r18_amt_sub_add, r18_amt_sub_del, r18_amt_total;
+		private String r19_product;
+		private BigDecimal r19_amt, r19_amt_sub_add, r19_amt_sub_del, r19_amt_total;
+		private String r20_product;
+		private BigDecimal r20_amt, r20_amt_sub_add, r20_amt_sub_del, r20_amt_total;
+		private String r21_product;
+		private BigDecimal r21_amt, r21_amt_sub_add, r21_amt_sub_del, r21_amt_total;
+		private String r22_product;
+		private BigDecimal r22_amt, r22_amt_sub_add, r22_amt_sub_del, r22_amt_total;
+		private String r23_product;
+		private BigDecimal r23_amt, r23_amt_sub_add, r23_amt_sub_del, r23_amt_total;
+		private String r24_product;
+		private BigDecimal r24_amt, r24_amt_sub_add, r24_amt_sub_del, r24_amt_total;
+		private String r25_product;
+		private BigDecimal r25_amt, r25_amt_sub_add, r25_amt_sub_del, r25_amt_total;
+		private String r26_product;
+		private BigDecimal r26_amt, r26_amt_sub_add, r26_amt_sub_del, r26_amt_total;
+		private String r27_product;
+		private BigDecimal r27_amt, r27_amt_sub_add, r27_amt_sub_del, r27_amt_total;
+		private String r28_product;
+		private BigDecimal r28_amt, r28_amt_sub_add, r28_amt_sub_del, r28_amt_total;
 
 		private Date report_date;
 		private BigDecimal report_version;
@@ -1513,199 +1548,725 @@ public class BRRS_FORMAT_II_ReportService {
 		private String del_flg;
 
 		// ---- R13 ----
-		public String getR13_product() { return r13_product; }
-		public void setR13_product(String v) { this.r13_product = v; }
-		public BigDecimal getR13_amt() { return r13_amt; }
-		public void setR13_amt(BigDecimal v) { this.r13_amt = v; }
-		public BigDecimal getR13_amt_sub_add() { return r13_amt_sub_add; }
-		public void setR13_amt_sub_add(BigDecimal v) { this.r13_amt_sub_add = v; }
-		public BigDecimal getR13_amt_sub_del() { return r13_amt_sub_del; }
-		public void setR13_amt_sub_del(BigDecimal v) { this.r13_amt_sub_del = v; }
-		public BigDecimal getR13_amt_total() { return r13_amt_total; }
-		public void setR13_amt_total(BigDecimal v) { this.r13_amt_total = v; }
+		public String getR13_product() {
+			return r13_product;
+		}
+
+		public void setR13_product(String v) {
+			this.r13_product = v;
+		}
+
+		public BigDecimal getR13_amt() {
+			return r13_amt;
+		}
+
+		public void setR13_amt(BigDecimal v) {
+			this.r13_amt = v;
+		}
+
+		public BigDecimal getR13_amt_sub_add() {
+			return r13_amt_sub_add;
+		}
+
+		public void setR13_amt_sub_add(BigDecimal v) {
+			this.r13_amt_sub_add = v;
+		}
+
+		public BigDecimal getR13_amt_sub_del() {
+			return r13_amt_sub_del;
+		}
+
+		public void setR13_amt_sub_del(BigDecimal v) {
+			this.r13_amt_sub_del = v;
+		}
+
+		public BigDecimal getR13_amt_total() {
+			return r13_amt_total;
+		}
+
+		public void setR13_amt_total(BigDecimal v) {
+			this.r13_amt_total = v;
+		}
+
 		// ---- R14 ----
-		public String getR14_product() { return r14_product; }
-		public void setR14_product(String v) { this.r14_product = v; }
-		public BigDecimal getR14_amt() { return r14_amt; }
-		public void setR14_amt(BigDecimal v) { this.r14_amt = v; }
-		public BigDecimal getR14_amt_sub_add() { return r14_amt_sub_add; }
-		public void setR14_amt_sub_add(BigDecimal v) { this.r14_amt_sub_add = v; }
-		public BigDecimal getR14_amt_sub_del() { return r14_amt_sub_del; }
-		public void setR14_amt_sub_del(BigDecimal v) { this.r14_amt_sub_del = v; }
-		public BigDecimal getR14_amt_total() { return r14_amt_total; }
-		public void setR14_amt_total(BigDecimal v) { this.r14_amt_total = v; }
+		public String getR14_product() {
+			return r14_product;
+		}
+
+		public void setR14_product(String v) {
+			this.r14_product = v;
+		}
+
+		public BigDecimal getR14_amt() {
+			return r14_amt;
+		}
+
+		public void setR14_amt(BigDecimal v) {
+			this.r14_amt = v;
+		}
+
+		public BigDecimal getR14_amt_sub_add() {
+			return r14_amt_sub_add;
+		}
+
+		public void setR14_amt_sub_add(BigDecimal v) {
+			this.r14_amt_sub_add = v;
+		}
+
+		public BigDecimal getR14_amt_sub_del() {
+			return r14_amt_sub_del;
+		}
+
+		public void setR14_amt_sub_del(BigDecimal v) {
+			this.r14_amt_sub_del = v;
+		}
+
+		public BigDecimal getR14_amt_total() {
+			return r14_amt_total;
+		}
+
+		public void setR14_amt_total(BigDecimal v) {
+			this.r14_amt_total = v;
+		}
+
 		// ---- R15 ----
-		public String getR15_product() { return r15_product; }
-		public void setR15_product(String v) { this.r15_product = v; }
-		public BigDecimal getR15_amt() { return r15_amt; }
-		public void setR15_amt(BigDecimal v) { this.r15_amt = v; }
-		public BigDecimal getR15_amt_sub_add() { return r15_amt_sub_add; }
-		public void setR15_amt_sub_add(BigDecimal v) { this.r15_amt_sub_add = v; }
-		public BigDecimal getR15_amt_sub_del() { return r15_amt_sub_del; }
-		public void setR15_amt_sub_del(BigDecimal v) { this.r15_amt_sub_del = v; }
-		public BigDecimal getR15_amt_total() { return r15_amt_total; }
-		public void setR15_amt_total(BigDecimal v) { this.r15_amt_total = v; }
+		public String getR15_product() {
+			return r15_product;
+		}
+
+		public void setR15_product(String v) {
+			this.r15_product = v;
+		}
+
+		public BigDecimal getR15_amt() {
+			return r15_amt;
+		}
+
+		public void setR15_amt(BigDecimal v) {
+			this.r15_amt = v;
+		}
+
+		public BigDecimal getR15_amt_sub_add() {
+			return r15_amt_sub_add;
+		}
+
+		public void setR15_amt_sub_add(BigDecimal v) {
+			this.r15_amt_sub_add = v;
+		}
+
+		public BigDecimal getR15_amt_sub_del() {
+			return r15_amt_sub_del;
+		}
+
+		public void setR15_amt_sub_del(BigDecimal v) {
+			this.r15_amt_sub_del = v;
+		}
+
+		public BigDecimal getR15_amt_total() {
+			return r15_amt_total;
+		}
+
+		public void setR15_amt_total(BigDecimal v) {
+			this.r15_amt_total = v;
+		}
+
 		// ---- R16 ----
-		public String getR16_product() { return r16_product; }
-		public void setR16_product(String v) { this.r16_product = v; }
-		public BigDecimal getR16_amt() { return r16_amt; }
-		public void setR16_amt(BigDecimal v) { this.r16_amt = v; }
-		public BigDecimal getR16_amt_sub_add() { return r16_amt_sub_add; }
-		public void setR16_amt_sub_add(BigDecimal v) { this.r16_amt_sub_add = v; }
-		public BigDecimal getR16_amt_sub_del() { return r16_amt_sub_del; }
-		public void setR16_amt_sub_del(BigDecimal v) { this.r16_amt_sub_del = v; }
-		public BigDecimal getR16_amt_total() { return r16_amt_total; }
-		public void setR16_amt_total(BigDecimal v) { this.r16_amt_total = v; }
+		public String getR16_product() {
+			return r16_product;
+		}
+
+		public void setR16_product(String v) {
+			this.r16_product = v;
+		}
+
+		public BigDecimal getR16_amt() {
+			return r16_amt;
+		}
+
+		public void setR16_amt(BigDecimal v) {
+			this.r16_amt = v;
+		}
+
+		public BigDecimal getR16_amt_sub_add() {
+			return r16_amt_sub_add;
+		}
+
+		public void setR16_amt_sub_add(BigDecimal v) {
+			this.r16_amt_sub_add = v;
+		}
+
+		public BigDecimal getR16_amt_sub_del() {
+			return r16_amt_sub_del;
+		}
+
+		public void setR16_amt_sub_del(BigDecimal v) {
+			this.r16_amt_sub_del = v;
+		}
+
+		public BigDecimal getR16_amt_total() {
+			return r16_amt_total;
+		}
+
+		public void setR16_amt_total(BigDecimal v) {
+			this.r16_amt_total = v;
+		}
+
 		// ---- R17 ----
-		public String getR17_product() { return r17_product; }
-		public void setR17_product(String v) { this.r17_product = v; }
-		public BigDecimal getR17_amt() { return r17_amt; }
-		public void setR17_amt(BigDecimal v) { this.r17_amt = v; }
-		public BigDecimal getR17_amt_sub_add() { return r17_amt_sub_add; }
-		public void setR17_amt_sub_add(BigDecimal v) { this.r17_amt_sub_add = v; }
-		public BigDecimal getR17_amt_sub_del() { return r17_amt_sub_del; }
-		public void setR17_amt_sub_del(BigDecimal v) { this.r17_amt_sub_del = v; }
-		public BigDecimal getR17_amt_total() { return r17_amt_total; }
-		public void setR17_amt_total(BigDecimal v) { this.r17_amt_total = v; }
+		public String getR17_product() {
+			return r17_product;
+		}
+
+		public void setR17_product(String v) {
+			this.r17_product = v;
+		}
+
+		public BigDecimal getR17_amt() {
+			return r17_amt;
+		}
+
+		public void setR17_amt(BigDecimal v) {
+			this.r17_amt = v;
+		}
+
+		public BigDecimal getR17_amt_sub_add() {
+			return r17_amt_sub_add;
+		}
+
+		public void setR17_amt_sub_add(BigDecimal v) {
+			this.r17_amt_sub_add = v;
+		}
+
+		public BigDecimal getR17_amt_sub_del() {
+			return r17_amt_sub_del;
+		}
+
+		public void setR17_amt_sub_del(BigDecimal v) {
+			this.r17_amt_sub_del = v;
+		}
+
+		public BigDecimal getR17_amt_total() {
+			return r17_amt_total;
+		}
+
+		public void setR17_amt_total(BigDecimal v) {
+			this.r17_amt_total = v;
+		}
+
 		// ---- R18 ----
-		public String getR18_product() { return r18_product; }
-		public void setR18_product(String v) { this.r18_product = v; }
-		public BigDecimal getR18_amt() { return r18_amt; }
-		public void setR18_amt(BigDecimal v) { this.r18_amt = v; }
-		public BigDecimal getR18_amt_sub_add() { return r18_amt_sub_add; }
-		public void setR18_amt_sub_add(BigDecimal v) { this.r18_amt_sub_add = v; }
-		public BigDecimal getR18_amt_sub_del() { return r18_amt_sub_del; }
-		public void setR18_amt_sub_del(BigDecimal v) { this.r18_amt_sub_del = v; }
-		public BigDecimal getR18_amt_total() { return r18_amt_total; }
-		public void setR18_amt_total(BigDecimal v) { this.r18_amt_total = v; }
+		public String getR18_product() {
+			return r18_product;
+		}
+
+		public void setR18_product(String v) {
+			this.r18_product = v;
+		}
+
+		public BigDecimal getR18_amt() {
+			return r18_amt;
+		}
+
+		public void setR18_amt(BigDecimal v) {
+			this.r18_amt = v;
+		}
+
+		public BigDecimal getR18_amt_sub_add() {
+			return r18_amt_sub_add;
+		}
+
+		public void setR18_amt_sub_add(BigDecimal v) {
+			this.r18_amt_sub_add = v;
+		}
+
+		public BigDecimal getR18_amt_sub_del() {
+			return r18_amt_sub_del;
+		}
+
+		public void setR18_amt_sub_del(BigDecimal v) {
+			this.r18_amt_sub_del = v;
+		}
+
+		public BigDecimal getR18_amt_total() {
+			return r18_amt_total;
+		}
+
+		public void setR18_amt_total(BigDecimal v) {
+			this.r18_amt_total = v;
+		}
+
 		// ---- R19 ----
-		public String getR19_product() { return r19_product; }
-		public void setR19_product(String v) { this.r19_product = v; }
-		public BigDecimal getR19_amt() { return r19_amt; }
-		public void setR19_amt(BigDecimal v) { this.r19_amt = v; }
-		public BigDecimal getR19_amt_sub_add() { return r19_amt_sub_add; }
-		public void setR19_amt_sub_add(BigDecimal v) { this.r19_amt_sub_add = v; }
-		public BigDecimal getR19_amt_sub_del() { return r19_amt_sub_del; }
-		public void setR19_amt_sub_del(BigDecimal v) { this.r19_amt_sub_del = v; }
-		public BigDecimal getR19_amt_total() { return r19_amt_total; }
-		public void setR19_amt_total(BigDecimal v) { this.r19_amt_total = v; }
+		public String getR19_product() {
+			return r19_product;
+		}
+
+		public void setR19_product(String v) {
+			this.r19_product = v;
+		}
+
+		public BigDecimal getR19_amt() {
+			return r19_amt;
+		}
+
+		public void setR19_amt(BigDecimal v) {
+			this.r19_amt = v;
+		}
+
+		public BigDecimal getR19_amt_sub_add() {
+			return r19_amt_sub_add;
+		}
+
+		public void setR19_amt_sub_add(BigDecimal v) {
+			this.r19_amt_sub_add = v;
+		}
+
+		public BigDecimal getR19_amt_sub_del() {
+			return r19_amt_sub_del;
+		}
+
+		public void setR19_amt_sub_del(BigDecimal v) {
+			this.r19_amt_sub_del = v;
+		}
+
+		public BigDecimal getR19_amt_total() {
+			return r19_amt_total;
+		}
+
+		public void setR19_amt_total(BigDecimal v) {
+			this.r19_amt_total = v;
+		}
+
 		// ---- R20 ----
-		public String getR20_product() { return r20_product; }
-		public void setR20_product(String v) { this.r20_product = v; }
-		public BigDecimal getR20_amt() { return r20_amt; }
-		public void setR20_amt(BigDecimal v) { this.r20_amt = v; }
-		public BigDecimal getR20_amt_sub_add() { return r20_amt_sub_add; }
-		public void setR20_amt_sub_add(BigDecimal v) { this.r20_amt_sub_add = v; }
-		public BigDecimal getR20_amt_sub_del() { return r20_amt_sub_del; }
-		public void setR20_amt_sub_del(BigDecimal v) { this.r20_amt_sub_del = v; }
-		public BigDecimal getR20_amt_total() { return r20_amt_total; }
-		public void setR20_amt_total(BigDecimal v) { this.r20_amt_total = v; }
+		public String getR20_product() {
+			return r20_product;
+		}
+
+		public void setR20_product(String v) {
+			this.r20_product = v;
+		}
+
+		public BigDecimal getR20_amt() {
+			return r20_amt;
+		}
+
+		public void setR20_amt(BigDecimal v) {
+			this.r20_amt = v;
+		}
+
+		public BigDecimal getR20_amt_sub_add() {
+			return r20_amt_sub_add;
+		}
+
+		public void setR20_amt_sub_add(BigDecimal v) {
+			this.r20_amt_sub_add = v;
+		}
+
+		public BigDecimal getR20_amt_sub_del() {
+			return r20_amt_sub_del;
+		}
+
+		public void setR20_amt_sub_del(BigDecimal v) {
+			this.r20_amt_sub_del = v;
+		}
+
+		public BigDecimal getR20_amt_total() {
+			return r20_amt_total;
+		}
+
+		public void setR20_amt_total(BigDecimal v) {
+			this.r20_amt_total = v;
+		}
+
 		// ---- R21 ----
-		public String getR21_product() { return r21_product; }
-		public void setR21_product(String v) { this.r21_product = v; }
-		public BigDecimal getR21_amt() { return r21_amt; }
-		public void setR21_amt(BigDecimal v) { this.r21_amt = v; }
-		public BigDecimal getR21_amt_sub_add() { return r21_amt_sub_add; }
-		public void setR21_amt_sub_add(BigDecimal v) { this.r21_amt_sub_add = v; }
-		public BigDecimal getR21_amt_sub_del() { return r21_amt_sub_del; }
-		public void setR21_amt_sub_del(BigDecimal v) { this.r21_amt_sub_del = v; }
-		public BigDecimal getR21_amt_total() { return r21_amt_total; }
-		public void setR21_amt_total(BigDecimal v) { this.r21_amt_total = v; }
+		public String getR21_product() {
+			return r21_product;
+		}
+
+		public void setR21_product(String v) {
+			this.r21_product = v;
+		}
+
+		public BigDecimal getR21_amt() {
+			return r21_amt;
+		}
+
+		public void setR21_amt(BigDecimal v) {
+			this.r21_amt = v;
+		}
+
+		public BigDecimal getR21_amt_sub_add() {
+			return r21_amt_sub_add;
+		}
+
+		public void setR21_amt_sub_add(BigDecimal v) {
+			this.r21_amt_sub_add = v;
+		}
+
+		public BigDecimal getR21_amt_sub_del() {
+			return r21_amt_sub_del;
+		}
+
+		public void setR21_amt_sub_del(BigDecimal v) {
+			this.r21_amt_sub_del = v;
+		}
+
+		public BigDecimal getR21_amt_total() {
+			return r21_amt_total;
+		}
+
+		public void setR21_amt_total(BigDecimal v) {
+			this.r21_amt_total = v;
+		}
+
 		// ---- R22 ----
-		public String getR22_product() { return r22_product; }
-		public void setR22_product(String v) { this.r22_product = v; }
-		public BigDecimal getR22_amt() { return r22_amt; }
-		public void setR22_amt(BigDecimal v) { this.r22_amt = v; }
-		public BigDecimal getR22_amt_sub_add() { return r22_amt_sub_add; }
-		public void setR22_amt_sub_add(BigDecimal v) { this.r22_amt_sub_add = v; }
-		public BigDecimal getR22_amt_sub_del() { return r22_amt_sub_del; }
-		public void setR22_amt_sub_del(BigDecimal v) { this.r22_amt_sub_del = v; }
-		public BigDecimal getR22_amt_total() { return r22_amt_total; }
-		public void setR22_amt_total(BigDecimal v) { this.r22_amt_total = v; }
+		public String getR22_product() {
+			return r22_product;
+		}
+
+		public void setR22_product(String v) {
+			this.r22_product = v;
+		}
+
+		public BigDecimal getR22_amt() {
+			return r22_amt;
+		}
+
+		public void setR22_amt(BigDecimal v) {
+			this.r22_amt = v;
+		}
+
+		public BigDecimal getR22_amt_sub_add() {
+			return r22_amt_sub_add;
+		}
+
+		public void setR22_amt_sub_add(BigDecimal v) {
+			this.r22_amt_sub_add = v;
+		}
+
+		public BigDecimal getR22_amt_sub_del() {
+			return r22_amt_sub_del;
+		}
+
+		public void setR22_amt_sub_del(BigDecimal v) {
+			this.r22_amt_sub_del = v;
+		}
+
+		public BigDecimal getR22_amt_total() {
+			return r22_amt_total;
+		}
+
+		public void setR22_amt_total(BigDecimal v) {
+			this.r22_amt_total = v;
+		}
+
 		// ---- R23 ----
-		public String getR23_product() { return r23_product; }
-		public void setR23_product(String v) { this.r23_product = v; }
-		public BigDecimal getR23_amt() { return r23_amt; }
-		public void setR23_amt(BigDecimal v) { this.r23_amt = v; }
-		public BigDecimal getR23_amt_sub_add() { return r23_amt_sub_add; }
-		public void setR23_amt_sub_add(BigDecimal v) { this.r23_amt_sub_add = v; }
-		public BigDecimal getR23_amt_sub_del() { return r23_amt_sub_del; }
-		public void setR23_amt_sub_del(BigDecimal v) { this.r23_amt_sub_del = v; }
-		public BigDecimal getR23_amt_total() { return r23_amt_total; }
-		public void setR23_amt_total(BigDecimal v) { this.r23_amt_total = v; }
+		public String getR23_product() {
+			return r23_product;
+		}
+
+		public void setR23_product(String v) {
+			this.r23_product = v;
+		}
+
+		public BigDecimal getR23_amt() {
+			return r23_amt;
+		}
+
+		public void setR23_amt(BigDecimal v) {
+			this.r23_amt = v;
+		}
+
+		public BigDecimal getR23_amt_sub_add() {
+			return r23_amt_sub_add;
+		}
+
+		public void setR23_amt_sub_add(BigDecimal v) {
+			this.r23_amt_sub_add = v;
+		}
+
+		public BigDecimal getR23_amt_sub_del() {
+			return r23_amt_sub_del;
+		}
+
+		public void setR23_amt_sub_del(BigDecimal v) {
+			this.r23_amt_sub_del = v;
+		}
+
+		public BigDecimal getR23_amt_total() {
+			return r23_amt_total;
+		}
+
+		public void setR23_amt_total(BigDecimal v) {
+			this.r23_amt_total = v;
+		}
+
 		// ---- R24 ----
-		public String getR24_product() { return r24_product; }
-		public void setR24_product(String v) { this.r24_product = v; }
-		public BigDecimal getR24_amt() { return r24_amt; }
-		public void setR24_amt(BigDecimal v) { this.r24_amt = v; }
-		public BigDecimal getR24_amt_sub_add() { return r24_amt_sub_add; }
-		public void setR24_amt_sub_add(BigDecimal v) { this.r24_amt_sub_add = v; }
-		public BigDecimal getR24_amt_sub_del() { return r24_amt_sub_del; }
-		public void setR24_amt_sub_del(BigDecimal v) { this.r24_amt_sub_del = v; }
-		public BigDecimal getR24_amt_total() { return r24_amt_total; }
-		public void setR24_amt_total(BigDecimal v) { this.r24_amt_total = v; }
+		public String getR24_product() {
+			return r24_product;
+		}
+
+		public void setR24_product(String v) {
+			this.r24_product = v;
+		}
+
+		public BigDecimal getR24_amt() {
+			return r24_amt;
+		}
+
+		public void setR24_amt(BigDecimal v) {
+			this.r24_amt = v;
+		}
+
+		public BigDecimal getR24_amt_sub_add() {
+			return r24_amt_sub_add;
+		}
+
+		public void setR24_amt_sub_add(BigDecimal v) {
+			this.r24_amt_sub_add = v;
+		}
+
+		public BigDecimal getR24_amt_sub_del() {
+			return r24_amt_sub_del;
+		}
+
+		public void setR24_amt_sub_del(BigDecimal v) {
+			this.r24_amt_sub_del = v;
+		}
+
+		public BigDecimal getR24_amt_total() {
+			return r24_amt_total;
+		}
+
+		public void setR24_amt_total(BigDecimal v) {
+			this.r24_amt_total = v;
+		}
+
 		// ---- R25 ----
-		public String getR25_product() { return r25_product; }
-		public void setR25_product(String v) { this.r25_product = v; }
-		public BigDecimal getR25_amt() { return r25_amt; }
-		public void setR25_amt(BigDecimal v) { this.r25_amt = v; }
-		public BigDecimal getR25_amt_sub_add() { return r25_amt_sub_add; }
-		public void setR25_amt_sub_add(BigDecimal v) { this.r25_amt_sub_add = v; }
-		public BigDecimal getR25_amt_sub_del() { return r25_amt_sub_del; }
-		public void setR25_amt_sub_del(BigDecimal v) { this.r25_amt_sub_del = v; }
-		public BigDecimal getR25_amt_total() { return r25_amt_total; }
-		public void setR25_amt_total(BigDecimal v) { this.r25_amt_total = v; }
+		public String getR25_product() {
+			return r25_product;
+		}
+
+		public void setR25_product(String v) {
+			this.r25_product = v;
+		}
+
+		public BigDecimal getR25_amt() {
+			return r25_amt;
+		}
+
+		public void setR25_amt(BigDecimal v) {
+			this.r25_amt = v;
+		}
+
+		public BigDecimal getR25_amt_sub_add() {
+			return r25_amt_sub_add;
+		}
+
+		public void setR25_amt_sub_add(BigDecimal v) {
+			this.r25_amt_sub_add = v;
+		}
+
+		public BigDecimal getR25_amt_sub_del() {
+			return r25_amt_sub_del;
+		}
+
+		public void setR25_amt_sub_del(BigDecimal v) {
+			this.r25_amt_sub_del = v;
+		}
+
+		public BigDecimal getR25_amt_total() {
+			return r25_amt_total;
+		}
+
+		public void setR25_amt_total(BigDecimal v) {
+			this.r25_amt_total = v;
+		}
+
 		// ---- R26 ----
-		public String getR26_product() { return r26_product; }
-		public void setR26_product(String v) { this.r26_product = v; }
-		public BigDecimal getR26_amt() { return r26_amt; }
-		public void setR26_amt(BigDecimal v) { this.r26_amt = v; }
-		public BigDecimal getR26_amt_sub_add() { return r26_amt_sub_add; }
-		public void setR26_amt_sub_add(BigDecimal v) { this.r26_amt_sub_add = v; }
-		public BigDecimal getR26_amt_sub_del() { return r26_amt_sub_del; }
-		public void setR26_amt_sub_del(BigDecimal v) { this.r26_amt_sub_del = v; }
-		public BigDecimal getR26_amt_total() { return r26_amt_total; }
-		public void setR26_amt_total(BigDecimal v) { this.r26_amt_total = v; }
+		public String getR26_product() {
+			return r26_product;
+		}
+
+		public void setR26_product(String v) {
+			this.r26_product = v;
+		}
+
+		public BigDecimal getR26_amt() {
+			return r26_amt;
+		}
+
+		public void setR26_amt(BigDecimal v) {
+			this.r26_amt = v;
+		}
+
+		public BigDecimal getR26_amt_sub_add() {
+			return r26_amt_sub_add;
+		}
+
+		public void setR26_amt_sub_add(BigDecimal v) {
+			this.r26_amt_sub_add = v;
+		}
+
+		public BigDecimal getR26_amt_sub_del() {
+			return r26_amt_sub_del;
+		}
+
+		public void setR26_amt_sub_del(BigDecimal v) {
+			this.r26_amt_sub_del = v;
+		}
+
+		public BigDecimal getR26_amt_total() {
+			return r26_amt_total;
+		}
+
+		public void setR26_amt_total(BigDecimal v) {
+			this.r26_amt_total = v;
+		}
+
 		// ---- R27 ----
-		public String getR27_product() { return r27_product; }
-		public void setR27_product(String v) { this.r27_product = v; }
-		public BigDecimal getR27_amt() { return r27_amt; }
-		public void setR27_amt(BigDecimal v) { this.r27_amt = v; }
-		public BigDecimal getR27_amt_sub_add() { return r27_amt_sub_add; }
-		public void setR27_amt_sub_add(BigDecimal v) { this.r27_amt_sub_add = v; }
-		public BigDecimal getR27_amt_sub_del() { return r27_amt_sub_del; }
-		public void setR27_amt_sub_del(BigDecimal v) { this.r27_amt_sub_del = v; }
-		public BigDecimal getR27_amt_total() { return r27_amt_total; }
-		public void setR27_amt_total(BigDecimal v) { this.r27_amt_total = v; }
+		public String getR27_product() {
+			return r27_product;
+		}
+
+		public void setR27_product(String v) {
+			this.r27_product = v;
+		}
+
+		public BigDecimal getR27_amt() {
+			return r27_amt;
+		}
+
+		public void setR27_amt(BigDecimal v) {
+			this.r27_amt = v;
+		}
+
+		public BigDecimal getR27_amt_sub_add() {
+			return r27_amt_sub_add;
+		}
+
+		public void setR27_amt_sub_add(BigDecimal v) {
+			this.r27_amt_sub_add = v;
+		}
+
+		public BigDecimal getR27_amt_sub_del() {
+			return r27_amt_sub_del;
+		}
+
+		public void setR27_amt_sub_del(BigDecimal v) {
+			this.r27_amt_sub_del = v;
+		}
+
+		public BigDecimal getR27_amt_total() {
+			return r27_amt_total;
+		}
+
+		public void setR27_amt_total(BigDecimal v) {
+			this.r27_amt_total = v;
+		}
+
 		// ---- R28 ----
-		public String getR28_product() { return r28_product; }
-		public void setR28_product(String v) { this.r28_product = v; }
-		public BigDecimal getR28_amt() { return r28_amt; }
-		public void setR28_amt(BigDecimal v) { this.r28_amt = v; }
-		public BigDecimal getR28_amt_sub_add() { return r28_amt_sub_add; }
-		public void setR28_amt_sub_add(BigDecimal v) { this.r28_amt_sub_add = v; }
-		public BigDecimal getR28_amt_sub_del() { return r28_amt_sub_del; }
-		public void setR28_amt_sub_del(BigDecimal v) { this.r28_amt_sub_del = v; }
-		public BigDecimal getR28_amt_total() { return r28_amt_total; }
-		public void setR28_amt_total(BigDecimal v) { this.r28_amt_total = v; }
+		public String getR28_product() {
+			return r28_product;
+		}
+
+		public void setR28_product(String v) {
+			this.r28_product = v;
+		}
+
+		public BigDecimal getR28_amt() {
+			return r28_amt;
+		}
+
+		public void setR28_amt(BigDecimal v) {
+			this.r28_amt = v;
+		}
+
+		public BigDecimal getR28_amt_sub_add() {
+			return r28_amt_sub_add;
+		}
+
+		public void setR28_amt_sub_add(BigDecimal v) {
+			this.r28_amt_sub_add = v;
+		}
+
+		public BigDecimal getR28_amt_sub_del() {
+			return r28_amt_sub_del;
+		}
+
+		public void setR28_amt_sub_del(BigDecimal v) {
+			this.r28_amt_sub_del = v;
+		}
+
+		public BigDecimal getR28_amt_total() {
+			return r28_amt_total;
+		}
+
+		public void setR28_amt_total(BigDecimal v) {
+			this.r28_amt_total = v;
+		}
 
 		// ---- common ----
-		public Date getReport_date() { return report_date; }
-		public void setReport_date(Date report_date) { this.report_date = report_date; }
-		public BigDecimal getReport_version() { return report_version; }
-		public void setReport_version(BigDecimal report_version) { this.report_version = report_version; }
-		public String getReport_frequency() { return report_frequency; }
-		public void setReport_frequency(String report_frequency) { this.report_frequency = report_frequency; }
-		public String getReport_code() { return report_code; }
-		public void setReport_code(String report_code) { this.report_code = report_code; }
-		public String getReport_desc() { return report_desc; }
-		public void setReport_desc(String report_desc) { this.report_desc = report_desc; }
-		public String getEntity_flg() { return entity_flg; }
-		public void setEntity_flg(String entity_flg) { this.entity_flg = entity_flg; }
-		public String getModify_flg() { return modify_flg; }
-		public void setModify_flg(String modify_flg) { this.modify_flg = modify_flg; }
-		public String getDel_flg() { return del_flg; }
-		public void setDel_flg(String del_flg) { this.del_flg = del_flg; }
+		public Date getReport_date() {
+			return report_date;
+		}
+
+		public void setReport_date(Date report_date) {
+			this.report_date = report_date;
+		}
+
+		public BigDecimal getReport_version() {
+			return report_version;
+		}
+
+		public void setReport_version(BigDecimal report_version) {
+			this.report_version = report_version;
+		}
+
+		public String getReport_frequency() {
+			return report_frequency;
+		}
+
+		public void setReport_frequency(String report_frequency) {
+			this.report_frequency = report_frequency;
+		}
+
+		public String getReport_code() {
+			return report_code;
+		}
+
+		public void setReport_code(String report_code) {
+			this.report_code = report_code;
+		}
+
+		public String getReport_desc() {
+			return report_desc;
+		}
+
+		public void setReport_desc(String report_desc) {
+			this.report_desc = report_desc;
+		}
+
+		public String getEntity_flg() {
+			return entity_flg;
+		}
+
+		public void setEntity_flg(String entity_flg) {
+			this.entity_flg = entity_flg;
+		}
+
+		public String getModify_flg() {
+			return modify_flg;
+		}
+
+		public void setModify_flg(String modify_flg) {
+			this.modify_flg = modify_flg;
+		}
+
+		public String getDel_flg() {
+			return del_flg;
+		}
+
+		public void setDel_flg(String del_flg) {
+			this.del_flg = del_flg;
+		}
 	}
 
 	/** Same columns as the summary entity + REPORT_RESUBDATE. */
@@ -1713,8 +2274,13 @@ public class BRRS_FORMAT_II_ReportService {
 
 		private Date reportResubDate;
 
-		public Date getReportResubDate() { return reportResubDate; }
-		public void setReportResubDate(Date reportResubDate) { this.reportResubDate = reportResubDate; }
+		public Date getReportResubDate() {
+			return reportResubDate;
+		}
+
+		public void setReportResubDate(Date reportResubDate) {
+			this.reportResubDate = reportResubDate;
+		}
 	}
 
 	public static class FORMAT_II_Detail_Entity {
@@ -1744,53 +2310,196 @@ public class BRRS_FORMAT_II_ReportService {
 		private char modifyFlg;
 		private char delFlg;
 
-		public String getCustId() { return custId; }
-		public void setCustId(String custId) { this.custId = custId; }
-		public String getAcctNumber() { return acctNumber; }
-		public void setAcctNumber(String acctNumber) { this.acctNumber = acctNumber; }
-		public String getAcctName() { return acctName; }
-		public void setAcctName(String acctName) { this.acctName = acctName; }
-		public String getDataType() { return dataType; }
-		public void setDataType(String dataType) { this.dataType = dataType; }
-		public String getReportName() { return reportName; }
-		public void setReportName(String reportName) { this.reportName = reportName; }
-		public String getReportLabel() { return reportLabel; }
-		public void setReportLabel(String reportLabel) { this.reportLabel = reportLabel; }
-		public String getReportAddlCriteria_1() { return reportAddlCriteria_1; }
-		public void setReportAddlCriteria_1(String v) { this.reportAddlCriteria_1 = v; }
-		public String getReportRemarks() { return reportRemarks; }
-		public void setReportRemarks(String reportRemarks) { this.reportRemarks = reportRemarks; }
-		public String getModificationRemarks() { return modificationRemarks; }
-		public void setModificationRemarks(String v) { this.modificationRemarks = v; }
-		public String getDataEntryVersion() { return dataEntryVersion; }
-		public void setDataEntryVersion(String v) { this.dataEntryVersion = v; }
-		public BigDecimal getAcctBalanceInpula() { return acctBalanceInpula; }
-		public void setAcctBalanceInpula(BigDecimal v) { this.acctBalanceInpula = v; }
-		public BigDecimal getAverage() { return average; }
-		public void setAverage(BigDecimal average) { this.average = average; }
-		public String getGlshCode() { return glshCode; }
-		public void setGlshCode(String glshCode) { this.glshCode = glshCode; }
-		public String getGlCode() { return glCode; }
-		public void setGlCode(String glCode) { this.glCode = glCode; }
-		public Date getReportDate() { return reportDate; }
-		public void setReportDate(Date reportDate) { this.reportDate = reportDate; }
-		public String getCreateUser() { return createUser; }
-		public void setCreateUser(String createUser) { this.createUser = createUser; }
-		public Date getCreateTime() { return createTime; }
-		public void setCreateTime(Date createTime) { this.createTime = createTime; }
-		public String getModifyUser() { return modifyUser; }
-		public void setModifyUser(String modifyUser) { this.modifyUser = modifyUser; }
-		public Date getModifyTime() { return modifyTime; }
-		public void setModifyTime(Date modifyTime) { this.modifyTime = modifyTime; }
-		public String getVerifyUser() { return verifyUser; }
-		public void setVerifyUser(String verifyUser) { this.verifyUser = verifyUser; }
-		public Date getVerifyTime() { return verifyTime; }
-		public void setVerifyTime(Date verifyTime) { this.verifyTime = verifyTime; }
-		public char getEntityFlg() { return entityFlg; }
-		public void setEntityFlg(char entityFlg) { this.entityFlg = entityFlg; }
-		public char getModifyFlg() { return modifyFlg; }
-		public void setModifyFlg(char modifyFlg) { this.modifyFlg = modifyFlg; }
-		public char getDelFlg() { return delFlg; }
-		public void setDelFlg(char delFlg) { this.delFlg = delFlg; }
+		public String getCustId() {
+			return custId;
+		}
+
+		public void setCustId(String custId) {
+			this.custId = custId;
+		}
+
+		public String getAcctNumber() {
+			return acctNumber;
+		}
+
+		public void setAcctNumber(String acctNumber) {
+			this.acctNumber = acctNumber;
+		}
+
+		public String getAcctName() {
+			return acctName;
+		}
+
+		public void setAcctName(String acctName) {
+			this.acctName = acctName;
+		}
+
+		public String getDataType() {
+			return dataType;
+		}
+
+		public void setDataType(String dataType) {
+			this.dataType = dataType;
+		}
+
+		public String getReportName() {
+			return reportName;
+		}
+
+		public void setReportName(String reportName) {
+			this.reportName = reportName;
+		}
+
+		public String getReportLabel() {
+			return reportLabel;
+		}
+
+		public void setReportLabel(String reportLabel) {
+			this.reportLabel = reportLabel;
+		}
+
+		public String getReportAddlCriteria_1() {
+			return reportAddlCriteria_1;
+		}
+
+		public void setReportAddlCriteria_1(String v) {
+			this.reportAddlCriteria_1 = v;
+		}
+
+		public String getReportRemarks() {
+			return reportRemarks;
+		}
+
+		public void setReportRemarks(String reportRemarks) {
+			this.reportRemarks = reportRemarks;
+		}
+
+		public String getModificationRemarks() {
+			return modificationRemarks;
+		}
+
+		public void setModificationRemarks(String v) {
+			this.modificationRemarks = v;
+		}
+
+		public String getDataEntryVersion() {
+			return dataEntryVersion;
+		}
+
+		public void setDataEntryVersion(String v) {
+			this.dataEntryVersion = v;
+		}
+
+		public BigDecimal getAcctBalanceInpula() {
+			return acctBalanceInpula;
+		}
+
+		public void setAcctBalanceInpula(BigDecimal v) {
+			this.acctBalanceInpula = v;
+		}
+
+		public BigDecimal getAverage() {
+			return average;
+		}
+
+		public void setAverage(BigDecimal average) {
+			this.average = average;
+		}
+
+		public String getGlshCode() {
+			return glshCode;
+		}
+
+		public void setGlshCode(String glshCode) {
+			this.glshCode = glshCode;
+		}
+
+		public String getGlCode() {
+			return glCode;
+		}
+
+		public void setGlCode(String glCode) {
+			this.glCode = glCode;
+		}
+
+		public Date getReportDate() {
+			return reportDate;
+		}
+
+		public void setReportDate(Date reportDate) {
+			this.reportDate = reportDate;
+		}
+
+		public String getCreateUser() {
+			return createUser;
+		}
+
+		public void setCreateUser(String createUser) {
+			this.createUser = createUser;
+		}
+
+		public Date getCreateTime() {
+			return createTime;
+		}
+
+		public void setCreateTime(Date createTime) {
+			this.createTime = createTime;
+		}
+
+		public String getModifyUser() {
+			return modifyUser;
+		}
+
+		public void setModifyUser(String modifyUser) {
+			this.modifyUser = modifyUser;
+		}
+
+		public Date getModifyTime() {
+			return modifyTime;
+		}
+
+		public void setModifyTime(Date modifyTime) {
+			this.modifyTime = modifyTime;
+		}
+
+		public String getVerifyUser() {
+			return verifyUser;
+		}
+
+		public void setVerifyUser(String verifyUser) {
+			this.verifyUser = verifyUser;
+		}
+
+		public Date getVerifyTime() {
+			return verifyTime;
+		}
+
+		public void setVerifyTime(Date verifyTime) {
+			this.verifyTime = verifyTime;
+		}
+
+		public char getEntityFlg() {
+			return entityFlg;
+		}
+
+		public void setEntityFlg(char entityFlg) {
+			this.entityFlg = entityFlg;
+		}
+
+		public char getModifyFlg() {
+			return modifyFlg;
+		}
+
+		public void setModifyFlg(char modifyFlg) {
+			this.modifyFlg = modifyFlg;
+		}
+
+		public char getDelFlg() {
+			return delFlg;
+		}
+
+		public void setDelFlg(char delFlg) {
+			this.delFlg = delFlg;
+		}
 	}
 }
