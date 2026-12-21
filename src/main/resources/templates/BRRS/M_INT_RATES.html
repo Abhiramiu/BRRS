@@ -618,6 +618,15 @@ function showmodify(btn) {
       
     ];
 
+    // M_INT_RATES: Nominal Interest Rate (B) and Average Effective Rate (C) for rows 13, 14, 17, 18, 21, 22, 23, 35-40 and 41
+    // are derived from the Loan Book / Deposit Book / Deposit General, so they are not editable on the live page.
+    // Resubmission pages keep their existing behaviour.
+    if (((new URLSearchParams(window.location.search).get("type")) || "").toUpperCase() !== "RESUB") {
+        [13, 14, 17, 18, 21, 22, 23, 35, 36, 37, 38, 39, 40, 41].forEach(function (r) {
+            readonlyIds.push("R" + r + "_NOMINAL_INTEREST_RATE", "R" + r + "_AVG_EFFECTIVE_RATE");
+        });
+    }
+
     // 🔹 Enable editing for all inputs except formula ones
     $(".show_input, .display-input").each(function () {
         if (!readonlyIds.includes(this.id)) {
@@ -2713,4 +2722,4 @@ function closemodel() {
 	
 </style>
 
-</html>					
+</html>

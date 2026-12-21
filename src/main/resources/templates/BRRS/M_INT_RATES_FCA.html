@@ -654,6 +654,16 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 				"R15_FD_OVER_24_MONTHS"
 			];
 
+			// M_INT_RATES_FCA: rates for rows 10-14 (USD, ZAR, GBP, EUR, Other) in Current, Call, Savings and FD columns
+			// are derived from the deposit data. Notice / 91-day (E:G) have no deposits and are always blank (not editable).
+			["10", "11", "12", "13", "14"].forEach(function (r) {
+				["CURRENT", "CALL", "SAVINGS", "NOTICE_0_31_DAYS", "NOTICE_32_88_DAYS", "91_DEPOSIT_DAY",
+					"FD_1_6_MONTHS", "FD_7_12_MONTHS", "FD_13_18_MONTHS",
+					"FD_19_24_MONTHS", "FD_OVER_24_MONTHS"].forEach(function (c) {
+					readonlyIds.push("R" + r + "_" + c);
+				});
+			});
+
 			// ✅ Helper: force YELLOW #FFF59D with !important (beats inline bg)
 			function paintYellow(selector) {
 				if ($(selector).length) {
@@ -697,6 +707,9 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 		}
 
 		function calculateAllTotals() {
+
+			// M_INT_RATES_FCA: rates are not additive; TOTAL column (M) and TOTAL row (15) are not calculated (client requirement)
+			return;
 
 			let FIELDS = [
 				"CURRENT",
@@ -1172,7 +1185,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														  th:value="${report.R10_CURRENT ?: '0'}"
+														  th:value="${report.R10_CURRENT}"
 														id="R10_CURRENT" name="R10_CURRENT"
 														style="background-color: #FFFFFF; height: 28px;  border-color: transparent; text-align: right;"
 														readonly />
@@ -1180,7 +1193,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														 th:value="${report.R10_CALL ?: '0'}"
+														 th:value="${report.R10_CALL}"
 														id="R10_CALL" name="R10_CALL"
 														style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1188,7 +1201,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-													 th:value="${report.R10_SAVINGS ?: '0'}"
+													 th:value="${report.R10_SAVINGS}"
 														id="R10_SAVINGS" name="R10_SAVINGS"
 														style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1196,7 +1209,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														 th:value="${report.R10_NOTICE_0_31_DAYS ?: '0'}"
+														 th:value="${report.R10_NOTICE_0_31_DAYS}"
 														id="R10_NOTICE_0_31_DAYS" name="R10_NOTICE_0_31_DAYS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1204,7 +1217,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-													 th:value="${report.R10_NOTICE_32_88_DAYS ?: '0'}"
+													 th:value="${report.R10_NOTICE_32_88_DAYS}"
 														id="R10_NOTICE_32_88_DAYS" name="R10_NOTICE_32_88_DAYS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1212,7 +1225,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_91_DEPOSIT_DAY ?: '0'}"
+														th:value="${report.R10_91_DEPOSIT_DAY}"
 														id="R10_91_DEPOSIT_DAY" name="R10_91_DEPOSIT_DAY"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1220,7 +1233,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_FD_1_6_MONTHS ?: '0'}"
+														th:value="${report.R10_FD_1_6_MONTHS}"
 														id="R10_FD_1_6_MONTHS" name="R10_FD_1_6_MONTHS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1228,7 +1241,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_FD_7_12_MONTHS ?: '0'}"
+														th:value="${report.R10_FD_7_12_MONTHS}"
 														id="R10_FD_7_12_MONTHS" name="R10_FD_7_12_MONTHS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1236,7 +1249,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_FD_13_18_MONTHS ?: '0'}"
+														th:value="${report.R10_FD_13_18_MONTHS}"
 														id="R10_FD_13_18_MONTHS" name="R10_FD_13_18_MONTHS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1244,7 +1257,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_FD_19_24_MONTHS ?: '0'}"
+														th:value="${report.R10_FD_19_24_MONTHS}"
 														id="R10_FD_19_24_MONTHS" name="R10_FD_19_24_MONTHS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1252,7 +1265,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_FD_OVER_24_MONTHS ?: '0'}"
+														th:value="${report.R10_FD_OVER_24_MONTHS}"
 														id="R10_FD_OVER_24_MONTHS" name="R10_FD_OVER_24_MONTHS"
 														style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1260,7 +1273,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW10"
 													style="background-color: rgb(107, 122, 143); color: white; padding-left: 20px; font-weight: bold; text-align: right;">
 													<input class="display-input Show_input" type="text"
-														th:value="${report.R10_TOTAL ?: '0'}"
+														th:value="${report.R10_TOTAL}"
 														id="R10_TOTAL" name="R10_TOTAL"
 														style="background-color: rgb(107, 122, 143); color: white; height: 28px; border-color: transparent; text-align: right;"
 														readonly />
@@ -1275,7 +1288,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_CURRENT ?: '0'}"
+												           th:value="${report.R11_CURRENT}"
 												           id="R11_CURRENT" name="R11_CURRENT"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1284,7 +1297,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_CALL ?: '0'}"
+												           th:value="${report.R11_CALL}"
 												           id="R11_CALL" name="R11_CALL"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1293,7 +1306,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_SAVINGS ?: '0'}"
+												           th:value="${report.R11_SAVINGS}"
 												           id="R11_SAVINGS" name="R11_SAVINGS"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1302,7 +1315,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_NOTICE_0_31_DAYS ?: '0'}"
+												           th:value="${report.R11_NOTICE_0_31_DAYS}"
 												           id="R11_NOTICE_0_31_DAYS" name="R11_NOTICE_0_31_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1311,7 +1324,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_NOTICE_32_88_DAYS ?: '0'}"
+												           th:value="${report.R11_NOTICE_32_88_DAYS}"
 												           id="R11_NOTICE_32_88_DAYS" name="R11_NOTICE_32_88_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1320,7 +1333,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_91_DEPOSIT_DAY ?: '0'}"
+												           th:value="${report.R11_91_DEPOSIT_DAY}"
 												           id="R11_91_DEPOSIT_DAY" name="R11_91_DEPOSIT_DAY"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1329,7 +1342,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_FD_1_6_MONTHS ?: '0'}"
+												           th:value="${report.R11_FD_1_6_MONTHS}"
 												           id="R11_FD_1_6_MONTHS" name="R11_FD_1_6_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1338,7 +1351,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_FD_7_12_MONTHS ?: '0'}"
+												           th:value="${report.R11_FD_7_12_MONTHS}"
 												           id="R11_FD_7_12_MONTHS" name="R11_FD_7_12_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1347,7 +1360,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_FD_13_18_MONTHS ?: '0'}"
+												           th:value="${report.R11_FD_13_18_MONTHS}"
 												           id="R11_FD_13_18_MONTHS" name="R11_FD_13_18_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1356,7 +1369,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_FD_19_24_MONTHS ?: '0'}"
+												           th:value="${report.R11_FD_19_24_MONTHS}"
 												           id="R11_FD_19_24_MONTHS" name="R11_FD_19_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1365,7 +1378,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_FD_OVER_24_MONTHS ?: '0'}"
+												           th:value="${report.R11_FD_OVER_24_MONTHS}"
 												           id="R11_FD_OVER_24_MONTHS" name="R11_FD_OVER_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1374,7 +1387,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW11"
 												    style="background-color: rgb(107, 122, 143); color: white; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R11_TOTAL ?: '0'}"
+												           th:value="${report.R11_TOTAL}"
 												           id="R11_TOTAL" name="R11_TOTAL"
 												           style="background-color: rgb(107, 122, 143); color: white; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1389,7 +1402,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_CURRENT ?: '0'}"
+												           th:value="${report.R12_CURRENT}"
 												           id="R12_CURRENT" name="R12_CURRENT"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1398,7 +1411,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_CALL ?: '0'}"
+												           th:value="${report.R12_CALL}"
 												           id="R12_CALL" name="R12_CALL"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1407,7 +1420,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_SAVINGS ?: '0'}"
+												           th:value="${report.R12_SAVINGS}"
 												           id="R12_SAVINGS" name="R12_SAVINGS"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1416,7 +1429,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_NOTICE_0_31_DAYS ?: '0'}"
+												           th:value="${report.R12_NOTICE_0_31_DAYS}"
 												           id="R12_NOTICE_0_31_DAYS" name="R12_NOTICE_0_31_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1425,7 +1438,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_NOTICE_32_88_DAYS ?: '0'}"
+												           th:value="${report.R12_NOTICE_32_88_DAYS}"
 												           id="R12_NOTICE_32_88_DAYS" name="R12_NOTICE_32_88_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1434,7 +1447,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_91_DEPOSIT_DAY ?: '0'}"
+												           th:value="${report.R12_91_DEPOSIT_DAY}"
 												           id="R12_91_DEPOSIT_DAY" name="R12_91_DEPOSIT_DAY"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1443,7 +1456,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_FD_1_6_MONTHS ?: '0'}"
+												           th:value="${report.R12_FD_1_6_MONTHS}"
 												           id="R12_FD_1_6_MONTHS" name="R12_FD_1_6_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1452,7 +1465,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_FD_7_12_MONTHS ?: '0'}"
+												           th:value="${report.R12_FD_7_12_MONTHS}"
 												           id="R12_FD_7_12_MONTHS" name="R12_FD_7_12_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1461,7 +1474,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_FD_13_18_MONTHS ?: '0'}"
+												           th:value="${report.R12_FD_13_18_MONTHS}"
 												           id="R12_FD_13_18_MONTHS" name="R12_FD_13_18_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1470,7 +1483,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_FD_19_24_MONTHS ?: '0'}"
+												           th:value="${report.R12_FD_19_24_MONTHS}"
 												           id="R12_FD_19_24_MONTHS" name="R12_FD_19_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1479,7 +1492,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_FD_OVER_24_MONTHS ?: '0'}"
+												           th:value="${report.R12_FD_OVER_24_MONTHS}"
 												           id="R12_FD_OVER_24_MONTHS" name="R12_FD_OVER_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1488,7 +1501,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW12"
 												    style="background-color: rgb(107, 122, 143); color: white; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R12_TOTAL ?: '0'}"
+												           th:value="${report.R12_TOTAL}"
 												           id="R12_TOTAL" name="R12_TOTAL"
 												           style="background-color: rgb(107, 122, 143); color: white; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1503,7 +1516,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_CURRENT ?: '0'}"
+												           th:value="${report.R13_CURRENT}"
 												           id="R13_CURRENT" name="R13_CURRENT"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1512,7 +1525,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_CALL ?: '0'}"
+												           th:value="${report.R13_CALL}"
 												           id="R13_CALL" name="R13_CALL"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1521,7 +1534,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_SAVINGS ?: '0'}"
+												           th:value="${report.R13_SAVINGS}"
 												           id="R13_SAVINGS" name="R13_SAVINGS"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1530,7 +1543,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_NOTICE_0_31_DAYS ?: '0'}"
+												           th:value="${report.R13_NOTICE_0_31_DAYS}"
 												           id="R13_NOTICE_0_31_DAYS" name="R13_NOTICE_0_31_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1539,7 +1552,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_NOTICE_32_88_DAYS ?: '0'}"
+												           th:value="${report.R13_NOTICE_32_88_DAYS}"
 												           id="R13_NOTICE_32_88_DAYS" name="R13_NOTICE_32_88_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1548,7 +1561,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_91_DEPOSIT_DAY ?: '0'}"
+												           th:value="${report.R13_91_DEPOSIT_DAY}"
 												           id="R13_91_DEPOSIT_DAY" name="R13_91_DEPOSIT_DAY"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1557,7 +1570,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_FD_1_6_MONTHS ?: '0'}"
+												           th:value="${report.R13_FD_1_6_MONTHS}"
 												           id="R13_FD_1_6_MONTHS" name="R13_FD_1_6_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1566,7 +1579,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_FD_7_12_MONTHS ?: '0'}"
+												           th:value="${report.R13_FD_7_12_MONTHS}"
 												           id="R13_FD_7_12_MONTHS" name="R13_FD_7_12_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1575,7 +1588,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_FD_13_18_MONTHS ?: '0'}"
+												           th:value="${report.R13_FD_13_18_MONTHS}"
 												           id="R13_FD_13_18_MONTHS" name="R13_FD_13_18_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1584,7 +1597,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_FD_19_24_MONTHS ?: '0'}"
+												           th:value="${report.R13_FD_19_24_MONTHS}"
 												           id="R13_FD_19_24_MONTHS" name="R13_FD_19_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1593,7 +1606,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_FD_OVER_24_MONTHS ?: '0'}"
+												           th:value="${report.R13_FD_OVER_24_MONTHS}"
 												           id="R13_FD_OVER_24_MONTHS" name="R13_FD_OVER_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1602,7 +1615,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW13"
 												    style="background-color: rgb(107, 122, 143); color: white; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R13_TOTAL ?: '0'}"
+												           th:value="${report.R13_TOTAL}"
 												           id="R13_TOTAL" name="R13_TOTAL"
 												           style="background-color: rgb(107, 122, 143); color: white; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1617,7 +1630,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_CURRENT ?: '0'}"
+												           th:value="${report.R14_CURRENT}"
 												           id="R14_CURRENT" name="R14_CURRENT"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1626,7 +1639,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_CALL ?: '0'}"
+												           th:value="${report.R14_CALL}"
 												           id="R14_CALL" name="R14_CALL"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1635,7 +1648,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_SAVINGS ?: '0'}"
+												           th:value="${report.R14_SAVINGS}"
 												           id="R14_SAVINGS" name="R14_SAVINGS"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1644,7 +1657,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_NOTICE_0_31_DAYS ?: '0'}"
+												           th:value="${report.R14_NOTICE_0_31_DAYS}"
 												           id="R14_NOTICE_0_31_DAYS" name="R14_NOTICE_0_31_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1653,7 +1666,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_NOTICE_32_88_DAYS ?: '0'}"
+												           th:value="${report.R14_NOTICE_32_88_DAYS}"
 												           id="R14_NOTICE_32_88_DAYS" name="R14_NOTICE_32_88_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1662,7 +1675,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_91_DEPOSIT_DAY ?: '0'}"
+												           th:value="${report.R14_91_DEPOSIT_DAY}"
 												           id="R14_91_DEPOSIT_DAY" name="R14_91_DEPOSIT_DAY"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1671,7 +1684,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_FD_1_6_MONTHS ?: '0'}"
+												           th:value="${report.R14_FD_1_6_MONTHS}"
 												           id="R14_FD_1_6_MONTHS" name="R14_FD_1_6_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1680,7 +1693,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_FD_7_12_MONTHS ?: '0'}"
+												           th:value="${report.R14_FD_7_12_MONTHS}"
 												           id="R14_FD_7_12_MONTHS" name="R14_FD_7_12_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1689,7 +1702,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_FD_13_18_MONTHS ?: '0'}"
+												           th:value="${report.R14_FD_13_18_MONTHS}"
 												           id="R14_FD_13_18_MONTHS" name="R14_FD_13_18_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1698,7 +1711,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_FD_19_24_MONTHS ?: '0'}"
+												           th:value="${report.R14_FD_19_24_MONTHS}"
 												           id="R14_FD_19_24_MONTHS" name="R14_FD_19_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1707,7 +1720,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_FD_OVER_24_MONTHS ?: '0'}"
+												           th:value="${report.R14_FD_OVER_24_MONTHS}"
 												           id="R14_FD_OVER_24_MONTHS" name="R14_FD_OVER_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1716,7 +1729,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW14"
 												    style="background-color: rgb(107, 122, 143); color: white; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R14_TOTAL ?: '0'}"
+												           th:value="${report.R14_TOTAL}"
 												           id="R14_TOTAL" name="R14_TOTAL"
 												           style="background-color: rgb(107, 122, 143); color: white; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1731,7 +1744,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_CURRENT ?: '0'}"
+												           th:value="${report.R15_CURRENT}"
 												           id="R15_CURRENT" name="R15_CURRENT"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1740,7 +1753,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_CALL ?: '0'}"
+												           th:value="${report.R15_CALL}"
 												           id="R15_CALL" name="R15_CALL"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1749,7 +1762,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_SAVINGS ?: '0'}"
+												           th:value="${report.R15_SAVINGS}"
 												           id="R15_SAVINGS" name="R15_SAVINGS"
 												           style="background-color: #FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1758,7 +1771,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_NOTICE_0_31_DAYS ?: '0'}"
+												           th:value="${report.R15_NOTICE_0_31_DAYS}"
 												           id="R15_NOTICE_0_31_DAYS" name="R15_NOTICE_0_31_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1767,7 +1780,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_NOTICE_32_88_DAYS ?: '0'}"
+												           th:value="${report.R15_NOTICE_32_88_DAYS}"
 												           id="R15_NOTICE_32_88_DAYS" name="R15_NOTICE_32_88_DAYS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1776,7 +1789,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_91_DEPOSIT_DAY ?: '0'}"
+												           th:value="${report.R15_91_DEPOSIT_DAY}"
 												           id="R15_91_DEPOSIT_DAY" name="R15_91_DEPOSIT_DAY"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1785,7 +1798,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_FD_1_6_MONTHS ?: '0'}"
+												           th:value="${report.R15_FD_1_6_MONTHS}"
 												           id="R15_FD_1_6_MONTHS" name="R15_FD_1_6_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1794,7 +1807,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_FD_7_12_MONTHS ?: '0'}"
+												           th:value="${report.R15_FD_7_12_MONTHS}"
 												           id="R15_FD_7_12_MONTHS" name="R15_FD_7_12_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1803,7 +1816,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_FD_13_18_MONTHS ?: '0'}"
+												           th:value="${report.R15_FD_13_18_MONTHS}"
 												           id="R15_FD_13_18_MONTHS" name="R15_FD_13_18_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1812,7 +1825,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_FD_19_24_MONTHS ?: '0'}"
+												           th:value="${report.R15_FD_19_24_MONTHS}"
 												           id="R15_FD_19_24_MONTHS" name="R15_FD_19_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1821,7 +1834,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color:#FFFFFF; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_FD_OVER_24_MONTHS ?: '0'}"
+												           th:value="${report.R15_FD_OVER_24_MONTHS}"
 												           id="R15_FD_OVER_24_MONTHS" name="R15_FD_OVER_24_MONTHS"
 												           style="background-color:#FFFFFF; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />
@@ -1830,7 +1843,7 @@ PURPOSE		: INT_RATES_FCA BRRSREPORT
 												<td id="ROW15"
 												    style="background-color: rgb(107, 122, 143); color: white; padding-left: 20px; font-weight: bold; text-align: right;">
 												    <input class="display-input Show_input" type="text"
-												           th:value="${report.R15_TOTAL ?: '0'}"
+												           th:value="${report.R15_TOTAL}"
 												           id="R15_TOTAL" name="R15_TOTAL"
 												           style="background-color: rgb(107, 122, 143); color: white; height: 28px; border-color: transparent; text-align: right;"
 												           readonly />

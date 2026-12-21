@@ -4657,11 +4657,22 @@ try {
 	}
 
 	private void transferIntRatesFcaData(AuditServicesEntity auditRecord) {
-		String dateSql = "SELECT MAX(REPORT_DATE) FROM BRRS_M_INT_RATES_FCA_MOD_SUMMARYTABLE";
-		java.sql.Date reportDate = jdbcTemplate.queryForObject(dateSql, java.sql.Date.class);
+		// Approve the report date stored on this audit record, not the latest MOD date
+		String auditDate = auditRecord.getChange_details();
+		java.sql.Date reportDate;
+		try {
+			reportDate = java.sql.Date.valueOf(auditDate == null ? "" : auditDate.trim());
+		} catch (IllegalArgumentException e) {
+			throw new IllegalStateException(
+					"Report date missing or invalid on this M_INT_RATES_FCA audit record: " + auditDate);
+		}
 
-		if (reportDate == null) {
-			throw new IllegalStateException("No modified M_INT_RATES_FCA record available for verification.");
+		// Without this check, a missing MOD row would blank the live values
+		Integer modCount = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM BRRS_M_INT_RATES_FCA_MOD_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)",
+				Integer.class, reportDate);
+		if (modCount == null || modCount == 0) {
+			throw new IllegalStateException("No modified M_INT_RATES_FCA record available for date : " + reportDate);
 		}
 
 		System.out.println("M_INT_RATES_FCA Report Date : " + reportDate);

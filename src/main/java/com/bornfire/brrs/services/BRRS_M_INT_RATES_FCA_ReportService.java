@@ -511,6 +511,98 @@ public class BRRS_M_INT_RATES_FCA_ReportService {
 			R_PLACEHOLDERS + ",?,?,?,?,?,?,?,?,?)", params);
 	}
 
+	// =========================================================
+	// M_INT_RATES_FCA : rates derived from GENERAL_MASTER_TABLE
+	// B:D (Current, Call, Savings) <- DEPB by TYPE_OF_ACCOUNTS
+	// H:L (FD 1-6 ... over 24 months) <- DEPG by original term (PERIOD = 'months/days')
+	// Row 10..14 = USD, ZAR, GBP, EUR, Other (every other foreign currency, e.g. AUD; BWP is local and excluded). E:G (notice / 91-day) have no source rows (no FCY notice / 91-day deposits),
+	// so they are always written as NULL (blank) - client rule: blank where there are no deposits.
+	// =========================================================
+	private static final String[] FCA_RATE_CURRENCIES = { "USD", "ZAR", "GBP", "EUR", "OTHER" };
+	private static final String[] FCA_RATE_COLS = { "CURRENT", "CALL", "SAVINGS", "NOTICE_0_31_DAYS",
+			"NOTICE_32_88_DAYS", "91_DEPOSIT_DAY", "FD_1_6_MONTHS",
+			"FD_7_12_MONTHS", "FD_13_18_MONTHS", "FD_19_24_MONTHS", "FD_OVER_24_MONTHS" };
+
+	private void refreshRatesFromDeposits(Date reportDate) {
+		try {
+			java.util.Map<String, String> ranges = new java.util.HashMap<String, String>();
+
+			String depbSql =
+				"SELECT CUR_GRP AS CURRENCY, TYPE_OF_ACCOUNTS AS COL_KEY, " +
+				"TO_CHAR(MIN(RATE_OF_INTEREST),'FM990.00') || '-' || TO_CHAR(MAX(RATE_OF_INTEREST),'FM990.00') AS RANGE_TXT " +
+				"FROM (SELECT CASE WHEN CURRENCY IN ('USD','ZAR','GBP','EUR') THEN CURRENCY ELSE 'OTHER' END AS CUR_GRP, " +
+				"             TYPE_OF_ACCOUNTS, RATE_OF_INTEREST " +
+				"      FROM BRRS.GENERAL_MASTER_TABLE " +
+				"      WHERE REPORT_CODE = 'DEPB' " +
+				"      AND REPORT_DATE >= TRUNC(?) AND REPORT_DATE < TRUNC(?) + 1 " +
+				"      AND CURRENCY IS NOT NULL AND CURRENCY <> 'BWP' " +
+				"      AND TYPE_OF_ACCOUNTS IN ('CURRENT','CALL','SAVINGS') " +
+				"      AND RATE_OF_INTEREST IS NOT NULL) " +
+				"GROUP BY CUR_GRP, TYPE_OF_ACCOUNTS";
+
+			String depgSql =
+				"SELECT CURRENCY, BUCKET AS COL_KEY, " +
+				"TO_CHAR(MIN(RATE_OF_INTEREST),'FM990.00') || '-' || TO_CHAR(MAX(RATE_OF_INTEREST),'FM990.00') AS RANGE_TXT " +
+				"FROM (SELECT CURRENCY, RATE_OF_INTEREST, " +
+				"        CASE WHEN m <= 6  THEN 'FD_1_6_MONTHS' " +
+				"             WHEN m <= 12 THEN 'FD_7_12_MONTHS' " +
+				"             WHEN m <= 18 THEN 'FD_13_18_MONTHS' " +
+				"             WHEN m <= 24 THEN 'FD_19_24_MONTHS' " +
+				"             ELSE 'FD_OVER_24_MONTHS' END AS BUCKET " +
+				"      FROM (SELECT CASE WHEN CURRENCY IN ('USD','ZAR','GBP','EUR') THEN CURRENCY ELSE 'OTHER' END AS CURRENCY, RATE_OF_INTEREST, " +
+				"              TO_NUMBER(REGEXP_SUBSTR(PERIOD,'[^/]+',1,1)) " +
+				"            + TO_NUMBER(REGEXP_SUBSTR(PERIOD,'[^/]+',1,2)) / 30 AS m " +
+				"            FROM BRRS.GENERAL_MASTER_TABLE " +
+				"            WHERE REPORT_CODE = 'DEPG' " +
+				"            AND REPORT_DATE >= TRUNC(?) AND REPORT_DATE < TRUNC(?) + 1 " +
+				"            AND CURRENCY IS NOT NULL AND CURRENCY <> 'BWP' " +
+				"            AND RATE_OF_INTEREST IS NOT NULL " +
+				"            AND REGEXP_LIKE(PERIOD,'^[0-9]+/[0-9]+$'))) " +
+				"GROUP BY CURRENCY, BUCKET";
+
+			for (String sql : new String[] { depbSql, depgSql }) {
+				List<java.util.Map<String, Object>> rows =
+					jdbcTemplate.queryForList(sql, new Object[] { reportDate, reportDate });
+				for (java.util.Map<String, Object> r : rows) {
+					ranges.put(r.get("CURRENCY") + "|" + r.get("COL_KEY"), String.valueOf(r.get("RANGE_TXT")));
+				}
+			}
+
+			// Every derived cell is rewritten; no deposits => NULL (blank cell)
+			StringBuilder set = new StringBuilder();
+			List<Object> params = new ArrayList<Object>();
+			for (int i = 0; i < FCA_RATE_CURRENCIES.length; i++) {
+				for (String col : FCA_RATE_COLS) {
+					if (set.length() > 0) {
+						set.append(",");
+					}
+					set.append("R").append(10 + i).append("_").append(col).append("=?");
+					params.add(ranges.get(FCA_RATE_CURRENCIES[i] + "|" + col));
+				}
+			}
+			params.add(reportDate);
+
+			// Client rule (T15): rates are not added, so TOTAL column (M10:M14) and TOTAL row (15) stay blank
+			String blankTotals = "R10_TOTAL=NULL, R11_TOTAL=NULL, R12_TOTAL=NULL, R13_TOTAL=NULL, R14_TOTAL=NULL, "
+					+ "R15_CURRENT=NULL, R15_CALL=NULL, R15_SAVINGS=NULL, R15_NOTICE_0_31_DAYS=NULL, "
+					+ "R15_NOTICE_32_88_DAYS=NULL, R15_91_DEPOSIT_DAY=NULL, R15_FD_1_6_MONTHS=NULL, "
+					+ "R15_FD_7_12_MONTHS=NULL, R15_FD_13_18_MONTHS=NULL, R15_FD_19_24_MONTHS=NULL, "
+					+ "R15_FD_OVER_24_MONTHS=NULL, R15_TOTAL=NULL";
+
+			jdbcTemplate.update("UPDATE BRRS_M_INT_RATES_FCA_SUMMARYTABLE SET " + set + ", " + blankTotals
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", params.toArray());
+			jdbcTemplate.update("UPDATE BRRS_M_INT_RATES_FCA_DETAILTABLE SET " + set + ", " + blankTotals
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", params.toArray());
+			// pending modification record: clear old totals so approval / audit transfer cannot copy them back
+			jdbcTemplate.update("UPDATE BRRS_M_INT_RATES_FCA_MOD_SUMMARYTABLE SET " + blankTotals
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", reportDate);
+
+		} catch (Exception e) {
+			// Never break the report view; existing stored values are shown if derivation fails
+			logger.error("M_INT_RATES_FCA rate derivation failed for " + reportDate, e);
+		}
+	}
+
 private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 
 		String sql = "SELECT CASE " +
@@ -603,6 +695,8 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 
 	        // ---------- NORMAL SUMMARY ----------
 	        else {
+
+	            refreshRatesFromDeposits(d1);
 
 	            List<M_INT_RATES_FCA_Summary_Entity> T1Master =
 	                    getSummaryByDate(d1);
@@ -717,7 +811,9 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 
 		// 7. Log Audit Trail if changes exist
 		if (changes != null && !changes.isEmpty()) {
-			auditService.compareEntitiesmanual(oldcopy, modRecord, rptDate.toString(),
+			// Store the edited report date (yyyy-MM-dd) so that the Checker approves this date
+			String auditDate = new java.text.SimpleDateFormat("yyyy-MM-dd").format(rptDate);
+			auditService.compareEntitiesmanual(oldcopy, modRecord, auditDate,
 					"M INT RATES FCA Summary Screen", "BRRS_M_INT_RATES_FCA_MOD_SUMMARYTABLE");
 		}
 	}
@@ -735,6 +831,11 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 					Method getter = M_INT_RATES_FCA_Summary_Entity.class.getMethod(getterName);
 					Object value = getter.invoke(updatedEntity);
 
+					// Field not submitted by the form: keep the existing value
+					if (value == null) {
+						continue;
+					}
+
 					// Clean and convert string numbers to proper numeric format or null
 					if (value instanceof String) {
 						String valStr = ((String) value).trim().replace(",", "");
@@ -745,10 +846,7 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 						}
 					}
 
-					if (value == null) {
-						continue;
-					}
-
+					// A null here means the user cleared the cell, so it is saved as blank
 					Method setter = M_INT_RATES_FCA_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
 					setter.invoke(targetEntity, value);
 
@@ -1153,6 +1251,8 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 					} else {
 
 						// Fetch data
+
+						refreshRatesFromDeposits(dateformat.parse(todate));
 
 						List<M_INT_RATES_FCA_Summary_Entity> dataList = getSummaryByDate(dateformat.parse(todate));
 
@@ -1976,6 +2076,8 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 					}
 				} 
 				else {
+				refreshRatesFromDeposits(dateformat.parse(todate));
+
 				List<M_INT_RATES_FCA_Summary_Entity> dataList = getSummaryByDate(dateformat.parse(todate));
 
 				if (dataList.isEmpty()) {

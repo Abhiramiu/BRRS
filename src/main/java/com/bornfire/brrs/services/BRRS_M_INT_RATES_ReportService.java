@@ -598,6 +598,90 @@ public class BRRS_M_INT_RATES_ReportService {
 				+ R_PLACEHOLDERS + ",?,?,?,?,?,?,?,?,?)", params);
 	}
 
+	// =========================================================
+	// M_INT_RATES : Nominal Interest Rate (B) and Average Effective Rate (C) derived from GENERAL_MASTER_TABLE
+	// Row 13 Mortgage (LA101, LA105), 14 Overdraft (OD101, OD103, OD105), 17 Personal (LA102),
+	// 18 Other long term (LA015, LA104)  <- Loan Book (LOANB), staff excluded
+	// Row 21 Current (CURRENT, CHECK), 22 Call, 23 Savings, 41 Other rates (recurring deposit) <- Deposit Book (DEPB), Pula
+	// Row 35..40 Fixed deposits by original term <- Deposit General (DEPG), Pula, same buckets as M_DEP1
+	// Not touched: rows 11, 12, 15, 16, 24, 34 (91 days), 32, 33, Volume column and the other manual rows.
+	// =========================================================
+	private static final int[] INT_RATES_DERIVED_ROWS = { 13, 14, 17, 18, 21, 22, 23, 35, 36, 37, 38, 39, 40, 41 };
+
+	private void refreshRatesFromGeneralMaster(Date reportDate) {
+		try {
+			String sql =
+				"WITH b AS (SELECT CASE " +
+				"  WHEN REPORT_CODE = 'LOANB' AND RATE_OF_INTEREST >= 0 AND NVL(STAFF,'X') <> 'STAFF' AND SCHM_CODE IN ('LA101','LA105') THEN 13 " +
+				"  WHEN REPORT_CODE = 'LOANB' AND RATE_OF_INTEREST >= 0 AND NVL(STAFF,'X') <> 'STAFF' AND SCHM_CODE IN ('OD101','OD103','OD105') THEN 14 " +
+				"  WHEN REPORT_CODE = 'LOANB' AND RATE_OF_INTEREST >= 0 AND NVL(STAFF,'X') <> 'STAFF' AND SCHM_CODE = 'LA102' THEN 17 " +
+				"  WHEN REPORT_CODE = 'LOANB' AND RATE_OF_INTEREST >= 0 AND NVL(STAFF,'X') <> 'STAFF' AND SCHM_CODE IN ('LA015','LA104') THEN 18 " +
+				"  WHEN REPORT_CODE = 'DEPB' AND CURRENCY = 'BWP' AND RATE_OF_INTEREST >= 0 AND TYPE_OF_ACCOUNTS IN ('CURRENT','CHECK') THEN 21 " +
+				"  WHEN REPORT_CODE = 'DEPB' AND CURRENCY = 'BWP' AND RATE_OF_INTEREST >= 0 AND TYPE_OF_ACCOUNTS = 'CALL' THEN 22 " +
+				"  WHEN REPORT_CODE = 'DEPB' AND CURRENCY = 'BWP' AND RATE_OF_INTEREST >= 0 AND TYPE_OF_ACCOUNTS = 'SAVINGS' THEN 23 " +
+				"  WHEN REPORT_CODE = 'DEPB' AND CURRENCY = 'BWP' AND TYPE_OF_ACCOUNTS = 'TERM DEPOSIT' AND UPPER(SCHM_DESC) LIKE 'RECURRING%' THEN 41 " +
+				"  WHEN REPORT_CODE = 'DEPG' AND CURRENCY = 'BWP' THEN " +
+				"    DECODE(BRRS.BRRS_M_DEP1_TERM_BUCKET(PERIOD),'1-2 months',35,'0-6 months',36,'7-12 months',37," +
+				"           '13-18 months',38,'19-24 months',39,'Over 24 months',40) " +
+				"END AS ROW_NO, RATE_OF_INTEREST, EFFECTIVE_INTEREST_RATE " +
+				"FROM BRRS.GENERAL_MASTER_TABLE " +
+				"WHERE DEL_FLG = 'N' AND REPORT_CODE IN ('LOANB','DEPB','DEPG') " +
+				"AND REPORT_DATE >= TRUNC(?) AND REPORT_DATE < TRUNC(?) + 1) " +
+				"SELECT ROW_NO, " +
+				"CASE WHEN MIN(RNG) IS NULL THEN NULL ELSE TO_CHAR(MIN(RNG),'FM990.00') || '-' || TO_CHAR(MAX(RNG),'FM990.00') END AS B_RANGE, " +
+				"TO_CHAR(ROUND(AVG(AVGV),2),'FM990.00') AS C_AVG " +
+				"FROM (SELECT ROW_NO, " +
+				"        CASE WHEN ROW_NO IN (13,14,17,18) THEN CASE WHEN RATE_OF_INTEREST > 0 THEN RATE_OF_INTEREST END " +
+				"             ELSE RATE_OF_INTEREST END AS RNG, " +
+				"        CASE WHEN ROW_NO IN (13,14,17,18,21,22,23) THEN EFFECTIVE_INTEREST_RATE * 100 " +
+				"             ELSE RATE_OF_INTEREST END AS AVGV " +
+				"      FROM b WHERE ROW_NO IS NOT NULL) " +
+				"GROUP BY ROW_NO";
+
+			List<java.util.Map<String, Object>> rows =
+				jdbcTemplate.queryForList(sql, new Object[] { reportDate, reportDate });
+
+			java.util.Map<Integer, String[]> values = new java.util.HashMap<Integer, String[]>();
+			for (java.util.Map<String, Object> r : rows) {
+				Integer rowNo = ((Number) r.get("ROW_NO")).intValue();
+				Object bv = r.get("B_RANGE");
+				Object cv = r.get("C_AVG");
+				values.put(rowNo, new String[] { bv == null ? null : String.valueOf(bv),
+						cv == null ? null : String.valueOf(cv) });
+			}
+
+			// Every derived cell is rewritten. Fixed-deposit bucket with no deposits => 0.00 (client rule), other rows => NULL
+			StringBuilder set = new StringBuilder();
+			List<Object> params = new ArrayList<Object>();
+			for (int rowNo : INT_RATES_DERIVED_ROWS) {
+				String[] v = values.get(rowNo);
+				String b = v != null ? v[0] : null;
+				String c = v != null ? v[1] : null;
+				if (rowNo >= 35 && rowNo <= 40 && v == null) {
+					b = "0.00";
+					c = "0.00";
+				}
+				if (set.length() > 0) {
+					set.append(",");
+				}
+				set.append("R").append(rowNo).append("_NOMINAL_INTEREST_RATE=?,R").append(rowNo)
+						.append("_AVG_EFFECTIVE_RATE=?");
+				params.add(b);
+				params.add(c);
+			}
+			params.add(reportDate);
+
+			jdbcTemplate.update("UPDATE BRRS_M_INT_RATES_SUMMARYTABLE SET " + set
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", params.toArray());
+			jdbcTemplate.update("UPDATE BRRS_M_INT_RATES_DETAILTABLE SET " + set
+					+ " WHERE TRUNC(REPORT_DATE) = TRUNC(?)", params.toArray());
+
+		} catch (Exception e) {
+			// Never break the report view; existing stored values are shown if derivation fails
+			logger.error("M_INT_RATES rate derivation failed for " + reportDate, e);
+		}
+	}
+
 private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 
 		String sql = "SELECT CASE " +
@@ -681,6 +765,8 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 
 			// ---------- NORMAL SUMMARY ----------
 			else {
+
+				refreshRatesFromGeneralMaster(d1);
 
 				List<M_INT_RATES_Summary_Entity> T1Master = getSummaryByDate(d1);
 
@@ -852,7 +938,9 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 						Method getter = M_INT_RATES_Summary_Entity.class.getMethod(getterName);
 						Object value = getter.invoke(updatedEntity);
 
-						boolean isStringField = field.equals("LENDING");
+						// Nominal rate and average rate are text columns (a range such as 6.01-15.26 is allowed); row 24 keeps its old handling
+						boolean isStringField = field.equals("LENDING")
+								|| ((field.equals("NOMINAL_INTEREST_RATE") || field.equals("AVG_EFFECTIVE_RATE")) && i != 24);
 
 						// Clean and sanitize string numbers to BigDecimal or null
 						if (value instanceof String) {
@@ -971,7 +1059,9 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 					Method getter = M_INT_RATES_Summary_Entity.class.getMethod(getterName);
 					Object value = getter.invoke(entity);
 
-					boolean isStringField = field.equals("LENDING");
+					// Nominal rate and average rate are text columns (a range such as 6.01-15.26 is allowed); row 24 keeps its old handling
+					boolean isStringField = field.equals("LENDING")
+							|| ((field.equals("NOMINAL_INTEREST_RATE") || field.equals("AVG_EFFECTIVE_RATE")) && i != 24);
 					if (value instanceof String) {
 						String valStr = ((String) value).trim();
 						if (valStr.isEmpty()) {
@@ -1367,6 +1457,8 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 			} else {
 
 				// Fetch data
+
+				refreshRatesFromGeneralMaster(dateformat.parse(todate));
 
 				List<M_INT_RATES_Summary_Entity> dataList = getSummaryByDate(dateformat.parse(todate));
 
@@ -2467,6 +2559,8 @@ private String getishighestversion(Date reportDate, BigDecimal reportVersion) {
 				throw new RuntimeException("Date format must be dd-MMM-yyyy (e.g. 31-Jul-2025)");
 			}
 		} else {
+			refreshRatesFromGeneralMaster(dateformat.parse(todate));
+
 			List<M_INT_RATES_Summary_Entity> dataList = getSummaryByDate(dateformat.parse(todate));
 
 			if (dataList.isEmpty()) {
