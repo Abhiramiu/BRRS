@@ -307,32 +307,35 @@ public class BRRS_Q_STAFF_Report_Service {
 
 	public List<Map<String, Object>> get_Q_STAFFArchival() {
 
-		String sql = "SELECT REPORT_DATE, REPORT_VERSION " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE "
-				+ "ORDER BY TRUNC(REPORT_DATE) DESC, REPORT_VERSION DESC";
+		String sql = "SELECT REPORT_DATE, DATA_ENTRY_VERSION " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE "
+				+ "ORDER BY TRUNC(REPORT_DATE) DESC, DATA_ENTRY_VERSION DESC";
 
 		return jdbcTemplate.queryForList(sql);
 	}
 
 	public List<Q_STAFF_Resub_Detail_Entity> getResubDetaildatabydateList(Date reportDate, BigDecimal reportVersion) {
 
-		String sql = "SELECT * " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE " + "WHERE REPORT_DATE = ? "
-				+ "AND REPORT_VERSION = ?";
+		String sql = "SELECT * " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE " + "WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "AND DATA_ENTRY_VERSION = ?";
 
-		return jdbcTemplate.query(sql, new Object[] { reportDate, reportVersion },
+		return jdbcTemplate.query(sql,
+				new Object[] { reportDate, reportVersion != null ? reportVersion.toPlainString() : null },
 				new Q_STAFF_RESUB_Detail_RowMapper());
 	}
 
 	public BigDecimal findResubDetailMaxVersion(Date reportDate) {
 
-		String sql = "SELECT MAX(REPORT_VERSION) " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE " + "WHERE REPORT_DATE = ?";
+		String sql = "SELECT MAX(TO_NUMBER(DATA_ENTRY_VERSION)) " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?) "
+				+ "AND REGEXP_LIKE(DATA_ENTRY_VERSION, '^\\d+(\\.\\d+)?$')";
 
 		return jdbcTemplate.queryForObject(sql, new Object[] { reportDate }, BigDecimal.class);
 	}
 
 	public Q_STAFF_Resub_Detail_Entity getdResubDetailDatabydateListWithVersion() {
 
-		String sql = "SELECT * " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE " + "WHERE REPORT_VERSION IS NOT NULL "
-				+ "ORDER BY REPORT_VERSION ASC " + "FETCH FIRST 1 ROWS ONLY";
+		String sql = "SELECT * " + "FROM BRRS_Q_STAFF_RESUB_DETAILTABLE " + "WHERE DATA_ENTRY_VERSION IS NOT NULL "
+				+ "ORDER BY TRUNC(REPORT_DATE) DESC, DATA_ENTRY_VERSION DESC " + "FETCH FIRST 1 ROWS ONLY";
 
 		return jdbcTemplate.queryForObject(sql, new Q_STAFF_RESUB_Detail_RowMapper());
 	}
@@ -4219,1000 +4222,240 @@ public class BRRS_Q_STAFF_Report_Service {
 		public Q_STAFF_Resub_Detail_Entity mapRow(ResultSet rs, int rowNum) throws SQLException {
 
 			Q_STAFF_Resub_Detail_Entity obj = new Q_STAFF_Resub_Detail_Entity();
-// R9
-			obj.setR9_STAFF_COMPLEMENT(rs.getString("R9_STAFF_COMPLEMENT"));
-			obj.setR9_LOCAL(rs.getBigDecimal("R9_LOCAL"));
-			obj.setR9_EXPARIATES(rs.getBigDecimal("R9_EXPARIATES"));
-			obj.setR9_TOTAL(rs.getBigDecimal("R9_TOTAL"));
 
-			// R10
-			obj.setR10_STAFF_COMPLEMENT(rs.getString("R10_STAFF_COMPLEMENT"));
-			obj.setR10_LOCAL(rs.getBigDecimal("R10_LOCAL"));
-			obj.setR10_EXPARIATES(rs.getBigDecimal("R10_EXPARIATES"));
-			obj.setR10_TOTAL(rs.getBigDecimal("R10_TOTAL"));
-
-			// R11
-			obj.setR11_STAFF_COMPLEMENT(rs.getString("R11_STAFF_COMPLEMENT"));
-			obj.setR11_LOCAL(rs.getBigDecimal("R11_LOCAL"));
-			obj.setR11_EXPARIATES(rs.getBigDecimal("R11_EXPARIATES"));
-			obj.setR11_TOTAL(rs.getBigDecimal("R11_TOTAL"));
-
-			// R12
-			obj.setR12_STAFF_COMPLEMENT(rs.getString("R12_STAFF_COMPLEMENT"));
-			obj.setR12_LOCAL(rs.getBigDecimal("R12_LOCAL"));
-			obj.setR12_EXPARIATES(rs.getBigDecimal("R12_EXPARIATES"));
-			obj.setR12_TOTAL(rs.getBigDecimal("R12_TOTAL"));
-
-			// R13
-			obj.setR13_STAFF_COMPLEMENT(rs.getString("R13_STAFF_COMPLEMENT"));
-			obj.setR13_LOCAL(rs.getBigDecimal("R13_LOCAL"));
-			obj.setR13_EXPARIATES(rs.getBigDecimal("R13_EXPARIATES"));
-			obj.setR13_TOTAL(rs.getBigDecimal("R13_TOTAL"));
-
-			// R14
-			obj.setR14_STAFF_COMPLEMENT(rs.getString("R14_STAFF_COMPLEMENT"));
-			obj.setR14_LOCAL(rs.getBigDecimal("R14_LOCAL"));
-			obj.setR14_EXPARIATES(rs.getBigDecimal("R14_EXPARIATES"));
-			obj.setR14_TOTAL(rs.getBigDecimal("R14_TOTAL"));
-
-			// R15
-			obj.setR15_STAFF_COMPLEMENT(rs.getString("R15_STAFF_COMPLEMENT"));
-			obj.setR15_LOCAL(rs.getBigDecimal("R15_LOCAL"));
-			obj.setR15_EXPARIATES(rs.getBigDecimal("R15_EXPARIATES"));
-			obj.setR15_TOTAL(rs.getBigDecimal("R15_TOTAL"));
-
-			// R21
-			obj.setR21_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R21_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR21_LOCAL(rs.getBigDecimal("R21_LOCAL"));
-			obj.setR21_EXPARIATES(rs.getBigDecimal("R21_EXPARIATES"));
-			obj.setR21_TOTAL(rs.getBigDecimal("R21_TOTAL"));
-
-			// R22
-			obj.setR22_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R22_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR22_LOCAL(rs.getBigDecimal("R22_LOCAL"));
-			obj.setR22_EXPARIATES(rs.getBigDecimal("R22_EXPARIATES"));
-			obj.setR22_TOTAL(rs.getBigDecimal("R22_TOTAL"));
-
-			// R23
-			obj.setR23_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R23_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR23_LOCAL(rs.getBigDecimal("R23_LOCAL"));
-			obj.setR23_EXPARIATES(rs.getBigDecimal("R23_EXPARIATES"));
-			obj.setR23_TOTAL(rs.getBigDecimal("R23_TOTAL"));
-
-			// R24
-			obj.setR24_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R24_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR24_LOCAL(rs.getBigDecimal("R24_LOCAL"));
-			obj.setR24_EXPARIATES(rs.getBigDecimal("R24_EXPARIATES"));
-			obj.setR24_TOTAL(rs.getBigDecimal("R24_TOTAL"));
-
-			// R25
-			obj.setR25_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R25_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR25_LOCAL(rs.getBigDecimal("R25_LOCAL"));
-			obj.setR25_EXPARIATES(rs.getBigDecimal("R25_EXPARIATES"));
-			obj.setR25_TOTAL(rs.getBigDecimal("R25_TOTAL"));
-
-			// R26
-			obj.setR26_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R26_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR26_LOCAL(rs.getBigDecimal("R26_LOCAL"));
-			obj.setR26_EXPARIATES(rs.getBigDecimal("R26_EXPARIATES"));
-			obj.setR26_TOTAL(rs.getBigDecimal("R26_TOTAL"));
-
-			// R27
-			obj.setR27_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R27_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR27_LOCAL(rs.getBigDecimal("R27_LOCAL"));
-			obj.setR27_EXPARIATES(rs.getBigDecimal("R27_EXPARIATES"));
-			obj.setR27_TOTAL(rs.getBigDecimal("R27_TOTAL"));
-
-			// R28
-			obj.setR28_SENIOR_MANAGEMENT_COMPENSATION(rs.getString("R28_SENIOR_MANAGEMENT_COMPENSATION"));
-			obj.setR28_LOCAL(rs.getBigDecimal("R28_LOCAL"));
-			obj.setR28_EXPARIATES(rs.getBigDecimal("R28_EXPARIATES"));
-			obj.setR28_TOTAL(rs.getBigDecimal("R28_TOTAL"));
-
-			// R33
-			obj.setR33_STAFF_LOANS(rs.getString("R33_STAFF_LOANS"));
-			obj.setR33_ORIGINAL_AMT(rs.getBigDecimal("R33_ORIGINAL_AMT"));
-			obj.setR33_BALANCE_OUTSTANDING(rs.getBigDecimal("R33_BALANCE_OUTSTANDING"));
-			obj.setR33_NO_OF_ACS(rs.getBigDecimal("R33_NO_OF_ACS"));
-			obj.setR33_INTEREST_RATE(rs.getBigDecimal("R33_INTEREST_RATE"));
-
-			// R34
-			obj.setR34_STAFF_LOANS(rs.getString("R34_STAFF_LOANS"));
-			obj.setR34_ORIGINAL_AMT(rs.getBigDecimal("R34_ORIGINAL_AMT"));
-			obj.setR34_BALANCE_OUTSTANDING(rs.getBigDecimal("R34_BALANCE_OUTSTANDING"));
-			obj.setR34_NO_OF_ACS(rs.getBigDecimal("R34_NO_OF_ACS"));
-			obj.setR34_INTEREST_RATE(rs.getBigDecimal("R34_INTEREST_RATE"));
-
-			// R35
-			obj.setR35_STAFF_LOANS(rs.getString("R35_STAFF_LOANS"));
-			obj.setR35_ORIGINAL_AMT(rs.getBigDecimal("R35_ORIGINAL_AMT"));
-			obj.setR35_BALANCE_OUTSTANDING(rs.getBigDecimal("R35_BALANCE_OUTSTANDING"));
-			obj.setR35_NO_OF_ACS(rs.getBigDecimal("R35_NO_OF_ACS"));
-			obj.setR35_INTEREST_RATE(rs.getBigDecimal("R35_INTEREST_RATE"));
-
-			// R36
-			obj.setR36_STAFF_LOANS(rs.getString("R36_STAFF_LOANS"));
-			obj.setR36_ORIGINAL_AMT(rs.getBigDecimal("R36_ORIGINAL_AMT"));
-			obj.setR36_BALANCE_OUTSTANDING(rs.getBigDecimal("R36_BALANCE_OUTSTANDING"));
-			obj.setR36_NO_OF_ACS(rs.getBigDecimal("R36_NO_OF_ACS"));
-			obj.setR36_INTEREST_RATE(rs.getBigDecimal("R36_INTEREST_RATE"));
-
-			// R37
-			obj.setR37_STAFF_LOANS(rs.getString("R37_STAFF_LOANS"));
-			obj.setR37_ORIGINAL_AMT(rs.getBigDecimal("R37_ORIGINAL_AMT"));
-			obj.setR37_BALANCE_OUTSTANDING(rs.getBigDecimal("R37_BALANCE_OUTSTANDING"));
-			obj.setR37_NO_OF_ACS(rs.getBigDecimal("R37_NO_OF_ACS"));
-			obj.setR37_INTEREST_RATE(rs.getBigDecimal("R37_INTEREST_RATE"));
-
-			// R38
-			obj.setR38_STAFF_LOANS(rs.getString("R38_STAFF_LOANS"));
-			obj.setR38_ORIGINAL_AMT(rs.getBigDecimal("R38_ORIGINAL_AMT"));
-			obj.setR38_BALANCE_OUTSTANDING(rs.getBigDecimal("R38_BALANCE_OUTSTANDING"));
-			obj.setR38_NO_OF_ACS(rs.getBigDecimal("R38_NO_OF_ACS"));
-			obj.setR38_INTEREST_RATE(rs.getBigDecimal("R38_INTEREST_RATE"));
-
-			// =========================
-			// COMMON FIELDS
-			// =========================
-			obj.setReport_date(rs.getDate("report_date"));
-			obj.setReport_version(rs.getBigDecimal("report_version"));
-			obj.setReportResubDate(rs.getDate("report_resubdate"));
-
-			obj.setReport_frequency(rs.getString("report_frequency"));
-			obj.setReport_code(rs.getString("report_code"));
-			obj.setReport_desc(rs.getString("report_desc"));
-
-			obj.setEntity_flg(rs.getString("entity_flg"));
-			obj.setModify_flg(rs.getString("modify_flg"));
-			obj.setDel_flg(rs.getString("del_flg"));
+			obj.setSno(rs.getObject("SNO") != null ? rs.getLong("SNO") : null);
+			obj.setCustId(rs.getString("CUST_ID"));
+			obj.setAcctNumber(rs.getString("ACCT_NUMBER"));
+			obj.setAcctName(rs.getString("ACCT_NAME"));
+			obj.setDataType(rs.getString("DATA_TYPE"));
+			obj.setAcctBalanceInPula(rs.getBigDecimal("ACCT_BALANCE_IN_PULA"));
+			obj.setSanctionLimit(rs.getBigDecimal("SANCTION_LIMIT"));
+			obj.setRateOfInterest(rs.getBigDecimal("RATE_OF_INTEREST"));
+			obj.setStaff(rs.getString("STAFF"));
+			obj.setSegment(rs.getString("SEGMENT"));
+			obj.setUnsecured(rs.getString("UNSECURED"));
+			obj.setReportName(rs.getString("REPORT_NAME"));
+			obj.setReportLabel(rs.getString("REPORT_LABEL"));
+			obj.setReportAddlCriteria1(rs.getString("REPORT_ADDL_CRITERIA_1"));
+			obj.setReportDate(rs.getDate("REPORT_DATE"));
+			obj.setDataEntryVersion(rs.getString("DATA_ENTRY_VERSION"));
+			obj.setReportResubDate(rs.getDate("REPORT_RESUBDATE"));
+			obj.setReportRemarks(rs.getString("REPORT_REMARKS"));
+			obj.setModificationRemarks(rs.getString("MODIFICATION_REMARKS"));
+			obj.setCreate_user(rs.getString("CREATE_USER"));
+			obj.setCreate_time(rs.getDate("CREATE_TIME"));
+			obj.setModify_user(rs.getString("MODIFY_USER"));
+			obj.setModify_time(rs.getDate("MODIFY_TIME"));
+			obj.setVerify_user(rs.getString("VERIFY_USER"));
+			obj.setVerify_time(rs.getDate("VERIFY_TIME"));
+			String entityFlg = rs.getString("ENTITY_FLG");
+			obj.setEntity_flg(entityFlg != null && !entityFlg.isEmpty() ? entityFlg.charAt(0) : ' ');
+			String modifyFlg = rs.getString("MODIFY_FLG");
+			obj.setModify_flg(modifyFlg != null && !modifyFlg.isEmpty() ? modifyFlg.charAt(0) : ' ');
+			String delFlg = rs.getString("DEL_FLG");
+			obj.setDel_flg(delFlg != null && !delFlg.isEmpty() ? delFlg.charAt(0) : ' ');
 
 			return obj;
 		}
 	}
 
 	public class Q_STAFF_Resub_Detail_Entity {
-		private String R9_STAFF_COMPLEMENT;
-		private BigDecimal R9_LOCAL;
-		private BigDecimal R9_EXPARIATES;
-		private BigDecimal R9_TOTAL;
-		private String R10_STAFF_COMPLEMENT;
-		private BigDecimal R10_LOCAL;
-		private BigDecimal R10_EXPARIATES;
-		private BigDecimal R10_TOTAL;
-		private String R11_STAFF_COMPLEMENT;
-		private BigDecimal R11_LOCAL;
-		private BigDecimal R11_EXPARIATES;
-		private BigDecimal R11_TOTAL;
-		private String R12_STAFF_COMPLEMENT;
-		private BigDecimal R12_LOCAL;
-		private BigDecimal R12_EXPARIATES;
-		private BigDecimal R12_TOTAL;
-		private String R13_STAFF_COMPLEMENT;
-		private BigDecimal R13_LOCAL;
-		private BigDecimal R13_EXPARIATES;
-		private BigDecimal R13_TOTAL;
-		private String R14_STAFF_COMPLEMENT;
-		private BigDecimal R14_LOCAL;
-		private BigDecimal R14_EXPARIATES;
-		private BigDecimal R14_TOTAL;
-		private String R15_STAFF_COMPLEMENT;
-		private BigDecimal R15_LOCAL;
-		private BigDecimal R15_EXPARIATES;
-		private BigDecimal R15_TOTAL;
-		private String R21_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R21_LOCAL;
-		private BigDecimal R21_EXPARIATES;
-		private BigDecimal R21_TOTAL;
-		private String R22_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R22_LOCAL;
-		private BigDecimal R22_EXPARIATES;
-		private BigDecimal R22_TOTAL;
-		private String R23_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R23_LOCAL;
-		private BigDecimal R23_EXPARIATES;
-		private BigDecimal R23_TOTAL;
-		private String R24_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R24_LOCAL;
-		private BigDecimal R24_EXPARIATES;
-		private BigDecimal R24_TOTAL;
-		private String R25_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R25_LOCAL;
-		private BigDecimal R25_EXPARIATES;
-		private BigDecimal R25_TOTAL;
-		private String R26_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R26_LOCAL;
-		private BigDecimal R26_EXPARIATES;
-		private BigDecimal R26_TOTAL;
-		private String R27_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R27_LOCAL;
-		private BigDecimal R27_EXPARIATES;
-		private BigDecimal R27_TOTAL;
-		private String R28_SENIOR_MANAGEMENT_COMPENSATION;
-		private BigDecimal R28_LOCAL;
-		private BigDecimal R28_EXPARIATES;
-		private BigDecimal R28_TOTAL;
-		private String R33_STAFF_LOANS;
-		private BigDecimal R33_ORIGINAL_AMT;
-		private BigDecimal R33_BALANCE_OUTSTANDING;
-		private BigDecimal R33_NO_OF_ACS;
-		private BigDecimal R33_INTEREST_RATE;
-		private String R34_STAFF_LOANS;
-		private BigDecimal R34_ORIGINAL_AMT;
-		private BigDecimal R34_BALANCE_OUTSTANDING;
-		private BigDecimal R34_NO_OF_ACS;
-		private BigDecimal R34_INTEREST_RATE;
-		private String R35_STAFF_LOANS;
-		private BigDecimal R35_ORIGINAL_AMT;
-		private BigDecimal R35_BALANCE_OUTSTANDING;
-		private BigDecimal R35_NO_OF_ACS;
-		private BigDecimal R35_INTEREST_RATE;
-		private String R36_STAFF_LOANS;
-		private BigDecimal R36_ORIGINAL_AMT;
-		private BigDecimal R36_BALANCE_OUTSTANDING;
-		private BigDecimal R36_NO_OF_ACS;
-		private BigDecimal R36_INTEREST_RATE;
-		private String R37_STAFF_LOANS;
-		private BigDecimal R37_ORIGINAL_AMT;
-		private BigDecimal R37_BALANCE_OUTSTANDING;
-		private BigDecimal R37_NO_OF_ACS;
-		private BigDecimal R37_INTEREST_RATE;
-		private String R38_STAFF_LOANS;
-		private BigDecimal R38_ORIGINAL_AMT;
-		private BigDecimal R38_BALANCE_OUTSTANDING;
-		private BigDecimal R38_NO_OF_ACS;
-		private BigDecimal R38_INTEREST_RATE;
-		@Temporal(TemporalType.DATE)
-		@DateTimeFormat(pattern = "dd/MM/yyyy")
-		@Id
-		private Date report_date;
 
-		@Id
-		private BigDecimal report_version;
+		private Long sno;
+
+		@Column(name = "CUST_ID")
+		private String custId;
+
+		@Column(name = "ACCT_NUMBER")
+		private String acctNumber;
+
+		@Column(name = "ACCT_NAME")
+		private String acctName;
+
+		@Column(name = "DATA_TYPE")
+		private String dataType;
+
+		@Column(name = "ACCT_BALANCE_IN_PULA", precision = 24, scale = 2)
+		private BigDecimal acctBalanceInPula;
+
+		@Column(name = "SANCTION_LIMIT", precision = 24, scale = 2)
+		private BigDecimal sanctionLimit;
+
+		@Column(name = "RATE_OF_INTEREST", precision = 24, scale = 4)
+		private BigDecimal rateOfInterest;
+
+		@Column(name = "STAFF")
+		private String staff;
+
+		@Column(name = "SEGMENT")
+		private String segment;
+
+		@Column(name = "UNSECURED")
+		private String unsecured;
+
+		@Column(name = "REPORT_NAME")
+		private String reportName;
+
+		@Column(name = "REPORT_LABEL")
+		private String reportLabel;
+
+		@Column(name = "REPORT_ADDL_CRITERIA_1")
+		private String reportAddlCriteria1;
+
+		@Column(name = "REPORT_DATE")
+		@Temporal(TemporalType.DATE)
+		@DateTimeFormat(pattern = "yyyy-MM-dd")
+		private Date reportDate;
+
+		@Column(name = "DATA_ENTRY_VERSION")
+		private String dataEntryVersion;
 
 		@Column(name = "REPORT_RESUBDATE")
+		@Temporal(TemporalType.DATE)
 		private Date reportResubDate;
 
-		private String report_frequency;
-		private String report_code;
-		private String report_desc;
-		private String entity_flg;
-		private String modify_flg;
-		private String del_flg;
-
-		public String getR9_STAFF_COMPLEMENT() {
-			return R9_STAFF_COMPLEMENT;
-		}
-
-		public void setR9_STAFF_COMPLEMENT(String r9_STAFF_COMPLEMENT) {
-			R9_STAFF_COMPLEMENT = r9_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR9_LOCAL() {
-			return R9_LOCAL;
-		}
-
-		public void setR9_LOCAL(BigDecimal r9_LOCAL) {
-			R9_LOCAL = r9_LOCAL;
-		}
-
-		public BigDecimal getR9_EXPARIATES() {
-			return R9_EXPARIATES;
-		}
-
-		public void setR9_EXPARIATES(BigDecimal r9_EXPARIATES) {
-			R9_EXPARIATES = r9_EXPARIATES;
-		}
-
-		public BigDecimal getR9_TOTAL() {
-			return R9_TOTAL;
-		}
-
-		public void setR9_TOTAL(BigDecimal r9_TOTAL) {
-			R9_TOTAL = r9_TOTAL;
-		}
-
-		public String getR10_STAFF_COMPLEMENT() {
-			return R10_STAFF_COMPLEMENT;
-		}
-
-		public void setR10_STAFF_COMPLEMENT(String r10_STAFF_COMPLEMENT) {
-			R10_STAFF_COMPLEMENT = r10_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR10_LOCAL() {
-			return R10_LOCAL;
-		}
-
-		public void setR10_LOCAL(BigDecimal r10_LOCAL) {
-			R10_LOCAL = r10_LOCAL;
-		}
-
-		public BigDecimal getR10_EXPARIATES() {
-			return R10_EXPARIATES;
-		}
-
-		public void setR10_EXPARIATES(BigDecimal r10_EXPARIATES) {
-			R10_EXPARIATES = r10_EXPARIATES;
-		}
-
-		public BigDecimal getR10_TOTAL() {
-			return R10_TOTAL;
-		}
-
-		public void setR10_TOTAL(BigDecimal r10_TOTAL) {
-			R10_TOTAL = r10_TOTAL;
-		}
-
-		public String getR11_STAFF_COMPLEMENT() {
-			return R11_STAFF_COMPLEMENT;
-		}
-
-		public void setR11_STAFF_COMPLEMENT(String r11_STAFF_COMPLEMENT) {
-			R11_STAFF_COMPLEMENT = r11_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR11_LOCAL() {
-			return R11_LOCAL;
-		}
-
-		public void setR11_LOCAL(BigDecimal r11_LOCAL) {
-			R11_LOCAL = r11_LOCAL;
-		}
-
-		public BigDecimal getR11_EXPARIATES() {
-			return R11_EXPARIATES;
-		}
-
-		public void setR11_EXPARIATES(BigDecimal r11_EXPARIATES) {
-			R11_EXPARIATES = r11_EXPARIATES;
-		}
-
-		public BigDecimal getR11_TOTAL() {
-			return R11_TOTAL;
-		}
-
-		public void setR11_TOTAL(BigDecimal r11_TOTAL) {
-			R11_TOTAL = r11_TOTAL;
-		}
-
-		public String getR12_STAFF_COMPLEMENT() {
-			return R12_STAFF_COMPLEMENT;
-		}
-
-		public void setR12_STAFF_COMPLEMENT(String r12_STAFF_COMPLEMENT) {
-			R12_STAFF_COMPLEMENT = r12_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR12_LOCAL() {
-			return R12_LOCAL;
-		}
-
-		public void setR12_LOCAL(BigDecimal r12_LOCAL) {
-			R12_LOCAL = r12_LOCAL;
-		}
-
-		public BigDecimal getR12_EXPARIATES() {
-			return R12_EXPARIATES;
-		}
-
-		public void setR12_EXPARIATES(BigDecimal r12_EXPARIATES) {
-			R12_EXPARIATES = r12_EXPARIATES;
-		}
-
-		public BigDecimal getR12_TOTAL() {
-			return R12_TOTAL;
-		}
-
-		public void setR12_TOTAL(BigDecimal r12_TOTAL) {
-			R12_TOTAL = r12_TOTAL;
-		}
-
-		public String getR13_STAFF_COMPLEMENT() {
-			return R13_STAFF_COMPLEMENT;
-		}
-
-		public void setR13_STAFF_COMPLEMENT(String r13_STAFF_COMPLEMENT) {
-			R13_STAFF_COMPLEMENT = r13_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR13_LOCAL() {
-			return R13_LOCAL;
-		}
-
-		public void setR13_LOCAL(BigDecimal r13_LOCAL) {
-			R13_LOCAL = r13_LOCAL;
-		}
-
-		public BigDecimal getR13_EXPARIATES() {
-			return R13_EXPARIATES;
-		}
-
-		public void setR13_EXPARIATES(BigDecimal r13_EXPARIATES) {
-			R13_EXPARIATES = r13_EXPARIATES;
-		}
-
-		public BigDecimal getR13_TOTAL() {
-			return R13_TOTAL;
-		}
-
-		public void setR13_TOTAL(BigDecimal r13_TOTAL) {
-			R13_TOTAL = r13_TOTAL;
-		}
-
-		public String getR14_STAFF_COMPLEMENT() {
-			return R14_STAFF_COMPLEMENT;
-		}
-
-		public void setR14_STAFF_COMPLEMENT(String r14_STAFF_COMPLEMENT) {
-			R14_STAFF_COMPLEMENT = r14_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR14_LOCAL() {
-			return R14_LOCAL;
-		}
-
-		public void setR14_LOCAL(BigDecimal r14_LOCAL) {
-			R14_LOCAL = r14_LOCAL;
-		}
-
-		public BigDecimal getR14_EXPARIATES() {
-			return R14_EXPARIATES;
-		}
-
-		public void setR14_EXPARIATES(BigDecimal r14_EXPARIATES) {
-			R14_EXPARIATES = r14_EXPARIATES;
-		}
-
-		public BigDecimal getR14_TOTAL() {
-			return R14_TOTAL;
-		}
-
-		public void setR14_TOTAL(BigDecimal r14_TOTAL) {
-			R14_TOTAL = r14_TOTAL;
-		}
-
-		public String getR15_STAFF_COMPLEMENT() {
-			return R15_STAFF_COMPLEMENT;
-		}
-
-		public void setR15_STAFF_COMPLEMENT(String r15_STAFF_COMPLEMENT) {
-			R15_STAFF_COMPLEMENT = r15_STAFF_COMPLEMENT;
-		}
-
-		public BigDecimal getR15_LOCAL() {
-			return R15_LOCAL;
-		}
-
-		public void setR15_LOCAL(BigDecimal r15_LOCAL) {
-			R15_LOCAL = r15_LOCAL;
-		}
-
-		public BigDecimal getR15_EXPARIATES() {
-			return R15_EXPARIATES;
-		}
-
-		public void setR15_EXPARIATES(BigDecimal r15_EXPARIATES) {
-			R15_EXPARIATES = r15_EXPARIATES;
-		}
-
-		public BigDecimal getR15_TOTAL() {
-			return R15_TOTAL;
-		}
-
-		public void setR15_TOTAL(BigDecimal r15_TOTAL) {
-			R15_TOTAL = r15_TOTAL;
-		}
-
-		public String getR21_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R21_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR21_SENIOR_MANAGEMENT_COMPENSATION(String r21_SENIOR_MANAGEMENT_COMPENSATION) {
-			R21_SENIOR_MANAGEMENT_COMPENSATION = r21_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR21_LOCAL() {
-			return R21_LOCAL;
-		}
-
-		public void setR21_LOCAL(BigDecimal r21_LOCAL) {
-			R21_LOCAL = r21_LOCAL;
-		}
-
-		public BigDecimal getR21_EXPARIATES() {
-			return R21_EXPARIATES;
-		}
-
-		public void setR21_EXPARIATES(BigDecimal r21_EXPARIATES) {
-			R21_EXPARIATES = r21_EXPARIATES;
-		}
-
-		public BigDecimal getR21_TOTAL() {
-			return R21_TOTAL;
-		}
-
-		public void setR21_TOTAL(BigDecimal r21_TOTAL) {
-			R21_TOTAL = r21_TOTAL;
-		}
-
-		public String getR22_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R22_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR22_SENIOR_MANAGEMENT_COMPENSATION(String r22_SENIOR_MANAGEMENT_COMPENSATION) {
-			R22_SENIOR_MANAGEMENT_COMPENSATION = r22_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR22_LOCAL() {
-			return R22_LOCAL;
-		}
-
-		public void setR22_LOCAL(BigDecimal r22_LOCAL) {
-			R22_LOCAL = r22_LOCAL;
-		}
-
-		public BigDecimal getR22_EXPARIATES() {
-			return R22_EXPARIATES;
-		}
-
-		public void setR22_EXPARIATES(BigDecimal r22_EXPARIATES) {
-			R22_EXPARIATES = r22_EXPARIATES;
-		}
-
-		public BigDecimal getR22_TOTAL() {
-			return R22_TOTAL;
-		}
-
-		public void setR22_TOTAL(BigDecimal r22_TOTAL) {
-			R22_TOTAL = r22_TOTAL;
-		}
-
-		public String getR23_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R23_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR23_SENIOR_MANAGEMENT_COMPENSATION(String r23_SENIOR_MANAGEMENT_COMPENSATION) {
-			R23_SENIOR_MANAGEMENT_COMPENSATION = r23_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR23_LOCAL() {
-			return R23_LOCAL;
-		}
-
-		public void setR23_LOCAL(BigDecimal r23_LOCAL) {
-			R23_LOCAL = r23_LOCAL;
-		}
-
-		public BigDecimal getR23_EXPARIATES() {
-			return R23_EXPARIATES;
-		}
-
-		public void setR23_EXPARIATES(BigDecimal r23_EXPARIATES) {
-			R23_EXPARIATES = r23_EXPARIATES;
-		}
-
-		public BigDecimal getR23_TOTAL() {
-			return R23_TOTAL;
-		}
-
-		public void setR23_TOTAL(BigDecimal r23_TOTAL) {
-			R23_TOTAL = r23_TOTAL;
-		}
-
-		public String getR24_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R24_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR24_SENIOR_MANAGEMENT_COMPENSATION(String r24_SENIOR_MANAGEMENT_COMPENSATION) {
-			R24_SENIOR_MANAGEMENT_COMPENSATION = r24_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR24_LOCAL() {
-			return R24_LOCAL;
-		}
-
-		public void setR24_LOCAL(BigDecimal r24_LOCAL) {
-			R24_LOCAL = r24_LOCAL;
-		}
-
-		public BigDecimal getR24_EXPARIATES() {
-			return R24_EXPARIATES;
-		}
-
-		public void setR24_EXPARIATES(BigDecimal r24_EXPARIATES) {
-			R24_EXPARIATES = r24_EXPARIATES;
-		}
-
-		public BigDecimal getR24_TOTAL() {
-			return R24_TOTAL;
-		}
-
-		public void setR24_TOTAL(BigDecimal r24_TOTAL) {
-			R24_TOTAL = r24_TOTAL;
-		}
-
-		public String getR25_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R25_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR25_SENIOR_MANAGEMENT_COMPENSATION(String r25_SENIOR_MANAGEMENT_COMPENSATION) {
-			R25_SENIOR_MANAGEMENT_COMPENSATION = r25_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR25_LOCAL() {
-			return R25_LOCAL;
-		}
-
-		public void setR25_LOCAL(BigDecimal r25_LOCAL) {
-			R25_LOCAL = r25_LOCAL;
-		}
-
-		public BigDecimal getR25_EXPARIATES() {
-			return R25_EXPARIATES;
-		}
-
-		public void setR25_EXPARIATES(BigDecimal r25_EXPARIATES) {
-			R25_EXPARIATES = r25_EXPARIATES;
-		}
-
-		public BigDecimal getR25_TOTAL() {
-			return R25_TOTAL;
-		}
-
-		public void setR25_TOTAL(BigDecimal r25_TOTAL) {
-			R25_TOTAL = r25_TOTAL;
-		}
-
-		public String getR26_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R26_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR26_SENIOR_MANAGEMENT_COMPENSATION(String r26_SENIOR_MANAGEMENT_COMPENSATION) {
-			R26_SENIOR_MANAGEMENT_COMPENSATION = r26_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR26_LOCAL() {
-			return R26_LOCAL;
-		}
-
-		public void setR26_LOCAL(BigDecimal r26_LOCAL) {
-			R26_LOCAL = r26_LOCAL;
-		}
-
-		public BigDecimal getR26_EXPARIATES() {
-			return R26_EXPARIATES;
-		}
-
-		public void setR26_EXPARIATES(BigDecimal r26_EXPARIATES) {
-			R26_EXPARIATES = r26_EXPARIATES;
-		}
-
-		public BigDecimal getR26_TOTAL() {
-			return R26_TOTAL;
-		}
-
-		public void setR26_TOTAL(BigDecimal r26_TOTAL) {
-			R26_TOTAL = r26_TOTAL;
-		}
-
-		public String getR27_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R27_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public void setR27_SENIOR_MANAGEMENT_COMPENSATION(String r27_SENIOR_MANAGEMENT_COMPENSATION) {
-			R27_SENIOR_MANAGEMENT_COMPENSATION = r27_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR27_LOCAL() {
-			return R27_LOCAL;
-		}
-
-		public void setR27_LOCAL(BigDecimal r27_LOCAL) {
-			R27_LOCAL = r27_LOCAL;
-		}
-
-		public BigDecimal getR27_EXPARIATES() {
-			return R27_EXPARIATES;
-		}
-
-		public void setR27_EXPARIATES(BigDecimal r27_EXPARIATES) {
-			R27_EXPARIATES = r27_EXPARIATES;
-		}
-
-		public BigDecimal getR27_TOTAL() {
-			return R27_TOTAL;
-		}
-
-		public void setR27_TOTAL(BigDecimal r27_TOTAL) {
-			R27_TOTAL = r27_TOTAL;
-		}
-
-		public String getR28_SENIOR_MANAGEMENT_COMPENSATION() {
-			return R28_SENIOR_MANAGEMENT_COMPENSATION;
-		}
+		@Column(name = "REPORT_REMARKS")
+		private String reportRemarks;
 
-		public void setR28_SENIOR_MANAGEMENT_COMPENSATION(String r28_SENIOR_MANAGEMENT_COMPENSATION) {
-			R28_SENIOR_MANAGEMENT_COMPENSATION = r28_SENIOR_MANAGEMENT_COMPENSATION;
-		}
-
-		public BigDecimal getR28_LOCAL() {
-			return R28_LOCAL;
-		}
-
-		public void setR28_LOCAL(BigDecimal r28_LOCAL) {
-			R28_LOCAL = r28_LOCAL;
-		}
-
-		public BigDecimal getR28_EXPARIATES() {
-			return R28_EXPARIATES;
-		}
-
-		public void setR28_EXPARIATES(BigDecimal r28_EXPARIATES) {
-			R28_EXPARIATES = r28_EXPARIATES;
-		}
-
-		public BigDecimal getR28_TOTAL() {
-			return R28_TOTAL;
-		}
-
-		public void setR28_TOTAL(BigDecimal r28_TOTAL) {
-			R28_TOTAL = r28_TOTAL;
-		}
-
-		public String getR33_STAFF_LOANS() {
-			return R33_STAFF_LOANS;
-		}
-
-		public void setR33_STAFF_LOANS(String r33_STAFF_LOANS) {
-			R33_STAFF_LOANS = r33_STAFF_LOANS;
-		}
-
-		public BigDecimal getR33_ORIGINAL_AMT() {
-			return R33_ORIGINAL_AMT;
-		}
-
-		public void setR33_ORIGINAL_AMT(BigDecimal r33_ORIGINAL_AMT) {
-			R33_ORIGINAL_AMT = r33_ORIGINAL_AMT;
-		}
-
-		public BigDecimal getR33_BALANCE_OUTSTANDING() {
-			return R33_BALANCE_OUTSTANDING;
-		}
-
-		public void setR33_BALANCE_OUTSTANDING(BigDecimal r33_BALANCE_OUTSTANDING) {
-			R33_BALANCE_OUTSTANDING = r33_BALANCE_OUTSTANDING;
-		}
-
-		public BigDecimal getR33_NO_OF_ACS() {
-			return R33_NO_OF_ACS;
-		}
-
-		public void setR33_NO_OF_ACS(BigDecimal r33_NO_OF_ACS) {
-			R33_NO_OF_ACS = r33_NO_OF_ACS;
-		}
-
-		public BigDecimal getR33_INTEREST_RATE() {
-			return R33_INTEREST_RATE;
-		}
-
-		public void setR33_INTEREST_RATE(BigDecimal r33_INTEREST_RATE) {
-			R33_INTEREST_RATE = r33_INTEREST_RATE;
-		}
-
-		public String getR34_STAFF_LOANS() {
-			return R34_STAFF_LOANS;
-		}
-
-		public void setR34_STAFF_LOANS(String r34_STAFF_LOANS) {
-			R34_STAFF_LOANS = r34_STAFF_LOANS;
-		}
-
-		public BigDecimal getR34_ORIGINAL_AMT() {
-			return R34_ORIGINAL_AMT;
-		}
-
-		public void setR34_ORIGINAL_AMT(BigDecimal r34_ORIGINAL_AMT) {
-			R34_ORIGINAL_AMT = r34_ORIGINAL_AMT;
-		}
-
-		public BigDecimal getR34_BALANCE_OUTSTANDING() {
-			return R34_BALANCE_OUTSTANDING;
-		}
-
-		public void setR34_BALANCE_OUTSTANDING(BigDecimal r34_BALANCE_OUTSTANDING) {
-			R34_BALANCE_OUTSTANDING = r34_BALANCE_OUTSTANDING;
-		}
-
-		public BigDecimal getR34_NO_OF_ACS() {
-			return R34_NO_OF_ACS;
-		}
-
-		public void setR34_NO_OF_ACS(BigDecimal r34_NO_OF_ACS) {
-			R34_NO_OF_ACS = r34_NO_OF_ACS;
-		}
-
-		public BigDecimal getR34_INTEREST_RATE() {
-			return R34_INTEREST_RATE;
-		}
-
-		public void setR34_INTEREST_RATE(BigDecimal r34_INTEREST_RATE) {
-			R34_INTEREST_RATE = r34_INTEREST_RATE;
-		}
-
-		public String getR35_STAFF_LOANS() {
-			return R35_STAFF_LOANS;
-		}
-
-		public void setR35_STAFF_LOANS(String r35_STAFF_LOANS) {
-			R35_STAFF_LOANS = r35_STAFF_LOANS;
-		}
+		@Column(name = "MODIFICATION_REMARKS")
+		private String modificationRemarks;
 
-		public BigDecimal getR35_ORIGINAL_AMT() {
-			return R35_ORIGINAL_AMT;
-		}
-
-		public void setR35_ORIGINAL_AMT(BigDecimal r35_ORIGINAL_AMT) {
-			R35_ORIGINAL_AMT = r35_ORIGINAL_AMT;
-		}
-
-		public BigDecimal getR35_BALANCE_OUTSTANDING() {
-			return R35_BALANCE_OUTSTANDING;
-		}
-
-		public void setR35_BALANCE_OUTSTANDING(BigDecimal r35_BALANCE_OUTSTANDING) {
-			R35_BALANCE_OUTSTANDING = r35_BALANCE_OUTSTANDING;
-		}
-
-		public BigDecimal getR35_NO_OF_ACS() {
-			return R35_NO_OF_ACS;
-		}
-
-		public void setR35_NO_OF_ACS(BigDecimal r35_NO_OF_ACS) {
-			R35_NO_OF_ACS = r35_NO_OF_ACS;
-		}
-
-		public BigDecimal getR35_INTEREST_RATE() {
-			return R35_INTEREST_RATE;
-		}
-
-		public void setR35_INTEREST_RATE(BigDecimal r35_INTEREST_RATE) {
-			R35_INTEREST_RATE = r35_INTEREST_RATE;
-		}
-
-		public String getR36_STAFF_LOANS() {
-			return R36_STAFF_LOANS;
-		}
-
-		public void setR36_STAFF_LOANS(String r36_STAFF_LOANS) {
-			R36_STAFF_LOANS = r36_STAFF_LOANS;
-		}
+		private String create_user;
+		private Date create_time;
+		private String modify_user;
+		private Date modify_time;
+		private String verify_user;
+		private Date verify_time;
+		private char entity_flg;
+		private char modify_flg;
+		private char del_flg;
 
-		public BigDecimal getR36_ORIGINAL_AMT() {
-			return R36_ORIGINAL_AMT;
+		public Long getSno() {
+			return sno;
 		}
 
-		public void setR36_ORIGINAL_AMT(BigDecimal r36_ORIGINAL_AMT) {
-			R36_ORIGINAL_AMT = r36_ORIGINAL_AMT;
+		public void setSno(Long sno) {
+			this.sno = sno;
 		}
 
-		public BigDecimal getR36_BALANCE_OUTSTANDING() {
-			return R36_BALANCE_OUTSTANDING;
+		public String getCustId() {
+			return custId;
 		}
 
-		public void setR36_BALANCE_OUTSTANDING(BigDecimal r36_BALANCE_OUTSTANDING) {
-			R36_BALANCE_OUTSTANDING = r36_BALANCE_OUTSTANDING;
+		public void setCustId(String custId) {
+			this.custId = custId;
 		}
 
-		public BigDecimal getR36_NO_OF_ACS() {
-			return R36_NO_OF_ACS;
+		public String getAcctNumber() {
+			return acctNumber;
 		}
 
-		public void setR36_NO_OF_ACS(BigDecimal r36_NO_OF_ACS) {
-			R36_NO_OF_ACS = r36_NO_OF_ACS;
+		public void setAcctNumber(String acctNumber) {
+			this.acctNumber = acctNumber;
 		}
 
-		public BigDecimal getR36_INTEREST_RATE() {
-			return R36_INTEREST_RATE;
+		public String getAcctName() {
+			return acctName;
 		}
 
-		public void setR36_INTEREST_RATE(BigDecimal r36_INTEREST_RATE) {
-			R36_INTEREST_RATE = r36_INTEREST_RATE;
+		public void setAcctName(String acctName) {
+			this.acctName = acctName;
 		}
 
-		public String getR37_STAFF_LOANS() {
-			return R37_STAFF_LOANS;
+		public String getDataType() {
+			return dataType;
 		}
 
-		public void setR37_STAFF_LOANS(String r37_STAFF_LOANS) {
-			R37_STAFF_LOANS = r37_STAFF_LOANS;
+		public void setDataType(String dataType) {
+			this.dataType = dataType;
 		}
 
-		public BigDecimal getR37_ORIGINAL_AMT() {
-			return R37_ORIGINAL_AMT;
+		public BigDecimal getAcctBalanceInPula() {
+			return acctBalanceInPula;
 		}
 
-		public void setR37_ORIGINAL_AMT(BigDecimal r37_ORIGINAL_AMT) {
-			R37_ORIGINAL_AMT = r37_ORIGINAL_AMT;
+		public void setAcctBalanceInPula(BigDecimal acctBalanceInPula) {
+			this.acctBalanceInPula = acctBalanceInPula;
 		}
 
-		public BigDecimal getR37_BALANCE_OUTSTANDING() {
-			return R37_BALANCE_OUTSTANDING;
+		public BigDecimal getSanctionLimit() {
+			return sanctionLimit;
 		}
 
-		public void setR37_BALANCE_OUTSTANDING(BigDecimal r37_BALANCE_OUTSTANDING) {
-			R37_BALANCE_OUTSTANDING = r37_BALANCE_OUTSTANDING;
+		public void setSanctionLimit(BigDecimal sanctionLimit) {
+			this.sanctionLimit = sanctionLimit;
 		}
 
-		public BigDecimal getR37_NO_OF_ACS() {
-			return R37_NO_OF_ACS;
+		public BigDecimal getRateOfInterest() {
+			return rateOfInterest;
 		}
 
-		public void setR37_NO_OF_ACS(BigDecimal r37_NO_OF_ACS) {
-			R37_NO_OF_ACS = r37_NO_OF_ACS;
+		public void setRateOfInterest(BigDecimal rateOfInterest) {
+			this.rateOfInterest = rateOfInterest;
 		}
 
-		public BigDecimal getR37_INTEREST_RATE() {
-			return R37_INTEREST_RATE;
+		public String getStaff() {
+			return staff;
 		}
 
-		public void setR37_INTEREST_RATE(BigDecimal r37_INTEREST_RATE) {
-			R37_INTEREST_RATE = r37_INTEREST_RATE;
+		public void setStaff(String staff) {
+			this.staff = staff;
 		}
 
-		public String getR38_STAFF_LOANS() {
-			return R38_STAFF_LOANS;
+		public String getSegment() {
+			return segment;
 		}
 
-		public void setR38_STAFF_LOANS(String r38_STAFF_LOANS) {
-			R38_STAFF_LOANS = r38_STAFF_LOANS;
+		public void setSegment(String segment) {
+			this.segment = segment;
 		}
 
-		public BigDecimal getR38_ORIGINAL_AMT() {
-			return R38_ORIGINAL_AMT;
+		public String getUnsecured() {
+			return unsecured;
 		}
 
-		public void setR38_ORIGINAL_AMT(BigDecimal r38_ORIGINAL_AMT) {
-			R38_ORIGINAL_AMT = r38_ORIGINAL_AMT;
+		public void setUnsecured(String unsecured) {
+			this.unsecured = unsecured;
 		}
 
-		public BigDecimal getR38_BALANCE_OUTSTANDING() {
-			return R38_BALANCE_OUTSTANDING;
+		public String getReportName() {
+			return reportName;
 		}
 
-		public void setR38_BALANCE_OUTSTANDING(BigDecimal r38_BALANCE_OUTSTANDING) {
-			R38_BALANCE_OUTSTANDING = r38_BALANCE_OUTSTANDING;
+		public void setReportName(String reportName) {
+			this.reportName = reportName;
 		}
 
-		public BigDecimal getR38_NO_OF_ACS() {
-			return R38_NO_OF_ACS;
+		public String getReportLabel() {
+			return reportLabel;
 		}
 
-		public void setR38_NO_OF_ACS(BigDecimal r38_NO_OF_ACS) {
-			R38_NO_OF_ACS = r38_NO_OF_ACS;
+		public void setReportLabel(String reportLabel) {
+			this.reportLabel = reportLabel;
 		}
 
-		public BigDecimal getR38_INTEREST_RATE() {
-			return R38_INTEREST_RATE;
+		public String getReportAddlCriteria1() {
+			return reportAddlCriteria1;
 		}
 
-		public void setR38_INTEREST_RATE(BigDecimal r38_INTEREST_RATE) {
-			R38_INTEREST_RATE = r38_INTEREST_RATE;
+		public void setReportAddlCriteria1(String reportAddlCriteria1) {
+			this.reportAddlCriteria1 = reportAddlCriteria1;
 		}
 
-		public Date getReport_date() {
-			return report_date;
+		public Date getReportDate() {
+			return reportDate;
 		}
 
-		public void setReport_date(Date report_date) {
-			this.report_date = report_date;
+		public void setReportDate(Date reportDate) {
+			this.reportDate = reportDate;
 		}
 
-		public BigDecimal getReport_version() {
-			return report_version;
+		public String getDataEntryVersion() {
+			return dataEntryVersion;
 		}
 
-		public void setReport_version(BigDecimal report_version) {
-			this.report_version = report_version;
+		public void setDataEntryVersion(String dataEntryVersion) {
+			this.dataEntryVersion = dataEntryVersion;
 		}
 
 		public Date getReportResubDate() {
@@ -5223,51 +4466,91 @@ public class BRRS_Q_STAFF_Report_Service {
 			this.reportResubDate = reportResubDate;
 		}
 
-		public String getReport_frequency() {
-			return report_frequency;
+		public String getReportRemarks() {
+			return reportRemarks;
 		}
 
-		public void setReport_frequency(String report_frequency) {
-			this.report_frequency = report_frequency;
+		public void setReportRemarks(String reportRemarks) {
+			this.reportRemarks = reportRemarks;
 		}
 
-		public String getReport_code() {
-			return report_code;
+		public String getModificationRemarks() {
+			return modificationRemarks;
 		}
 
-		public void setReport_code(String report_code) {
-			this.report_code = report_code;
+		public void setModificationRemarks(String modificationRemarks) {
+			this.modificationRemarks = modificationRemarks;
 		}
 
-		public String getReport_desc() {
-			return report_desc;
+		public String getCreate_user() {
+			return create_user;
 		}
 
-		public void setReport_desc(String report_desc) {
-			this.report_desc = report_desc;
+		public void setCreate_user(String create_user) {
+			this.create_user = create_user;
 		}
 
-		public String getEntity_flg() {
+		public Date getCreate_time() {
+			return create_time;
+		}
+
+		public void setCreate_time(Date create_time) {
+			this.create_time = create_time;
+		}
+
+		public String getModify_user() {
+			return modify_user;
+		}
+
+		public void setModify_user(String modify_user) {
+			this.modify_user = modify_user;
+		}
+
+		public Date getModify_time() {
+			return modify_time;
+		}
+
+		public void setModify_time(Date modify_time) {
+			this.modify_time = modify_time;
+		}
+
+		public String getVerify_user() {
+			return verify_user;
+		}
+
+		public void setVerify_user(String verify_user) {
+			this.verify_user = verify_user;
+		}
+
+		public Date getVerify_time() {
+			return verify_time;
+		}
+
+		public void setVerify_time(Date verify_time) {
+			this.verify_time = verify_time;
+		}
+
+		public char getEntity_flg() {
 			return entity_flg;
 		}
 
-		public void setEntity_flg(String entity_flg) {
+		public void setEntity_flg(char entity_flg) {
 			this.entity_flg = entity_flg;
 		}
 
-		public String getModify_flg() {
+		public char getModify_flg() {
 			return modify_flg;
 		}
 
-		public void setModify_flg(String modify_flg) {
+		public void setModify_flg(char modify_flg) {
 			this.modify_flg = modify_flg;
 		}
 
-		public String getDel_flg() {
+		public char getDel_flg() {
 			return del_flg;
 		}
 
-		public void setDel_flg(String del_flg) {
+		public void setDel_flg(char del_flg) {
 			this.del_flg = del_flg;
 		}
 
@@ -5842,6 +5125,13 @@ public class BRRS_Q_STAFF_Report_Service {
 						jdbcTemplate.update(resubSumSql, highestValue, sqlDate);
 					} catch (Exception resubEx) {
 						logger.warn("Could not insert into BRRS_Q_STAFF_RESUB_SUMMARYTABLE: {}", resubEx.getMessage());
+					}
+
+					try {
+						insertResubDetailSnapshot(sqlDate, String.valueOf(highestValue), new Date());
+					} catch (Exception resubDetEx) {
+						logger.warn("Could not insert into BRRS_Q_STAFF_RESUB_DETAILTABLE: {}",
+								resubDetEx.getMessage());
 					}
 
 					String adsumsql = "DELETE FROM BRRS_Q_STAFF_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
@@ -6469,14 +5759,6 @@ public class BRRS_Q_STAFF_Report_Service {
 			resubSummary.setReport_version(newVersion);
 			resubSummary.setReportResubDate(now);
 
-			Q_STAFF_Resub_Detail_Entity resubDetail = new Q_STAFF_Resub_Detail_Entity();
-
-			BeanUtils.copyProperties(updatedEntity, resubDetail);
-
-			resubDetail.setReport_date(reportDate);
-			resubDetail.setReport_version(newVersion);
-			resubDetail.setReportResubDate(now);
-
 			Q_STAFF_Archival_Summary_Entity archivalSummary = new Q_STAFF_Archival_Summary_Entity();
 
 			BeanUtils.copyProperties(updatedEntity, archivalSummary);
@@ -6486,7 +5768,7 @@ public class BRRS_Q_STAFF_Report_Service {
 			archivalSummary.setReportResubDate(now);
 
 			insertResubSummary(resubSummary);
-			insertResubDetail(resubDetail);
+			insertResubDetailSnapshot(reportDate, newVersion.toPlainString(), now);
 			insertArchivalSummary(archivalSummary);
 			ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
 
@@ -6578,56 +5860,54 @@ public class BRRS_Q_STAFF_Report_Service {
 
 		try {
 
-			StringBuilder columns = new StringBuilder(
-					"INSERT INTO BRRS_Q_STAFF_RESUB_DETAILTABLE (REPORT_DATE,REPORT_VERSION,REPORT_RESUBDATE,");
+			StringBuilder columns = new StringBuilder("INSERT INTO BRRS_Q_STAFF_RESUB_DETAILTABLE ("
+					+ "CUST_ID,ACCT_NUMBER,ACCT_NAME,DATA_TYPE,"
+					+ "ACCT_BALANCE_IN_PULA,SANCTION_LIMIT,RATE_OF_INTEREST,"
+					+ "STAFF,SEGMENT,UNSECURED,REPORT_NAME,REPORT_LABEL,REPORT_ADDL_CRITERIA_1,"
+					+ "REPORT_DATE,DATA_ENTRY_VERSION,REPORT_RESUBDATE,REPORT_REMARKS,MODIFICATION_REMARKS,"
+					+ "CREATE_USER,CREATE_TIME,MODIFY_USER,MODIFY_TIME,VERIFY_USER,VERIFY_TIME,"
+					+ "ENTITY_FLG,MODIFY_FLG,DEL_FLG");
 
-			StringBuilder values = new StringBuilder(" VALUES (?,?,?,");
+			StringBuilder values = new StringBuilder(
+					" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?");
 
 			List<Object> params = new ArrayList<>();
-
-			params.add(entity.getReport_date());
-			params.add(entity.getReport_version());
+			params.add(entity.getCustId());
+			params.add(entity.getAcctNumber());
+			params.add(entity.getAcctName());
+			params.add(entity.getDataType());
+			params.add(entity.getAcctBalanceInPula());
+			params.add(entity.getSanctionLimit());
+			params.add(entity.getRateOfInterest());
+			params.add(entity.getStaff());
+			params.add(entity.getSegment());
+			params.add(entity.getUnsecured());
+			params.add(entity.getReportName());
+			params.add(entity.getReportLabel());
+			params.add(entity.getReportAddlCriteria1());
+			params.add(entity.getReportDate());
+			params.add(entity.getDataEntryVersion());
 			params.add(entity.getReportResubDate());
+			params.add(entity.getReportRemarks());
+			params.add(entity.getModificationRemarks());
+			params.add(entity.getCreate_user());
+			params.add(entity.getCreate_time());
+			params.add(entity.getModify_user());
+			params.add(entity.getModify_time());
+			params.add(entity.getVerify_user());
+			params.add(entity.getVerify_time());
+			params.add(entity.getEntity_flg() == '\0' || entity.getEntity_flg() == ' ' ? null
+					: String.valueOf(entity.getEntity_flg()));
+			params.add(entity.getModify_flg() == '\0' || entity.getModify_flg() == ' ' ? null
+					: String.valueOf(entity.getModify_flg()));
+			params.add(entity.getDel_flg() == '\0' || entity.getDel_flg() == ' ' ? null
+					: String.valueOf(entity.getDel_flg()));
 
-			// --- Original Loop (i = 9 to 15) ---
-			for (int i = 9; i <= 15; i++) {
-
-				columns.append("r").append(i).append("_STAFF_COMPLEMENT,").append("r").append(i).append("_LOCAL,")
-						.append("r").append(i).append("_EXPARIATES,").append("r").append(i).append("_TOTAL,");
-
-				for (int j = 1; j <= 4; j++) {
-					values.append("?,");
-				}
-
-				params.add(getValue(entity, "getR" + i + "_STAFF_COMPLEMENT"));
-				params.add(getValue(entity, "getR" + i + "_LOCAL"));
-				params.add(getValue(entity, "getR" + i + "_EXPARIATES"));
-				params.add(getValue(entity, "getR" + i + "_TOTAL"));
+			if (entity.getSno() != null) {
+				columns.append(",SNO");
+				values.append(",?");
+				params.add(entity.getSno());
 			}
-
-			// --- 1st New Loop (i = 21 to 28) ---
-			String[] fields1 = { "SENIOR_MANAGEMENT_COMPENSATION", "LOCAL", "EXPARIATES", "TOTAL" };
-			for (int i = 21; i <= 28; i++) {
-				for (String field : fields1) {
-					columns.append("r").append(i).append("_").append(field).append(",");
-					values.append("?,");
-					params.add(getValue(entity, "getR" + i + "_" + field));
-				}
-			}
-
-			// --- 2nd New Loop (i = 33 to 38) ---
-			String[] fields2 = { "STAFF_LOANS", "ORIGINAL_AMT", "BALANCE_OUTSTANDING", "NO_OF_ACS", "INTEREST_RATE" };
-			for (int i = 33; i <= 38; i++) {
-				for (String field : fields2) {
-					columns.append("r").append(i).append("_").append(field).append(",");
-					values.append("?,");
-					params.add(getValue(entity, "getR" + i + "_" + field));
-				}
-			}
-
-			// Clean up trailing commas and close brackets
-			columns.deleteCharAt(columns.length() - 1);
-			values.deleteCharAt(values.length() - 1);
 
 			columns.append(")");
 			values.append(")");
@@ -6637,6 +5917,49 @@ public class BRRS_Q_STAFF_Report_Service {
 		} catch (Exception e) {
 			e.printStackTrace();
 			throw new RuntimeException("Error inserting Q_STAFF RESUB DETAIL", e);
+		}
+	}
+
+	/**
+	 * Copies detail rows for {@code reportDate} from archival detail into
+	 * {@code BRRS_Q_STAFF_RESUB_DETAILTABLE}, stamping {@code DATA_ENTRY_VERSION}
+	 * and {@code REPORT_RESUBDATE} while letting {@code BRRS_Q_STAFF_RESUB_DETAIL_SNO_TRG}
+	 * assign {@code SNO}.
+	 */
+	private void insertResubDetailSnapshot(Date reportDate, String dataEntryVersion, Date reportResubDate) {
+
+		if (reportDate == null) {
+			return;
+		}
+
+		java.sql.Date sqlReportDate = new java.sql.Date(reportDate.getTime());
+		java.sql.Date sqlResubDate = new java.sql.Date(
+				(reportResubDate != null ? reportResubDate : new Date()).getTime());
+
+		String detailColumns = "CUST_ID, ACCT_NUMBER, ACCT_NAME, DATA_TYPE, "
+				+ "ACCT_BALANCE_IN_PULA, SANCTION_LIMIT, RATE_OF_INTEREST, "
+				+ "STAFF, SEGMENT, UNSECURED, REPORT_NAME, REPORT_LABEL, REPORT_ADDL_CRITERIA_1, "
+				+ "REPORT_DATE, DATA_ENTRY_VERSION, REPORT_RESUBDATE, REPORT_REMARKS, MODIFICATION_REMARKS, "
+				+ "CREATE_USER, CREATE_TIME, MODIFY_USER, MODIFY_TIME, VERIFY_USER, VERIFY_TIME, "
+				+ "ENTITY_FLG, MODIFY_FLG, DEL_FLG";
+
+		String selectColumns = "CUST_ID, ACCT_NUMBER, ACCT_NAME, DATA_TYPE, "
+				+ "ACCT_BALANCE_IN_PULA, SANCTION_LIMIT, RATE_OF_INTEREST, "
+				+ "STAFF, SEGMENT, UNSECURED, REPORT_NAME, REPORT_LABEL, REPORT_ADDL_CRITERIA_1, "
+				+ "REPORT_DATE, ?, ?, REPORT_REMARKS, MODIFICATION_REMARKS, "
+				+ "CREATE_USER, CREATE_TIME, MODIFY_USER, MODIFY_TIME, VERIFY_USER, VERIFY_TIME, "
+				+ "ENTITY_FLG, MODIFY_FLG, DEL_FLG";
+
+		String sqlFromArchival = "INSERT INTO BRRS_Q_STAFF_RESUB_DETAILTABLE (" + detailColumns + ") "
+				+ "SELECT " + selectColumns + " FROM BRRS_Q_STAFF_ARCHIVALTABLE_DETAIL "
+				+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+
+		int inserted = jdbcTemplate.update(sqlFromArchival, dataEntryVersion, sqlResubDate, sqlReportDate);
+		if (inserted == 0) {
+			String sqlFromLive = "INSERT INTO BRRS_Q_STAFF_RESUB_DETAILTABLE (" + detailColumns + ") "
+					+ "SELECT " + selectColumns + " FROM BRRS_Q_STAFF_DETAILTABLE "
+					+ "WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
+			jdbcTemplate.update(sqlFromLive, dataEntryVersion, sqlResubDate, sqlReportDate);
 		}
 	}
 
@@ -7120,7 +6443,7 @@ public class BRRS_Q_STAFF_Report_Service {
 							}
 							// TABLE 3
 							// R33 Col B
-							row = sheet.getRow(32);
+							row = sheet.getRow(33);
 							Cell R33cell1 = row.createCell(1);
 							if (record.getR33_ORIGINAL_AMT() != null) {
 								R33cell1.setCellValue(record.getR33_ORIGINAL_AMT().doubleValue());
@@ -7159,7 +6482,7 @@ public class BRRS_Q_STAFF_Report_Service {
 								R33cell4.setCellStyle(textStyle);
 							}
 							// R34 Col B
-							row = sheet.getRow(33);
+							row = sheet.getRow(34);
 							Cell R34cell1 = row.createCell(1);
 							if (record.getR34_ORIGINAL_AMT() != null) {
 								R34cell1.setCellValue(record.getR34_ORIGINAL_AMT().doubleValue());
@@ -7198,7 +6521,7 @@ public class BRRS_Q_STAFF_Report_Service {
 								R34cell4.setCellStyle(textStyle);
 							}
 							// R35 Col B
-							row = sheet.getRow(34);
+							row = sheet.getRow(35);
 
 							Cell R35cell1 = row.createCell(1);
 							if (record.getR35_ORIGINAL_AMT() != null) {
@@ -7238,7 +6561,7 @@ public class BRRS_Q_STAFF_Report_Service {
 								R35cell4.setCellStyle(textStyle);
 							}
 							// R36 Col B
-							row = sheet.getRow(35);
+							row = sheet.getRow(36);
 							Cell R36cell1 = row.createCell(1);
 							if (record.getR36_ORIGINAL_AMT() != null) {
 								R36cell1.setCellValue(record.getR36_ORIGINAL_AMT().doubleValue());
@@ -7277,7 +6600,7 @@ public class BRRS_Q_STAFF_Report_Service {
 								R36cell4.setCellStyle(textStyle);
 							}
 							// R37 Col B
-							row = sheet.getRow(36);
+							row = sheet.getRow(37);
 							Cell R37cell1 = row.createCell(1);
 							if (record.getR37_ORIGINAL_AMT() != null) {
 								R37cell1.setCellValue(record.getR37_ORIGINAL_AMT().doubleValue());
@@ -7315,7 +6638,7 @@ public class BRRS_Q_STAFF_Report_Service {
 								R37cell4.setCellValue("");
 								R37cell4.setCellStyle(textStyle);
 							}
-							row = sheet.getRow(37);
+							row = sheet.getRow(38);
 							// R37 Col E
 							Cell R38cell4 = row.createCell(4);
 							if (record.getR38_INTEREST_RATE() != null) {
