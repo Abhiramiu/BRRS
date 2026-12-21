@@ -19801,16 +19801,18 @@ public class BRRS_M_SEC_ReportService {
 								row = sheet.createRow(startRow + i);
 							}
 
-							// row7
-							// Column B
-							Cell cellBdate = row.createCell(1);
-							if (record.getReport_date() != null) {
-								cellBdate.setCellValue(record.getReport_date());
-								cellBdate.setCellStyle(dateStyle);
-							} else {
-								cellBdate.setCellValue("");
-								cellBdate.setCellStyle(textStyle);
-							}
+						    Row dateRow = sheet.getRow(6);
+						    if (dateRow == null) {
+						        dateRow = sheet.createRow(6);
+						    }
+						    Cell cellBdate = dateRow.createCell(1);
+						    if (record.getReport_date() != null) {
+						        cellBdate.setCellValue(record.getReport_date());
+						        cellBdate.setCellStyle(dateStyle);
+						    } else {
+						        cellBdate.setCellValue("");
+						        cellBdate.setCellStyle(textStyle);
+						    }
 
 							// ROW 11
 							row = sheet.getRow(10);

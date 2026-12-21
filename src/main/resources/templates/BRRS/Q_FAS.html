@@ -699,20 +699,41 @@ PURPOSE		: BRRSREPORT
 				});
 		}
 		function openFASDetail(elem, mode) {
+		    var type = elem.getAttribute('data-type');
 
-			var type = elem.getAttribute('data-type');
+		    if (type === "ARCHIVAL") {
+		        showResultModal('BRRS', "Archived Data cannot be modified");
+		        return;
+		    }
 
-			if (type === "ARCHIVAL") {
-				showResultModal('BRRS', "Archived Data cannot be modified");
-				return;
-			}
+		    const acctNo = elem.getAttribute("data-acctNo");
+		    const asondate = elem.getAttribute("data-asondate");
 
-			const acctNo = elem.getAttribute("data-acctNo");
-			const asondate = elem.getAttribute("data-asondate");
+		    // Only edits need the duplicate check
+		    if (mode !== 'edit') {
+		        location.href = `/BRRS/Reports/${reportId}/Detailspage?formmode=${mode}&acctNo=${encodeURIComponent(acctNo)}&asondate=${asondate}&type=${type}`;
+		        return;
+		    }
 
-			// Use the 'reportId' variable initialized above
-			// Use backticks (`) for a template literal to easily include the variable
-			location.href = `/BRRS/Reports/${reportId}/Detailspage?formmode=${mode}&acctNo=${acctNo}&asondate=${asondate}&type=${type}`;
+		    $.ajax({
+		        url: '/BRRS/Reports/Q_FAS/checkDuplicateAcct',
+		        type: 'GET',
+		        data: { acctNo: acctNo, asondate: asondate, type: type },
+		        success: function (res) {
+		            if (res.duplicate) {
+		                showResultModal('Edit Not Allowed',
+		                    'Account number ' + acctNo + ' appears ' + res.count +
+		                    ' times for this report date, with different values. ' +
+		                    'This record cannot be edited from here. ' +
+		                    'Please correct the duplicate entries at source and re-upload.');
+		                return;
+		            }
+		            location.href = `/BRRS/Reports/${reportId}/Detailspage?formmode=${mode}&acctNo=${encodeURIComponent(acctNo)}&asondate=${asondate}&type=${type}`;
+		        },
+		        error: function () {
+		            showResultModal('Error', 'Unable to verify the account number. Please try again.');
+		        }
+		    });
 		}
 
 		function downloadDetailfile(jobId, filename) {
@@ -891,7 +912,7 @@ PURPOSE		: BRRSREPORT
 		}
 
 		function redirecttoarchlist() {
-			window.location.href = '/BRRS/Resubmission?rptcode=' + (reportId || 'M_FAS');
+			window.location.href = '/BRRS/Resubmission?rptcode=' + (reportId || 'Q_FAS');
 		}
 
 		function showResultModal1(title, message) {
@@ -1142,7 +1163,7 @@ PURPOSE		: BRRSREPORT
 
 				// Step 4: AJAX
 				$.ajax({
-					url: './M_FASupdateAll',
+					url: './Q_FASupdateAll',
 					type: 'POST',
 					data: formData,
 					processData: false,
@@ -1416,7 +1437,7 @@ PURPOSE		: BRRSREPORT
 			                 data-todate=${todate},
 			                 data-currency=${currency}, 
 			                 data-dtltype=${dtltype},
-			                 data-filename='M_FAS.xlsx',
+			                 data-filename='Q_FAS.xlsx',
 			                 data-type=${type},
 			                 data-version=${version != null ? version : ''}" style="font-family: Arial;font-weight: bold;">
 							<i class="fa fa-download"></i> Format
@@ -1429,7 +1450,7 @@ PURPOSE		: BRRSREPORT
 			  	             data-todate=${todate},
 			  	             data-currency=${currency},
 			  	             data-dtltype='email',
-			  	             data-filename='EMAIL_M_FAS.xlsx',
+			  	             data-filename='EMAIL_Q_FAS.xlsx',
 			  	             data-type=${type},
 			  				 data-format='email',
 			  	             data-version=${version != null ? version : ''}">
@@ -1443,7 +1464,7 @@ PURPOSE		: BRRSREPORT
 			  																			    data-todate=${todate},
 			  																				data-currency=${currency},  
 			  																							data-dtltype=${dtltype}, 
-			  																			    data-filename='M_FASDetail',
+			  																			    data-filename='Q_FASDetail',
 			  																				data-type=${type},
 			  																							data-version=${version}
 			  																			  ">

@@ -85,7 +85,7 @@ import com.bornfire.brrs.services.BRRS_M_DEP3_ReportService.M_DEP3_Summary_Entit
 import com.bornfire.brrs.services.BRRS_M_DEP4_ReportService.M_DEP4_Summary_Entity1;
 import com.bornfire.brrs.services.BRRS_M_DEP4_ReportService.M_DEP4_Summary_Entity2;
 import com.bornfire.brrs.services.BRRS_M_DEP4_ReportService.M_DEP4_Summary_Entity3;
-import com.bornfire.brrs.services.BRRS_M_FAS_ReportService.M_FAS_Summary_Entity;
+import com.bornfire.brrs.services.BRRS_Q_FAS_ReportService.Q_FAS_Summary_Entity;
 import com.bornfire.brrs.services.BRRS_M_FXR_ReportService.M_FXR_Resub_Summary_Entity;
 import com.bornfire.brrs.services.BRRS_M_FXR_ReportService.M_FXR_Summary_Entity;
 import com.bornfire.brrs.services.BRRS_M_GMIRT_ReportService.M_GMIRT_Detail_Entity;
@@ -6147,20 +6147,20 @@ public ResponseEntity<String> updateReportReSubAll(
 	 */
 
 	@Autowired
-	BRRS_M_FAS_ReportService brrs_M_FAS_reportservice;
+	BRRS_Q_FAS_ReportService brrs_Q_FAS_reportservice;
 
-	@RequestMapping(value = "/M_FASupdateAll", method = { RequestMethod.GET, RequestMethod.POST })
+	@RequestMapping(value = "/Q_FASupdateAll", method = { RequestMethod.GET, RequestMethod.POST })
 	@ResponseBody
 	public ResponseEntity<String> updateAllReports(
 			@RequestParam(value = "asondate", required = false) String asondateStr,
 			@RequestParam(value = "todate", required = false) String todateStr,
 			@RequestParam(value = "type", required = false) String type,
 			@RequestParam(value = "version", required = false) String version,
-			@RequestParam(value = "entry", required = false) String entry, @ModelAttribute M_FAS_Summary_Entity request,
+			@RequestParam(value = "entry", required = false) String entry, @ModelAttribute Q_FAS_Summary_Entity request,
 			HttpServletRequest req) {
 
 		try {
-			System.out.println("came to M_FASupdateAll controller: type=" + type + ", version=" + version + ", entry="
+			System.out.println("came to Q_FASupdateAll controller: type=" + type + ", version=" + version + ", entry="
 					+ entry + ", asondate=" + asondateStr);
 
 			Date parsedDate = null;
@@ -6191,7 +6191,7 @@ public ResponseEntity<String> updateReportReSubAll(
 			}
 
 			// call services
-			ResponseEntity<?> response = brrs_M_FAS_reportservice.updateReport(request, type, version, entry);
+			ResponseEntity<?> response = brrs_Q_FAS_reportservice.updateReport(request, type, version, entry);
 
 			return ResponseEntity.status(response.getStatusCode()).body(String.valueOf(response.getBody()));
 		} catch (Exception e) {
@@ -6199,7 +6199,13 @@ public ResponseEntity<String> updateReportReSubAll(
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Update Failed: " + e.getMessage());
 		}
 	}
-
+	@RequestMapping(value = "/Q_FAS/checkDuplicateAcct", method = RequestMethod.GET)
+	@ResponseBody
+	public Map<String, Object> checkDuplicateAcctQFAS(@RequestParam("acctNo") String acctNo,
+			@RequestParam(value = "asondate", required = false) String asondate,
+			@RequestParam(value = "type", required = false) String type) {
+		return brrs_Q_FAS_reportservice.checkDuplicateAcct(acctNo, asondate, type);
+	}
 	/*
 	 * @Autowired BRRS_BDISB2_ReportService BRRS_BDISB2_ReportService;
 	 * 
@@ -8642,7 +8648,7 @@ public ResponseEntity<String> updateReportReSubAll(
 				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 						.body("Regeneration failed: invalid or missing report date: " + asondate);
 			}
-			// The procedure expects dd-MM-yyyy (same as BRRS_M_FAS / MDISB1 procedures)
+			// The procedure expects dd-MM-yyyy (same as BRRS_Q_FAS / MDISB1 procedures)
 			String procDate = new SimpleDateFormat("dd-MM-yyyy").format(d);
 
 			// Call the PL/SQL procedure

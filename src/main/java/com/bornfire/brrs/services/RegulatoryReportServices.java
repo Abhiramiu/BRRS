@@ -287,7 +287,7 @@ public class RegulatoryReportServices {
 	BRRS_Q_SMME_loans_Advances_ReportService BRRS_Q_SMME_loans_Advances_reportService;
 
 	@Autowired
-	BRRS_M_FAS_ReportService BRRS_M_FAS_reportservice;
+	BRRS_Q_FAS_ReportService BRRS_Q_FAS_reportservice;
 
 	@Autowired
 	BRRS_M_PD_ReportService BRRS_M_PD_ReportService;
@@ -541,7 +541,7 @@ public class RegulatoryReportServices {
 					dtltype, pageable, type, version, req, md);
 			break;
 
-		case "M_UNCONS_INVEST":
+		case "Q_UNCONS_INVEST":
 			repsummary = BRRS_M_UNCONS_INVEST_reportservice.getM_UNCONS_INVESTView(reportId, fromdate, todate, currency,
 					dtltype, pageable, type, version, req, md);
 			break;
@@ -618,12 +618,12 @@ public class RegulatoryReportServices {
 					dtltype, pageable, type, version, req, md);
 			break;
 
-		case "M_RPD":
+		case "Q_RPD":
 			repsummary = BRRS_M_RPD_ReportService.getM_RPDView(reportId, fromdate, todate, currency, dtltype, pageable,
 					type, version, req, md);
 			break;
-		case "M_FAS":
-			repsummary = BRRS_M_FAS_reportservice.getBRRS_M_FASView(reportId, fromdate, todate, currency, dtltype,
+		case "Q_FAS":
+			repsummary = BRRS_Q_FAS_reportservice.getBRRS_Q_FASView(reportId, fromdate, todate, currency, dtltype,
 					pageable, type, version, req, md);
 			break;
 
@@ -809,7 +809,7 @@ public class RegulatoryReportServices {
 
 			break;
 
-		case "M_SEC":
+		case "Q_SEC":
 			repsummary = brrs_m_sec_reportservice.getM_SECView(reportId, fromdate, todate, currency, dtltype, pageable,
 					type, version, req, md);
 			break;
@@ -1287,8 +1287,8 @@ public class RegulatoryReportServices {
 					pageable, Filter, type, version, req1, md);
 			break;
 
-		case "M_FAS":
-			repdetail = BRRS_M_FAS_reportservice.getBRRS_M_FAScurrentDtl(reportId, fromdate, todate, currency, dtltype,
+		case "Q_FAS":
+			repdetail = BRRS_Q_FAS_reportservice.getBRRS_Q_FAScurrentDtl(reportId, fromdate, todate, currency, dtltype,
 					pageable, Filter, type, version, req1, md);
 			break;
 
@@ -2018,7 +2018,7 @@ public class RegulatoryReportServices {
 			}
 			break;
 
-		case "M_SEC":
+		case "Q_SEC":
 			try {
 
 				repfile = brrs_m_sec_reportservice.getM_SECExcel(filename, reportId, fromdate, todate, currency,
@@ -2389,16 +2389,16 @@ public class RegulatoryReportServices {
 				e.printStackTrace();
 			}
 			break;
-		case "M_FAS":
+		case "Q_FAS":
 			try {
-				repfile = BRRS_M_FAS_reportservice.getM_FASExcel(filename, reportId, fromdate, todate, currency,
+				repfile = BRRS_Q_FAS_reportservice.getQ_FASExcel(filename, reportId, fromdate, todate, currency,
 						dtltype, type, format, version);
 			} catch (Exception e) { // TODO Auto-generated catch block
 				e.printStackTrace();
 			}
 			break;
 
-		case "M_RPD":
+		case "Q_RPD":
 			try {
 				repfile = BRRS_M_RPD_ReportService.getM_RPDExcel(filename, reportId, fromdate, todate, currency,
 						dtltype, type, format, version);
@@ -2952,7 +2952,7 @@ public class RegulatoryReportServices {
 			}
 			break;
 
-		case "M_UNCONS_INVEST":
+		case "Q_UNCONS_INVEST":
 			try {
 				repfile = BRRS_M_UNCONS_INVEST_reportservice.BRRS_M_UNCONS_INVESTExcel(filename, reportId, fromdate,
 						todate, currency, dtltype, type, format, version);
@@ -3105,8 +3105,8 @@ public class RegulatoryReportServices {
 		} else if ("MDISB4Detail".equals(filename)) {
 			return BRRS_MDISB4_ReportService.getMDISB4DetailExcel(filename, fromdate, todate, currency, dtltype, type,
 					version);
-		} else if ("M_FASDetail".equals(filename)) {
-			return BRRS_M_FAS_reportservice.BRRS_M_FASDetailExcel(filename, fromdate, todate, currency, dtltype, type,
+		} else if ("Q_FASDetail".equals(filename)) {
+			return BRRS_Q_FAS_reportservice.BRRS_Q_FASDetailExcel(filename, fromdate, todate, currency, dtltype, type,
 					version);
 		} else if ("M_PDDetail".equals(filename)) {
 			return BRRS_M_PD_ReportService.BRRS_M_PDDetailExcel(filename, fromdate, todate, currency, dtltype, type,
@@ -3281,8 +3281,8 @@ public class RegulatoryReportServices {
 			System.out.println("Fetched M_SFINP2 archival data: " + ca2List.size());
 			break;
 
-		case "M_FAS":
-			List<Object[]> FASList = BRRS_M_FAS_reportservice.getM_FASArchival();
+		case "Q_FAS":
+			List<Object[]> FASList = BRRS_Q_FAS_reportservice.getQ_FASArchival();
 			archivalData.addAll(FASList);
 			System.out.println("Fetched FASList archival data: " + FASList.size());
 			break;
@@ -3746,7 +3746,7 @@ public class RegulatoryReportServices {
 			archivalData.addAll(QBList);
 			System.out.println("Fetched Q_BRANCHNET archival data: " + QBList.size());
 			break;
-		case "M_UNCONS_INVEST":
+		case "Q_UNCONS_INVEST":
 			List<Object[]> UIList = BRRS_M_UNCONS_INVEST_reportservice.getM_UNCONS_INVESTArchival();
 			archivalData.addAll(UIList);
 			System.out.println("Fetched M_UNCONS_INVEST archival data: " + UIList.size());
@@ -3811,7 +3811,7 @@ public class RegulatoryReportServices {
 			System.out.println("Fetched M_SECL archival data: " + seclList.size());
 			break;
 
-		case "M_SEC":
+		case "Q_SEC":
 			List<Object[]> secList = brrs_m_sec_reportservice.getM_SECArchival();
 			archivalData.addAll(secList);
 			System.out.println("Fetched M_SECL archival data: " + secList.size());
@@ -3889,7 +3889,7 @@ public class RegulatoryReportServices {
 			System.out.println("Fetched Q_SMME_DEP archival data: " + MSRWA12CList.size());
 			break;
 
-		case "M_RPD":
+		case "Q_RPD":
 			List<Object[]> RPDList = BRRS_M_RPD_ReportService.getM_RPDArchival();
 			archivalData.addAll(RPDList);
 			System.out.println("Fetched M_SIR archival data: " + RPDList.size());
@@ -4141,8 +4141,8 @@ public class RegulatoryReportServices {
 			fileData = BRRS_Q_STAFF_report_service.BRRS_Q_STAFFDetailExcel(filename, fromdate, todate,
 					currency, dtltype, type, version);
 
-		} else if ("M_FASDetail".equals(filename)) {
-			fileData = BRRS_M_FAS_reportservice.BRRS_M_FASDetailExcel(filename, fromdate, todate, currency, dtltype,
+		} else if ("Q_FASDetail".equals(filename)) {
+			fileData = BRRS_Q_FAS_reportservice.BRRS_Q_FASDetailExcel(filename, fromdate, todate, currency, dtltype,
 					type, version);
 		} else if ("M_SRWA_12ADetail".equals(filename)) {
 
@@ -4613,8 +4613,8 @@ public class RegulatoryReportServices {
 				modelAndView = brrs_q_rlfa1_reportservice.getViewOrEditPage(request.getParameter("SNO"),
 						request.getParameter("formmode"), request.getParameter("type"));
 				break;
-			case "M_FAS":
-				modelAndView = BRRS_M_FAS_reportservice.getViewOrEditPage(request.getParameter("acctNo"),
+			case "Q_FAS":
+				modelAndView = BRRS_Q_FAS_reportservice.getViewOrEditPage(request.getParameter("acctNo"),
 						request.getParameter("formmode"), request.getParameter("type"), request);
 				break;
 
@@ -4917,8 +4917,8 @@ public class RegulatoryReportServices {
 				response = BRRS_M_IS_reportservice.callregenprocedure(request);
 				break;
 
-			case "M_FAS":
-				response = BRRS_M_FAS_reportservice.callregenprocedure(request);
+			case "Q_FAS":
+				response = BRRS_Q_FAS_reportservice.callregenprocedure(request);
 				break;
 
 			case "M_LIQ":
@@ -5111,8 +5111,8 @@ public class RegulatoryReportServices {
 				response = brrs_cap_ratio_buffer_reportservice.updateDetailEdit(request);
 				break;
 
-			case "M_FAS":
-				response = BRRS_M_FAS_reportservice.updateDetailEdit(request);
+			case "Q_FAS":
+				response = BRRS_Q_FAS_reportservice.updateDetailEdit(request);
 				break;
 
 			case "M_SFINP1":
@@ -5500,7 +5500,7 @@ public class RegulatoryReportServices {
 			}
 			break;
 
-		case "M_SEC":
+		case "Q_SEC":
 			try {
 				List<Object[]> resubList = brrs_m_sec_reportservice.getM_SECResub();
 				resubmissionData.addAll(resubList);
@@ -5611,13 +5611,13 @@ public class RegulatoryReportServices {
 			}
 			break;
 
-		case "M_FAS":
+		case "Q_FAS":
 			try {
-				List<Object[]> resubList = BRRS_M_FAS_reportservice.getM_FASResub();
+				List<Object[]> resubList = BRRS_Q_FAS_reportservice.getQ_FASResub();
 				resubmissionData.addAll(resubList);
-				System.out.println("Resubmission data fetched for M_FAS: " + resubList.size());
+				System.out.println("Resubmission data fetched for Q_FAS: " + resubList.size());
 			} catch (Exception e) {
-				System.err.println("Error fetching resubmission data for M_FAS: " + e.getMessage());
+				System.err.println("Error fetching resubmission data for Q_FAS: " + e.getMessage());
 				e.printStackTrace();
 			}
 			break;
@@ -5953,7 +5953,7 @@ public class RegulatoryReportServices {
 				e.printStackTrace();
 			}
 			break;
-		case "M_RPD":
+		case "Q_RPD":
 			try {
 				List<Object[]> resubList = BRRS_M_RPD_ReportService.getM_RPDResub();
 				resubmissionData.addAll(resubList);
@@ -6041,7 +6041,7 @@ public class RegulatoryReportServices {
 			}
 			break;
 
-		case "M_UNCONS_INVEST":
+		case "Q_UNCONS_INVEST":
 			try {
 				List<Object[]> resubList = BRRS_M_UNCONS_INVEST_reportservice.getM_UNCONS_INVESTResub();
 				resubmissionData.addAll(resubList);
@@ -6320,7 +6320,7 @@ public class RegulatoryReportServices {
 				"M_SIR", "M_GMIRT", "M_IRB", "M_EPR", "M_FXR", "M_CR", "M_OPTR", "M_GALOR", "M_CALOC", "M_LA1", "M_LA2",
 				"M_LA3", "M_LA4", "M_LA5", "M_PLL", "M_PD", "M_I_S_CA", "M_SP", "M_GP", "M_TBS", "M_LIQGAP", "M_NOSVOS",
 				"M_AIDP", "M_DEP1", "M_DEP2", "M_DEP3", "M_DEP4", "M_OB", "M_BOP", "M_INT_RATES", "M_INT_RATES_FCA",
-				"M_SECA", "M_SECL", "M_RPD", "M_FAS", "M_SEC", "M_UNCONS_INVEST", "Q_ATF", "Q_RLFA1", "Q_RLFA2",
+				"M_SECA", "M_SECL", "M_RPD", "Q_FAS", "M_SEC", "M_UNCONS_INVEST", "Q_ATF", "Q_RLFA1", "Q_RLFA2",
 				"Q_SMME", "Q_SMME_LA", "Q_SMME_DEP", "Q_STAFF", "Q_LARADV", "Q_BRANCHNET");
 
 		System.out.println(todate);
@@ -6632,18 +6632,18 @@ public class RegulatoryReportServices {
 					return brrs_m_secl_reportservice.getM_SECLExcel("EMAIL_M_SECL.xlsx", reportName, fromdate, todate,
 							currency, dtltype, type, format, version);
 
-				case "M_RPD":
+				case "Q_RPD":
 					return BRRS_M_RPD_ReportService.getM_RPDExcel("EMAIL_M_RPD.xlsx", reportName, fromdate, todate,
 							currency, dtltype, type, format, version);
-				case "M_FAS":
-					return BRRS_M_FAS_reportservice.getM_FASExcel("EMAIL_M_FAS.xlsx", reportName, fromdate, todate,
+				case "Q_FAS":
+					return BRRS_Q_FAS_reportservice.getQ_FASExcel("EMAIL_Q_FAS.xlsx", reportName, fromdate, todate,
 							currency, dtltype, type, format, version);
 
-				case "M_SEC":
+				case "Q_SEC":
 					return brrs_m_sec_reportservice.getM_SECExcel("EMAIL_M_SEC.xlsx", reportName, fromdate, todate,
 							currency, dtltype, type, format, version);
 
-				case "M_UNCONS_INVEST":
+				case "Q_UNCONS_INVEST":
 					return BRRS_M_UNCONS_INVEST_reportservice.BRRS_M_UNCONS_INVESTExcel("EMAIL_M_UNCONS_INVEST.xlsx",
 							reportName, fromdate, todate, currency, dtltype, type, format, version);
 				case "Q_ATF":
@@ -6888,19 +6888,19 @@ public class RegulatoryReportServices {
 					return brrs_m_secl_reportservice.getM_SECLExcel("M_SECL.xlsx", reportName, fromdate, todate,
 							currency, dtltype, type, format, version);
 
-				case "M_RPD":
+				case "Q_RPD":
 					return BRRS_M_RPD_ReportService.getM_RPDExcel("M_RPD.xlsx", reportName, fromdate, todate, currency,
 							dtltype, type, format, version);
 
-				case "M_FAS":
-					return BRRS_M_FAS_reportservice.getM_FASExcel("M_FAS.xlsx", reportName, fromdate, todate, currency,
+				case "Q_FAS":
+					return BRRS_Q_FAS_reportservice.getQ_FASExcel("Q_FAS.xlsx", reportName, fromdate, todate, currency,
 							dtltype, type, format, version);
 
-				case "M_SEC":
+				case "Q_SEC":
 					return brrs_m_sec_reportservice.getM_SECExcel("M_SEC.xlsx", reportName, fromdate, todate, currency,
 							dtltype, type, format, version);
 
-				case "M_UNCONS_INVEST":
+				case "Q_UNCONS_INVEST":
 					return BRRS_M_UNCONS_INVEST_reportservice.BRRS_M_UNCONS_INVESTExcel("M_UNCONS_INVEST.xlsx",
 							reportName, fromdate, todate, currency, dtltype, type, format, version);
 
@@ -7533,31 +7533,31 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_FAS":
+		case "Q_FAS":
 			try {
-				excelBytes = BRRS_M_FAS_reportservice.getM_FASExcel(filename, reportId, fromdate, todate, currency,
+				excelBytes = BRRS_Q_FAS_reportservice.getQ_FASExcel(filename, reportId, fromdate, todate, currency,
 						dtltype, null, "excel", null);
 
 				if (excelBytes == null || excelBytes.length == 0) {
-					logger.warn("M_FAS: No Excel data found for PDF generation → todate={}", todate);
+					logger.warn("Q_FAS: No Excel data found for PDF generation → todate={}", todate);
 					return new byte[0];
 				}
 
-				logger.info("M_FAS: Excel generated → {} bytes", excelBytes.length);
+				logger.info("Q_FAS: Excel generated → {} bytes", excelBytes.length);
 
 				List<int[]> tableRanges = Arrays.asList(new int[] { 0, 16 }, new int[] { 21, 27 });
 				pdfBytes = Exceltopdfservice.convertExcelBytesToPdf(excelBytes, tableRanges, false);
 
 				if (pdfBytes == null || pdfBytes.length == 0) {
-					logger.error("M_FAS: PDF conversion returned empty bytes");
+					logger.error("Q_FAS: PDF conversion returned empty bytes");
 					return new byte[0];
 				}
 
-				logger.info("M_FAS: PDF conversion successful → {} bytes", pdfBytes.length);
+				logger.info("Q_FAS: PDF conversion successful → {} bytes", pdfBytes.length);
 				return pdfBytes;
 
 			} catch (Exception e) {
-				logger.error("M_FAS: PDF generation failed", e);
+				logger.error("Q_FAS: PDF generation failed", e);
 				return new byte[0];
 			}
 
@@ -8798,7 +8798,7 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_SEC":
+		case "Q_SEC":
 			try {
 				excelBytes = brrs_m_sec_reportservice.getM_SECExcel("M_SEC.xlsx", reportId, fromdate, todate, currency,
 						dtltype, null, // type
@@ -9265,7 +9265,7 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_RPD":
+		case "Q_RPD":
 			try {
 				excelBytes = BRRS_M_RPD_ReportService.getM_RPDExcel("M_RPD.xlsx", reportId, fromdate, todate, currency,
 						dtltype, "report", // type — must NOT be null (line 1110 does type.equals() — NPE if null)
@@ -9365,7 +9365,7 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_UNCONS_INVEST":
+		case "Q_UNCONS_INVEST":
 			try {
 				if ("EMAIL_M_UNCONS_INVEST.xlsx".equals(filename)) {
 					excelBytes = BRRS_M_UNCONS_INVEST_reportservice.BRRS_M_UNCONS_INVESTEmailExcel(
@@ -10084,31 +10084,31 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_FAS":
+		case "Q_FAS":
 			try {
-				excelBytes = BRRS_M_FAS_reportservice.BRRS_M_FASEmailExcel(filename, reportId, fromdate, todate,
+				excelBytes = BRRS_Q_FAS_reportservice.BRRS_Q_FASEmailExcel(filename, reportId, fromdate, todate,
 						currency, dtltype, null, null);
 
 				if (excelBytes == null || excelBytes.length == 0) {
-					logger.warn("M_FAS: No Excel data found for PDF generation → todate={}", todate);
+					logger.warn("Q_FAS: No Excel data found for PDF generation → todate={}", todate);
 					return new byte[0];
 				}
 
-				logger.info("M_FAS: Excel generated → {} bytes", excelBytes.length);
+				logger.info("Q_FAS: Excel generated → {} bytes", excelBytes.length);
 
 				List<int[]> tableRanges = Arrays.asList(new int[] { 0, 16 }, new int[] { 18, 26 });
 				pdfBytes = Exceltopdfservice.convertExcelBytesToPdf(excelBytes, tableRanges, false);
 
 				if (pdfBytes == null || pdfBytes.length == 0) {
-					logger.error("M_FAS: PDF conversion returned empty bytes");
+					logger.error("Q_FAS: PDF conversion returned empty bytes");
 					return new byte[0];
 				}
 
-				logger.info("M_FAS: PDF conversion successful → {} bytes", pdfBytes.length);
+				logger.info("Q_FAS: PDF conversion successful → {} bytes", pdfBytes.length);
 				return pdfBytes;
 
 			} catch (Exception e) {
-				logger.error("M_FAS: PDF generation failed", e);
+				logger.error("Q_FAS: PDF generation failed", e);
 				return new byte[0];
 			}
 
@@ -11151,7 +11151,7 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_SEC":
+		case "Q_SEC":
 			try {
 
 				excelBytes = brrs_m_sec_reportservice.BRRS_M_SECEmailExcel(filename, reportId, fromdate, todate,
@@ -11612,7 +11612,7 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_RPD":
+		case "Q_RPD":
 			try {
 
 				excelBytes = BRRS_M_RPD_ReportService.getExcel_Email_M_RPDExcelNormal("EMAIL_M_RPD.xlsx", reportId,
@@ -11738,7 +11738,7 @@ public class RegulatoryReportServices {
 				return new byte[0];
 			}
 
-		case "M_UNCONS_INVEST":
+		case "Q_UNCONS_INVEST":
 			try {
 
 				excelBytes = BRRS_M_UNCONS_INVEST_reportservice.BRRS_M_UNCONS_INVESTEmailExcel(filename, reportId,
