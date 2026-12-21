@@ -15,8 +15,10 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import javax.persistence.Column;
@@ -70,8 +72,8 @@ import com.bornfire.brrs.entities.UserProfileRep;
 @Component
 @Service
 
-public class BRRS_M_FAS_ReportService {
-	private static final Logger logger = LoggerFactory.getLogger(BRRS_M_FAS_ReportService.class);
+public class BRRS_Q_FAS_ReportService {
+	private static final Logger logger = LoggerFactory.getLogger(BRRS_Q_FAS_ReportService.class);
 
 	@Autowired
 	SessionFactory sessionFactory;
@@ -159,7 +161,7 @@ public class BRRS_M_FAS_ReportService {
 		return result;
 	}
 
-	public List<M_FAS_Archival_Summary_Entity> get_ResubSummaryByDate(Date reportDate, String reportVersion) {
+	public List<Q_FAS_Archival_Summary_Entity> get_ResubSummaryByDate(Date reportDate, String reportVersion) {
 		try {
 			if (reportDate == null)
 				return new ArrayList<>();
@@ -173,11 +175,11 @@ public class BRRS_M_FAS_ReportService {
 			if (verBD != null) {
 				String sql = "SELECT * FROM BRRS_M_FAS_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?) AND REPORT_VERSION = ?";
 				return jdbcTemplate.query(sql, new Object[] { reportDate, verBD },
-						new GenericRowMapper<>(M_FAS_Archival_Summary_Entity.class));
+						new GenericRowMapper<>(Q_FAS_Archival_Summary_Entity.class));
 			} else {
 				String sql = "SELECT * FROM BRRS_M_FAS_ARCHIVALTABLE_SUMMARY WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
 				return jdbcTemplate.query(sql, new Object[] { reportDate },
-						new GenericRowMapper<>(M_FAS_Archival_Summary_Entity.class));
+						new GenericRowMapper<>(Q_FAS_Archival_Summary_Entity.class));
 			}
 		} catch (Exception e) {
 			logger.error("Error querying BRRS_M_FAS_ARCHIVALTABLE_SUMMARY", e);
@@ -185,28 +187,25 @@ public class BRRS_M_FAS_ReportService {
 		}
 	}
 
-	public M_FAS_Detail_Entity findDetailByAcctnumber(String acctNumber) {
-		String sql = "SELECT * FROM BRRS_M_FAS_DETAILTABLE WHERE ACCT_NUMBER = ?";
-		try {
-			return jdbcTemplate.queryForObject(sql, new Object[] { acctNumber },
-					new GenericRowMapper<>(M_FAS_Detail_Entity.class));
-		} catch (org.springframework.dao.EmptyResultDataAccessException e) {
-			return null;
-		}
+	public Q_FAS_Detail_Entity findDetailByAcctnumber(String acctNumber) {
+	    String sql = "SELECT * FROM BRRS_M_FAS_DETAILTABLE WHERE ACCT_NUMBER = ?";
+	    List<Q_FAS_Detail_Entity> list = jdbcTemplate.query(sql, new Object[] { acctNumber },
+	            new GenericRowMapper<>(Q_FAS_Detail_Entity.class));
+	    return list.isEmpty() ? null : list.get(0);
 	}
 
-	public M_FAS_Archival_Detail_Entity findByAcctNumberArch(String acctNumber, Date reportDate) {
+	public Q_FAS_Archival_Detail_Entity findByAcctNumberArch(String acctNumber, Date reportDate) {
 		try {
 			if (reportDate != null) {
 				String sql = "SELECT * FROM BRRS_M_FAS_ARCHIVALTABLE_DETAIL WHERE ACCT_NUMBER = ? AND TRUNC(REPORT_DATE) = TRUNC(?)";
-				List<M_FAS_Archival_Detail_Entity> list = jdbcTemplate.query(sql,
+				List<Q_FAS_Archival_Detail_Entity> list = jdbcTemplate.query(sql,
 						new Object[] { acctNumber, reportDate },
-						new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+						new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 				return list.isEmpty() ? null : list.get(0);
 			} else {
 				String sql = "SELECT * FROM BRRS_M_FAS_ARCHIVALTABLE_DETAIL WHERE ACCT_NUMBER = ?";
-				List<M_FAS_Archival_Detail_Entity> list = jdbcTemplate.query(sql, new Object[] { acctNumber },
-						new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+				List<Q_FAS_Archival_Detail_Entity> list = jdbcTemplate.query(sql, new Object[] { acctNumber },
+						new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 				return list.isEmpty() ? null : list.get(0);
 			}
 		} catch (Exception e) {
@@ -215,17 +214,17 @@ public class BRRS_M_FAS_ReportService {
 		}
 	}
 
-	public M_FAS_Summary_Entity findSummaryById(Date reportDate) {
+	public Q_FAS_Summary_Entity findSummaryById(Date reportDate) {
 		String sql = "SELECT * FROM BRRS_M_FAS_SUMMARYTABLE WHERE REPORT_DATE = ?";
 		try {
 			return jdbcTemplate.queryForObject(sql, new Object[] { reportDate },
-					new GenericRowMapper<>(M_FAS_Summary_Entity.class));
+					new GenericRowMapper<>(Q_FAS_Summary_Entity.class));
 		} catch (org.springframework.dao.EmptyResultDataAccessException e) {
 			return null;
 		}
 	}
 
-	private void saveSummary(M_FAS_Summary_Entity entity) {
+	private void saveSummary(Q_FAS_Summary_Entity entity) {
 		if (entity.getReportDate() == null) {
 			throw new IllegalArgumentException("Report Date cannot be null");
 		}
@@ -236,7 +235,7 @@ public class BRRS_M_FAS_ReportService {
 		if (count != null && count > 0) {
 			StringBuilder sql = new StringBuilder("UPDATE BRRS_M_FAS_SUMMARYTABLE SET ");
 			List<Object> params = new ArrayList<>();
-			for (java.lang.reflect.Field field : M_FAS_Summary_Entity.class.getDeclaredFields()) {
+			for (java.lang.reflect.Field field : Q_FAS_Summary_Entity.class.getDeclaredFields()) {
 				field.setAccessible(true);
 				if (java.lang.reflect.Modifier.isStatic(field.getModifiers()))
 					continue;
@@ -259,7 +258,7 @@ public class BRRS_M_FAS_ReportService {
 			StringBuilder sql = new StringBuilder("INSERT INTO BRRS_M_FAS_SUMMARYTABLE (");
 			StringBuilder values = new StringBuilder("VALUES (");
 			List<Object> params = new ArrayList<>();
-			for (java.lang.reflect.Field field : M_FAS_Summary_Entity.class.getDeclaredFields()) {
+			for (java.lang.reflect.Field field : Q_FAS_Summary_Entity.class.getDeclaredFields()) {
 				field.setAccessible(true);
 				if (java.lang.reflect.Modifier.isStatic(field.getModifiers()))
 					continue;
@@ -282,7 +281,7 @@ public class BRRS_M_FAS_ReportService {
 
 	SimpleDateFormat dateformat = new SimpleDateFormat("dd-MMM-yyyy");
 
-	public ModelAndView getBRRS_M_FASView(String reportId, String fromdate, String todate, String currency,
+	public ModelAndView getBRRS_Q_FASView(String reportId, String fromdate, String todate, String currency,
 			String dtltype, Pageable pageable, String type, BigDecimal version, HttpServletRequest req1, Model md) {
 
 		ModelAndView mv = new ModelAndView();
@@ -313,7 +312,7 @@ public class BRRS_M_FAS_ReportService {
 		try {
 			// ---------- CASE 1: ARCHIVAL / RESUB ----------
 			if (("ARCHIVAL".equalsIgnoreCase(type) || "RESUB".equalsIgnoreCase(type)) && version != null) {
-				List<M_FAS_Archival_Summary_Entity> T1Master = get_ResubSummaryByDate(d1, version.toString());
+				List<Q_FAS_Archival_Summary_Entity> T1Master = get_ResubSummaryByDate(d1, version.toString());
 				mv.addObject("reportsummary", T1Master);
 				System.out.println("T1Master Size " + (T1Master != null ? T1Master.size() : 0));
 				mv.addObject("allowdetail", getishighestversion(d1, version));
@@ -321,9 +320,9 @@ public class BRRS_M_FAS_ReportService {
 
 			// ---------- CASE 3: NORMAL ----------
 			else {
-				List<M_FAS_Summary_Entity> T1Master = jdbcTemplate.query(
+				List<Q_FAS_Summary_Entity> T1Master = jdbcTemplate.query(
 						"SELECT * FROM BRRS_M_FAS_SUMMARYTABLE WHERE TRUNC(REPORT_DATE)=TRUNC(?)", new Object[] { d1 },
-						new GenericRowMapper<>(M_FAS_Summary_Entity.class));
+						new GenericRowMapper<>(Q_FAS_Summary_Entity.class));
 
 				mv.addObject("reportsummary", T1Master);
 				System.out.println("T1Master Size " + (T1Master != null ? T1Master.size() : 0));
@@ -334,7 +333,7 @@ public class BRRS_M_FAS_ReportService {
 			e.printStackTrace();
 		}
 
-		mv.setViewName("BRRS/M_FAS");
+		mv.setViewName("BRRS/Q_FAS");
 		mv.addObject("displaymode", "summary");
 		mv.addObject("reportId", reportId);
 		mv.addObject("reportid", reportId);
@@ -350,7 +349,7 @@ public class BRRS_M_FAS_ReportService {
 		return mv;
 	}
 
-	public ModelAndView getBRRS_M_FAScurrentDtl(String reportId, String fromdate, String todate, String currency,
+	public ModelAndView getBRRS_Q_FAScurrentDtl(String reportId, String fromdate, String todate, String currency,
 			String dtltype, Pageable pageable, String filter, String type, String version, HttpServletRequest req1,
 			Model md) {
 
@@ -406,15 +405,15 @@ public class BRRS_M_FAS_ReportService {
 				}
 
 				// 🔹 Archival branch
-				List<M_FAS_Archival_Detail_Entity> T1Dt1;
+				List<Q_FAS_Archival_Detail_Entity> T1Dt1;
 				if (reportLable != null && reportAddlCriteria_1 != null) {
 					String sql = "select * from BRRS_M_FAS_ARCHIVALTABLE_DETAIL where REPORT_LABEL =? and REPORT_ADDL_CRITERIA_1=? AND TRUNC(REPORT_DATE)=TRUNC(?)";
 					T1Dt1 = jdbcTemplate.query(sql, new Object[] { reportLable, reportAddlCriteria_1, parsedDate },
-							new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+							new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 				} else {
 					String sql = "select * from BRRS_M_FAS_ARCHIVALTABLE_DETAIL where TRUNC(REPORT_DATE)=TRUNC(?)";
 					T1Dt1 = jdbcTemplate.query(sql, new Object[] { parsedDate },
-							new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+							new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 				}
 
 				if (T1Dt1 == null || T1Dt1.isEmpty()) {
@@ -422,11 +421,11 @@ public class BRRS_M_FAS_ReportService {
 					if (reportLable != null && reportAddlCriteria_1 != null) {
 						String sql = "select * from BRRS_M_FAS_DETAILTABLE where REPORT_LABEL =? and REPORT_ADDL_CRITERIA_1=? AND TRUNC(REPORT_DATE)=TRUNC(?)";
 						T1Dt1 = jdbcTemplate.query(sql, new Object[] { reportLable, reportAddlCriteria_1, parsedDate },
-								new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+								new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 					} else {
 						String sql = "select * from BRRS_M_FAS_DETAILTABLE where TRUNC(REPORT_DATE)=TRUNC(?)";
 						T1Dt1 = jdbcTemplate.query(sql, new Object[] { parsedDate },
-								new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+								new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 					}
 				}
 
@@ -437,16 +436,16 @@ public class BRRS_M_FAS_ReportService {
 
 			} else {
 				// 🔹 Current branch
-				List<M_FAS_Detail_Entity> T1Dt1;
+				List<Q_FAS_Detail_Entity> T1Dt1;
 
 				if (reportLable != null && reportAddlCriteria_1 != null) {
 					String sql = "select * from BRRS_M_FAS_DETAILTABLE where REPORT_LABEL =? and REPORT_ADDL_CRITERIA_1=? AND TRUNC(REPORT_DATE)=TRUNC(?)";
 					T1Dt1 = jdbcTemplate.query(sql, new Object[] { reportLable, reportAddlCriteria_1, parsedDate },
-							new GenericRowMapper<>(M_FAS_Detail_Entity.class));
+							new GenericRowMapper<>(Q_FAS_Detail_Entity.class));
 				} else {
 					String sql = "select * from BRRS_M_FAS_DETAILTABLE where TRUNC(REPORT_DATE) = TRUNC(?) offset ? rows fetch next ? rows only";
 					T1Dt1 = jdbcTemplate.query(sql, new Object[] { parsedDate, currentPage, pageSize },
-							new GenericRowMapper<>(M_FAS_Detail_Entity.class));
+							new GenericRowMapper<>(Q_FAS_Detail_Entity.class));
 					String countSql = "select count(*) from BRRS_M_FAS_DETAILTABLE where TRUNC(REPORT_DATE) = TRUNC(?)";
 					totalPages = jdbcTemplate.queryForObject(countSql, new Object[] { parsedDate }, Integer.class);
 					mv.addObject("pagination", "YES");
@@ -464,7 +463,7 @@ public class BRRS_M_FAS_ReportService {
 			mv.addObject("errorMessage", "Unexpected error: " + e.getMessage());
 		}
 
-		mv.setViewName("BRRS/M_FAS");
+		mv.setViewName("BRRS/Q_FAS");
 		mv.addObject("displaymode", "Details");
 		mv.addObject("currentPage", currentPage);
 		System.out.println("totalPages: " + (int) Math.ceil((double) totalPages / 100));
@@ -481,12 +480,11 @@ public class BRRS_M_FAS_ReportService {
 		mv.addObject("todate", formattedDdmmyyyy);
 		return mv;
 	}
-
-	public byte[] BRRS_M_FASDetailExcel(String filename, String fromdate, String todate, String currency,
+	public byte[] BRRS_Q_FASDetailExcel(String filename, String fromdate, String todate, String currency,
 			String dtltype, String type, String version) {
 
 		try {
-			logger.info("Generating Excel for BRRS_M_FAS Details...");
+			logger.info("Generating Excel for BRRS_Q_FAS Details...");
 			System.out.println("came to Detail download service");
 			if (type.equals("ARCHIVAL") & version != null) {
 				byte[] ARCHIVALreport = getDetailExcelARCHIVAL(filename, fromdate, todate, currency, dtltype, type,
@@ -494,7 +492,7 @@ public class BRRS_M_FAS_ReportService {
 				return ARCHIVALreport;
 			}
 			XSSFWorkbook workbook = new XSSFWorkbook();
-			XSSFSheet sheet = workbook.createSheet("BRRS_M_FASDetails");
+			XSSFSheet sheet = workbook.createSheet("BRRS_Q_FASDetails");
 
 			// Common border style
 			BorderStyle border = BorderStyle.THIN;
@@ -552,12 +550,12 @@ public class BRRS_M_FAS_ReportService {
 			}
 			// Get data
 			Date parsedToDate = new SimpleDateFormat("dd/MM/yyyy").parse(todate);
-			List<M_FAS_Detail_Entity> reportData = jdbcTemplate.query(
+			List<Q_FAS_Detail_Entity> reportData = jdbcTemplate.query(
 					"select * from BRRS_M_FAS_DETAILTABLE where REPORT_DATE = ?", new Object[] { parsedToDate },
-					new GenericRowMapper<>(M_FAS_Detail_Entity.class));
+					new GenericRowMapper<>(Q_FAS_Detail_Entity.class));
 			if (reportData != null && !reportData.isEmpty()) {
 				int rowIndex = 1;
-				for (M_FAS_Detail_Entity item : reportData) {
+				for (Q_FAS_Detail_Entity item : reportData) {
 					XSSFRow row = sheet.createRow(rowIndex++);
 					row.createCell(0).setCellValue(item.getCustId());
 					row.createCell(1).setCellValue(item.getAcctNumber());
@@ -592,7 +590,7 @@ public class BRRS_M_FAS_ReportService {
 					}
 				}
 			} else {
-				logger.info("No data found for BRRS_M_FAS — only header will be written.");
+				logger.info("No data found for BRRS_Q_FAS — only header will be written.");
 			}
 			// Write to byte[]
 			ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -601,7 +599,7 @@ public class BRRS_M_FAS_ReportService {
 			logger.info("Excel generation completed with {} row(s).", reportData != null ? reportData.size() : 0);
 			return bos.toByteArray();
 		} catch (Exception e) {
-			logger.error("Error generating BRRS_M_FAS Excel", e);
+			logger.error("Error generating BRRS_Q_FAS Excel", e);
 			return null; // important
 		}
 	}
@@ -609,13 +607,13 @@ public class BRRS_M_FAS_ReportService {
 	public byte[] getDetailExcelARCHIVAL(String filename, String fromdate, String todate, String currency,
 			String dtltype, String type, String version) {
 		try {
-			logger.info("Generating Excel for BRRS_M_FAS ARCHIVAL Details...");
+			logger.info("Generating Excel for BRRS_Q_FAS ARCHIVAL Details...");
 			System.out.println("came to Detail download service");
 			if (type.equals("ARCHIVAL") & version != null) {
 
 			}
 			XSSFWorkbook workbook = new XSSFWorkbook();
-			XSSFSheet sheet = workbook.createSheet("M_FASDetail");
+			XSSFSheet sheet = workbook.createSheet("Q_FASDetail");
 
 			// Common border style
 			BorderStyle border = BorderStyle.THIN;
@@ -677,13 +675,13 @@ public class BRRS_M_FAS_ReportService {
 
 			// Get data
 			Date parsedToDate = new SimpleDateFormat("dd/MM/yyyy").parse(todate);
-			List<M_FAS_Archival_Detail_Entity> reportData = jdbcTemplate.query(
+			List<Q_FAS_Archival_Detail_Entity> reportData = jdbcTemplate.query(
 					"select * from BRRS_M_FAS_ARCHIVALTABLE_DETAIL where REPORT_DATE=? AND DATA_ENTRY_VERSION=?",
-					new Object[] { parsedToDate, version }, new GenericRowMapper<>(M_FAS_Archival_Detail_Entity.class));
+					new Object[] { parsedToDate, version }, new GenericRowMapper<>(Q_FAS_Archival_Detail_Entity.class));
 
 			if (reportData != null && !reportData.isEmpty()) {
 				int rowIndex = 1;
-				for (M_FAS_Archival_Detail_Entity item : reportData) {
+				for (Q_FAS_Archival_Detail_Entity item : reportData) {
 					XSSFRow row = sheet.createRow(rowIndex++);
 
 					row.createCell(0).setCellValue(item.getCustId());
@@ -723,7 +721,7 @@ public class BRRS_M_FAS_ReportService {
 					}
 				}
 			} else {
-				logger.info("No data found for BRRS_M_FAS — only header will be written.");
+				logger.info("No data found for BRRS_Q_FAS — only header will be written.");
 			}
 
 			// Write to byte[]
@@ -735,29 +733,29 @@ public class BRRS_M_FAS_ReportService {
 			return bos.toByteArray();
 
 		} catch (Exception e) {
-			logger.error("Error generating BRRS_M_FASExcel", e);
+			logger.error("Error generating BRRS_Q_FASExcel", e);
 			return new byte[0];
 		}
 	}
 
 	// @Autowired
-	// private M_FAS_Archival_Detail_Repo m_FAS_Archival_Detail_Repo;
+	// private Q_FAS_Archival_Detail_Repo Q_FAS_Archival_Detail_Repo;
 
 	@Transactional
-	public void updateReport1(M_FAS_Summary_Entity updatedEntity) {
+	public void updateReport1(Q_FAS_Summary_Entity updatedEntity) {
 		System.out.println("Came to services 3");
 		System.out.println("Report Date: " + updatedEntity.getReportDate());
 
 		// 🔹 JdbcTemplate lookup with date truncation
 		String selectSql = "SELECT * FROM BRRS_M_FAS_SUMMARYTABLE WHERE TRUNC(REPORT_DATE) = TRUNC(?)";
 
-		List<M_FAS_Summary_Entity> list = jdbcTemplate.query(selectSql,
-				new BeanPropertyRowMapper<>(M_FAS_Summary_Entity.class), updatedEntity.getReportDate());
+		List<Q_FAS_Summary_Entity> list = jdbcTemplate.query(selectSql,
+				new BeanPropertyRowMapper<>(Q_FAS_Summary_Entity.class), updatedEntity.getReportDate());
 
-		M_FAS_Summary_Entity existing;
+		Q_FAS_Summary_Entity existing;
 
 		if (list.isEmpty()) {
-			existing = new M_FAS_Summary_Entity();
+			existing = new Q_FAS_Summary_Entity();
 			existing.setReportDate(updatedEntity.getReportDate());
 			System.out.println("⚠️ No existing record found — creating new record");
 		} else {
@@ -767,7 +765,7 @@ public class BRRS_M_FAS_ReportService {
 
 		// 🔹 Audit copy: Create a clone of the original database state before making
 		// any changes
-		M_FAS_Summary_Entity oldcopy = new M_FAS_Summary_Entity();
+		Q_FAS_Summary_Entity oldcopy = new Q_FAS_Summary_Entity();
 		BeanUtils.copyProperties(existing, oldcopy);
 
 		try {
@@ -782,8 +780,8 @@ public class BRRS_M_FAS_ReportService {
 				String setterName = "setR12_" + field;
 
 				try {
-					Method getter = M_FAS_Summary_Entity.class.getMethod(getterName);
-					Method setter = M_FAS_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
+					Method getter = Q_FAS_Summary_Entity.class.getMethod(getterName);
+					Method setter = Q_FAS_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
 
 					Object value = getter.invoke(updatedEntity);
 					Object existingValue = getter.invoke(existing);
@@ -816,8 +814,8 @@ public class BRRS_M_FAS_ReportService {
 					String setterName = "set" + base;
 
 					try {
-						Method getter = M_FAS_Summary_Entity.class.getMethod(getterName);
-						Method setter = M_FAS_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
+						Method getter = Q_FAS_Summary_Entity.class.getMethod(getterName);
+						Method setter = Q_FAS_Summary_Entity.class.getMethod(setterName, getter.getReturnType());
 
 						Object value = getter.invoke(updatedEntity);
 						Object existingValue = getter.invoke(existing);
@@ -843,7 +841,7 @@ public class BRRS_M_FAS_ReportService {
 
 		// 🔹 Evaluate audit changes
 		String changes = auditService.getChanges(oldcopy, existing);
-		System.out.println("M_FAS Changes Length = " + (changes != null ? changes.length() : 0));
+		System.out.println("Q_FAS Changes Length = " + (changes != null ? changes.length() : 0));
 
 		// 🔹 Set Maker-Checker Flags
 		existing.setEntity_flg("Y");
@@ -857,7 +855,7 @@ public class BRRS_M_FAS_ReportService {
 		// 🔹 Log Audit Trail if changes exist
 		if (changes != null && !changes.isEmpty()) {
 			auditService.compareEntitiesmanual(oldcopy, existing, updatedEntity.getReportDate().toString(),
-					"M_FAS", "BRRS_M_FAS_MOD_SUMMARYTABLE");
+					"Q_FAS", "BRRS_M_FAS_MOD_SUMMARYTABLE");
 		}
 
 		// 🔹 Post-Commit Transaction Synchronization to execute Stored Procedure
@@ -880,7 +878,7 @@ public class BRRS_M_FAS_ReportService {
 		});
 	}
 
-	public void saveModSummaryEntity(M_FAS_Summary_Entity entity) {
+	public void saveModSummaryEntity(Q_FAS_Summary_Entity entity) {
 		String sql = "MERGE INTO BRRS_M_FAS_MOD_SUMMARYTABLE dest " + "USING (SELECT ? AS report_date FROM dual) src "
 				+ "ON (TRUNC(dest.REPORT_DATE) = TRUNC(src.report_date)) " + "WHEN MATCHED THEN " + "  UPDATE SET "
 				+ "    R12_FIX_ASS = ?, R12_COST = ?, R12_ADD = ?, R12_DISPOSALS = ?, R12_DEPRECIATION = ?, R12_NET_BOOK_VALUE = ?, "
@@ -990,9 +988,9 @@ public class BRRS_M_FAS_ReportService {
 
 	@Transactional
 	public void approveReport(Date reportDate) {
-		M_FAS_Summary_Entity modRecord = jdbcTemplate.queryForObject(
+		Q_FAS_Summary_Entity modRecord = jdbcTemplate.queryForObject(
 				"SELECT * FROM BRRS_M_FAS_MOD_SUMMARYTABLE WHERE TRUNC(REPORT_DATE)=TRUNC(?) AND MODIFY_FLG='Y'",
-				new BeanPropertyRowMapper<>(M_FAS_Summary_Entity.class), reportDate);
+				new BeanPropertyRowMapper<>(Q_FAS_Summary_Entity.class), reportDate);
 
 		// Copy/Merge MOD values to live SUMMARY table
 		saveModSummaryEntity(modRecord);
@@ -1006,11 +1004,11 @@ public class BRRS_M_FAS_ReportService {
 		// Run procedure after approval
 		jdbcTemplate.update("BEGIN BRRS_M_FAS_SUMMARY_PROCEDURE(?); END;", formattedDate);
 
-		System.out.println("M_FAS Checker Approved Successfully");
+		System.out.println("Q_FAS Checker Approved Successfully");
 	}
 
 	public ModelAndView getViewOrEditPage(String acctNo, String formMode, String type, HttpServletRequest request) {
-		ModelAndView mv = new ModelAndView("BRRS/M_FAS");
+		ModelAndView mv = new ModelAndView("BRRS/Q_FAS");
 		String asondateStr = request.getParameter("asondate");
 		Date reportDate = null;
 		if (asondateStr != null && !asondateStr.isEmpty()) {
@@ -1027,14 +1025,14 @@ public class BRRS_M_FAS_ReportService {
 
 		if (acctNo != null) {
 			if (type != null && (type.equals("ARCHIVAL") || type.equals("RESUB"))) {
-				M_FAS_Archival_Detail_Entity fas = findByAcctNumberArch(acctNo, reportDate);
+				Q_FAS_Archival_Detail_Entity fas = findByAcctNumberArch(acctNo, reportDate);
 				if (fas != null && fas.getReportDate() != null) {
 					String formattedDate = new SimpleDateFormat("dd/MM/yyyy").format(fas.getReportDate());
 					mv.addObject("asondate", formattedDate);
 				}
 				mv.addObject("FASData", fas);
 			} else {
-				M_FAS_Detail_Entity fas = findDetailByAcctnumber(acctNo);
+				Q_FAS_Detail_Entity fas = findDetailByAcctnumber(acctNo);
 				if (fas != null && fas.getReportDate() != null) {
 					String formattedDate = new SimpleDateFormat("dd/MM/yyyy").format(fas.getReportDate());
 					mv.addObject("asondate", formattedDate);
@@ -1046,7 +1044,7 @@ public class BRRS_M_FAS_ReportService {
 		mv.addObject("displaymode", "edit");
 		mv.addObject("formmode", formMode != null ? formMode : "edit");
 		mv.addObject("type", type);
-		mv.addObject("reportid", "M_FAS");
+		mv.addObject("reportid", "Q_FAS");
 		return mv;
 	}
 
@@ -1077,7 +1075,7 @@ public class BRRS_M_FAS_ReportService {
 			}
 
 			if (type != null && type.equals("RESUB")) {
-				M_FAS_Archival_Detail_Entity existing = findByAcctNumberArch(acctNo, parsedDate);
+				Q_FAS_Archival_Detail_Entity existing = findByAcctNumberArch(acctNo, parsedDate);
 
 				if (existing == null) {
 					logger.warn("No archival record found for ACCT_NO: {}", acctNo);
@@ -1115,10 +1113,10 @@ public class BRRS_M_FAS_ReportService {
 						existing.getAcctName(), existing.getCreditEquivalent(), existing.getDebitEquivalent(), acctNo,
 						parsedDate);
 
-				Run_M_FAS_Procedure(parsedDate, type, entry);
+				Run_Q_FAS_Procedure(parsedDate, type, entry);
 				return ResponseEntity.ok("Record updated successfully!");
 			} else {
-				M_FAS_Detail_Entity existing = findDetailByAcctnumber(acctNo);
+				Q_FAS_Detail_Entity existing = findDetailByAcctnumber(acctNo);
 
 				if (existing == null) {
 					logger.warn("No record found for ACCT_NO: {}", acctNo);
@@ -1156,19 +1154,19 @@ public class BRRS_M_FAS_ReportService {
 						existing.getAcctName(), existing.getCreditEquivalent(), existing.getDebitEquivalent(), acctNo);
 
 				Date dateForProc = parsedDate != null ? parsedDate : existing.getReportDate();
-				Run_M_FAS_Procedure(dateForProc, type, entry);
+				Run_Q_FAS_Procedure(dateForProc, type, entry);
 				return ResponseEntity.ok("Record updated successfully!");
 			}
 
 		} catch (Exception e) {
-			logger.error("Error updating M_FAS record", e);
+			logger.error("Error updating Q_FAS record", e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body("Error updating record: " + e.getMessage());
 		}
 	}
 
 	@Transactional
-	public ResponseEntity<?> updateReport(M_FAS_Summary_Entity updatedEntity, String type, String version,
+	public ResponseEntity<?> updateReport(Q_FAS_Summary_Entity updatedEntity, String type, String version,
 			String entry) {
 		try {
 			boolean isResub = "RESUB".equalsIgnoreCase(type);
@@ -1186,7 +1184,7 @@ public class BRRS_M_FAS_ReportService {
 					: (updatedEntity.getReportVersion() != null ? updatedEntity.getReportVersion().toString() : null);
 
 			if (isResub) {
-				List<M_FAS_Archival_Summary_Entity> list = null;
+				List<Q_FAS_Archival_Summary_Entity> list = null;
 				if (ver != null) {
 					list = get_ResubSummaryByDate(reportDate, ver);
 				}
@@ -1202,8 +1200,8 @@ public class BRRS_M_FAS_ReportService {
 							.body("No archival summary record found to update.");
 				}
 
-				M_FAS_Archival_Summary_Entity existing = list.get(0);
-				M_FAS_Archival_Summary_Entity oldcopy = new M_FAS_Archival_Summary_Entity();
+				Q_FAS_Archival_Summary_Entity existing = list.get(0);
+				Q_FAS_Archival_Summary_Entity oldcopy = new Q_FAS_Archival_Summary_Entity();
 				BeanUtils.copyProperties(existing, oldcopy);
 
 				boolean isResubNoEntry = "NO".equalsIgnoreCase(entry);
@@ -1215,7 +1213,7 @@ public class BRRS_M_FAS_ReportService {
 							sqlDate);
 
 					// 2) Stage into live summary table
-					M_FAS_Summary_Entity liveEntity = new M_FAS_Summary_Entity();
+					Q_FAS_Summary_Entity liveEntity = new Q_FAS_Summary_Entity();
 					BeanUtils.copyProperties(existing, liveEntity);
 
 					// Apply modified values from updatedEntity
@@ -1236,8 +1234,8 @@ public class BRRS_M_FAS_ReportService {
 						for (String f : fields) {
 							String base = "R" + i + "_" + f;
 							try {
-								Method g = M_FAS_Summary_Entity.class.getMethod("get" + base);
-								Method s = M_FAS_Summary_Entity.class.getMethod("set" + base, g.getReturnType());
+								Method g = Q_FAS_Summary_Entity.class.getMethod("get" + base);
+								Method s = Q_FAS_Summary_Entity.class.getMethod("set" + base, g.getReturnType());
 								Object v = g.invoke(updatedEntity);
 								if (v != null) {
 									s.invoke(liveEntity, v);
@@ -1255,7 +1253,7 @@ public class BRRS_M_FAS_ReportService {
 					System.out.println("Modified values staged into live summary. Old version " + ver
 							+ " preserved in archival summary.");
 
-					Run_M_FAS_Procedure(reportDate, "RESUB", "NO");
+					Run_Q_FAS_Procedure(reportDate, "RESUB", "NO");
 					return ResponseEntity.ok("Record updated and Report Regenerated successfully!");
 
 				} else {
@@ -1277,8 +1275,8 @@ public class BRRS_M_FAS_ReportService {
 						for (String f : fields) {
 							String base = "R" + i + "_" + f;
 							try {
-								Method g = M_FAS_Summary_Entity.class.getMethod("get" + base);
-								Method s = M_FAS_Archival_Summary_Entity.class.getMethod("set" + base,
+								Method g = Q_FAS_Summary_Entity.class.getMethod("get" + base);
+								Method s = Q_FAS_Archival_Summary_Entity.class.getMethod("set" + base,
 										g.getReturnType());
 								Object v = g.invoke(updatedEntity);
 								if (v != null) {
@@ -1350,7 +1348,7 @@ public class BRRS_M_FAS_ReportService {
 					}
 				}
 			}
-			Run_M_FAS_Procedure(d1, "RESUB", "NO");
+			Run_Q_FAS_Procedure(d1, "RESUB", "NO");
 			return ResponseEntity.ok("Regenerated Successfully.");
 		} catch (Exception e) {
 			logger.error("Error in callregenprocedure", e);
@@ -1359,7 +1357,7 @@ public class BRRS_M_FAS_ReportService {
 		}
 	}
 
-	public void Run_M_FAS_Procedure(Date d1, String type, String entry) {
+	public void Run_Q_FAS_Procedure(Date d1, String type, String entry) {
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
 				@Override
@@ -1373,7 +1371,7 @@ public class BRRS_M_FAS_ReportService {
 						}
 						executeProcedureLogic(d1, type, entry);
 					} catch (Exception e) {
-						logger.error("Error executing afterCommit in Run_M_FAS_Procedure", e);
+						logger.error("Error executing afterCommit in Run_Q_FAS_Procedure", e);
 					}
 				}
 			});
@@ -1387,7 +1385,7 @@ public class BRRS_M_FAS_ReportService {
 				}
 				executeProcedureLogic(d1, type, entry);
 			} catch (Exception e) {
-				logger.error("Error executing Run_M_FAS_Procedure", e);
+				logger.error("Error executing Run_Q_FAS_Procedure", e);
 			}
 		}
 	}
@@ -1482,15 +1480,15 @@ public class BRRS_M_FAS_ReportService {
 
 	// download
 
-	public List<Object[]> getM_FASResub() {
+	public List<Object[]> getQ_FASResub() {
 		List<Object[]> resubList = new ArrayList<>();
 		try {
 			String sql = "SELECT * FROM BRRS_M_FAS_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_VERSION DESC";
-			List<M_FAS_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(sql,
-					new GenericRowMapper<>(M_FAS_Archival_Summary_Entity.class));
+			List<Q_FAS_Archival_Summary_Entity> latestArchivalList = jdbcTemplate.query(sql,
+					new GenericRowMapper<>(Q_FAS_Archival_Summary_Entity.class));
 
 			if (latestArchivalList != null && !latestArchivalList.isEmpty()) {
-				for (M_FAS_Archival_Summary_Entity entity : latestArchivalList) {
+				for (Q_FAS_Archival_Summary_Entity entity : latestArchivalList) {
 					resubList.add(new Object[] { entity.getReportDate(), entity.getReportVersion(),
 							entity.getReportResubDate() });
 				}
@@ -1500,37 +1498,37 @@ public class BRRS_M_FAS_ReportService {
 			}
 
 		} catch (Exception e) {
-			System.err.println("Error fetching M_FAS Resub data: " + e.getMessage());
+			System.err.println("Error fetching Q_FAS Resub data: " + e.getMessage());
 			e.printStackTrace();
 		}
 		return resubList;
 	}
 
 	// Archival View
-	public List<Object[]> getM_FASArchival() {
+	public List<Object[]> getQ_FASArchival() {
 		List<Object[]> archivalList = new ArrayList<>();
 
 		try {
 			String sql = "SELECT * FROM BRRS_M_FAS_ARCHIVALTABLE_SUMMARY WHERE REPORT_VERSION IS NOT NULL ORDER BY REPORT_DATE ASC";
-			List<M_FAS_Archival_Summary_Entity> repoData = jdbcTemplate.query(sql,
-					new GenericRowMapper<>(M_FAS_Archival_Summary_Entity.class));
+			List<Q_FAS_Archival_Summary_Entity> repoData = jdbcTemplate.query(sql,
+					new GenericRowMapper<>(Q_FAS_Archival_Summary_Entity.class));
 
 			if (repoData != null && !repoData.isEmpty()) {
-				for (M_FAS_Archival_Summary_Entity entity : repoData) {
+				for (Q_FAS_Archival_Summary_Entity entity : repoData) {
 					Object[] row = new Object[] { entity.getReportDate(), entity.getReportVersion(),
 							entity.getReportResubDate() };
 					archivalList.add(row);
 				}
 
 				System.out.println("Fetched " + archivalList.size() + " archival records");
-				M_FAS_Archival_Summary_Entity first = repoData.get(0);
+				Q_FAS_Archival_Summary_Entity first = repoData.get(0);
 				System.out.println("Latest archival version: " + first.getReportVersion());
 			} else {
 				System.out.println("No archival data found.");
 			}
 
 		} catch (Exception e) {
-			System.err.println("Error fetching M_FAS Archival data: " + e.getMessage());
+			System.err.println("Error fetching Q_FAS Archival data: " + e.getMessage());
 			e.printStackTrace();
 		}
 
@@ -1539,7 +1537,7 @@ public class BRRS_M_FAS_ReportService {
 
 	// Normal format Excel
 
-	public byte[] getM_FASExcel(String filename, String reportId, String fromdate, String todate, String currency,
+	public byte[] getQ_FASExcel(String filename, String reportId, String fromdate, String todate, String currency,
 			String dtltype, String type, String format, BigDecimal version) throws Exception {
 		logger.info("Service: Starting Excel generation process in memory.");
 
@@ -1566,7 +1564,7 @@ public class BRRS_M_FAS_ReportService {
 //
 //			try {
 //				// ✅ Redirecting to Resub Excel
-//				return BRRS_M_FASResubExcel(filename, reportId, fromdate, todate, currency, dtltype, type, format,
+//				return BRRS_Q_FASResubExcel(filename, reportId, fromdate, todate, currency, dtltype, type, format,
 //						version);
 //
 //			} catch (ParseException e) {
@@ -1578,17 +1576,17 @@ public class BRRS_M_FAS_ReportService {
 			if ("email".equalsIgnoreCase(format) && version == null) {
 				logger.info("Got format as Email");
 				logger.info("Service: Generating Email report for version {}", version);
-				return BRRS_M_FASEmailExcel(filename, reportId, fromdate, todate, currency, dtltype, type, version);
+				return BRRS_Q_FASEmailExcel(filename, reportId, fromdate, todate, currency, dtltype, type, version);
 			} else {
 
 				// Fetch data
 
-				List<M_FAS_Summary_Entity> dataList = jdbcTemplate.query(
+				List<Q_FAS_Summary_Entity> dataList = jdbcTemplate.query(
 						"SELECT * FROM BRRS_M_FAS_SUMMARYTABLE WHERE REPORT_DATE=?",
-						new Object[] { dateformat.parse(todate) }, new GenericRowMapper<>(M_FAS_Summary_Entity.class));
+						new Object[] { dateformat.parse(todate) }, new GenericRowMapper<>(Q_FAS_Summary_Entity.class));
 
 				if (dataList.isEmpty()) {
-					logger.warn("Service: No data found for BRRS_M_FAS report. Returning empty result.");
+					logger.warn("Service: No data found for BRRS_Q_FAS report. Returning empty result.");
 					return new byte[0];
 				}
 
@@ -1652,7 +1650,7 @@ public class BRRS_M_FAS_ReportService {
 
 					if (!dataList.isEmpty()) {
 						for (int i = 0; i < dataList.size(); i++) {
-							M_FAS_Summary_Entity record = dataList.get(i);
+							Q_FAS_Summary_Entity record = dataList.get(i);
 							System.out.println("rownumber=" + startRow + i);
 							Row row = sheet.getRow(startRow + i);
 							if (row == null) {
@@ -2261,8 +2259,8 @@ public class BRRS_M_FAS_ReportService {
 					if (attrs != null) {
 						HttpServletRequest request = attrs.getRequest();
 						String userid = (String) request.getSession().getAttribute("USERID");
-						auditService.createBusinessAudit(userid, "DOWNLOAD", "M_FAS SUMMARY", null,
-								"M_FAS_SUMMARYTABLE");
+						auditService.createBusinessAudit(userid, "DOWNLOAD", "Q_FAS SUMMARY", null,
+								"Q_FAS_SUMMARYTABLE");
 					}
 					return out.toByteArray();
 				}
@@ -2271,7 +2269,7 @@ public class BRRS_M_FAS_ReportService {
 	}
 
 	// Normal Email Excel
-	public byte[] BRRS_M_FASEmailExcel(String filename, String reportId, String fromdate, String todate,
+	public byte[] BRRS_Q_FASEmailExcel(String filename, String reportId, String fromdate, String todate,
 			String currency, String dtltype, String type, BigDecimal version) throws Exception {
 
 		logger.info("Service: Starting Email Excel generation process in memory.");
@@ -2279,7 +2277,7 @@ public class BRRS_M_FAS_ReportService {
 		if ("ARCHIVAL".equalsIgnoreCase(type) && version != null) {
 			try {
 				// Redirecting to Archival
-				return BRRS_M_FASEmailArchivalExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
+				return BRRS_Q_FASEmailArchivalExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
 						version);
 			} catch (ParseException e) {
 				logger.error("Invalid report date format: {}", fromdate, e);
@@ -2290,7 +2288,7 @@ public class BRRS_M_FAS_ReportService {
 //
 //			try {
 //				// ✅ Redirecting to Resub Excel
-//				return BRRS_M_FASResubEmailExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
+//				return BRRS_Q_FASResubEmailExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
 //						version);
 //
 //			} catch (ParseException e) {
@@ -2298,12 +2296,12 @@ public class BRRS_M_FAS_ReportService {
 //				throw new RuntimeException("Date format must be dd-MMM-yyyy (e.g. 31-Jul-2025)");
 //			}
 		} else {
-			List<M_FAS_Summary_Entity> dataList = jdbcTemplate.query(
+			List<Q_FAS_Summary_Entity> dataList = jdbcTemplate.query(
 					"SELECT * FROM BRRS_M_FAS_SUMMARYTABLE WHERE REPORT_DATE=?",
-					new Object[] { dateformat.parse(todate) }, new GenericRowMapper<>(M_FAS_Summary_Entity.class));
+					new Object[] { dateformat.parse(todate) }, new GenericRowMapper<>(Q_FAS_Summary_Entity.class));
 
 			if (dataList.isEmpty()) {
-				logger.warn("Service: No data found for BRRS_M_FAS report. Returning empty result.");
+				logger.warn("Service: No data found for BRRS_Q_FAS report. Returning empty result.");
 				return new byte[0];
 			}
 
@@ -2367,7 +2365,7 @@ public class BRRS_M_FAS_ReportService {
 
 				if (!dataList.isEmpty()) {
 					for (int i = 0; i < dataList.size(); i++) {
-						M_FAS_Summary_Entity record = dataList.get(i);
+						Q_FAS_Summary_Entity record = dataList.get(i);
 						System.out.println("rownumber=" + startRow + i);
 						Row row = sheet.getRow(startRow + i);
 						if (row == null) {
@@ -2983,8 +2981,8 @@ public class BRRS_M_FAS_ReportService {
 				if (attrs != null) {
 					HttpServletRequest request = attrs.getRequest();
 					String userid = (String) request.getSession().getAttribute("USERID");
-					auditService.createBusinessAudit(userid, "DOWNLOAD", "M_FAS EMAIL SUMMARY", null,
-							"M_FAS_SUMMARYTABLE");
+					auditService.createBusinessAudit(userid, "DOWNLOAD", "Q_FAS EMAIL SUMMARY", null,
+							"Q_FAS_SUMMARYTABLE");
 				}
 				return out.toByteArray();
 			}
@@ -3000,7 +2998,7 @@ public class BRRS_M_FAS_ReportService {
 		if ("email".equalsIgnoreCase(format) && version != null) {
 			try {
 				// Redirecting to Archival
-				return BRRS_M_FASEmailArchivalExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
+				return BRRS_Q_FASEmailArchivalExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
 						version);
 			} catch (ParseException e) {
 				logger.error("Invalid report date format: {}", fromdate, e);
@@ -3008,13 +3006,13 @@ public class BRRS_M_FAS_ReportService {
 			}
 		}
 
-		List<M_FAS_Archival_Summary_Entity> dataList = jdbcTemplate.query(
+		List<Q_FAS_Archival_Summary_Entity> dataList = jdbcTemplate.query(
 				"select * from BRRS_M_FAS_ARCHIVALTABLE_SUMMARY where REPORT_DATE = ? and REPORT_VERSION = ?",
 				new Object[] { dateformat.parse(todate), version },
-				new GenericRowMapper<>(M_FAS_Archival_Summary_Entity.class));
+				new GenericRowMapper<>(Q_FAS_Archival_Summary_Entity.class));
 
 		if (dataList.isEmpty()) {
-			logger.warn("Service: No data found for M_FAS report. Returning empty result.");
+			logger.warn("Service: No data found for Q_FAS report. Returning empty result.");
 			return new byte[0];
 		}
 
@@ -3078,7 +3076,7 @@ public class BRRS_M_FAS_ReportService {
 
 			if (!dataList.isEmpty()) {
 				for (int i = 0; i < dataList.size(); i++) {
-					M_FAS_Archival_Summary_Entity record = dataList.get(i);
+					Q_FAS_Archival_Summary_Entity record = dataList.get(i);
 					System.out.println("rownumber=" + startRow + i);
 					Row row = sheet.getRow(startRow + i);
 					if (row == null) {
@@ -3687,8 +3685,8 @@ public class BRRS_M_FAS_ReportService {
 			if (attrs != null) {
 				HttpServletRequest request = attrs.getRequest();
 				String userid = (String) request.getSession().getAttribute("USERID");
-				auditService.createBusinessAudit(userid, "DOWNLOAD", "M_FAS ARCHIVAL SUMMARY", null,
-						"M_FAS_ARCHIVALTABLE_SUMMARY");
+				auditService.createBusinessAudit(userid, "DOWNLOAD", "Q_FAS ARCHIVAL SUMMARY", null,
+						"Q_FAS_ARCHIVALTABLE_SUMMARY");
 			}
 			return out.toByteArray();
 		}
@@ -3696,18 +3694,18 @@ public class BRRS_M_FAS_ReportService {
 	}
 
 	// Archival Email Excel
-	public byte[] BRRS_M_FASEmailArchivalExcel(String filename, String reportId, String fromdate, String todate,
+	public byte[] BRRS_Q_FASEmailArchivalExcel(String filename, String reportId, String fromdate, String todate,
 			String currency, String dtltype, String type, BigDecimal version) throws Exception {
 
 		logger.info("Service: Starting Archival Email Excel generation process in memory.");
 
-		List<M_FAS_Archival_Summary_Entity> dataList = jdbcTemplate.query(
+		List<Q_FAS_Archival_Summary_Entity> dataList = jdbcTemplate.query(
 				"select * from BRRS_M_FAS_ARCHIVALTABLE_SUMMARY where REPORT_DATE = ? and REPORT_VERSION = ?",
 				new Object[] { dateformat.parse(todate), version },
-				new GenericRowMapper<>(M_FAS_Archival_Summary_Entity.class));
+				new GenericRowMapper<>(Q_FAS_Archival_Summary_Entity.class));
 
 		if (dataList.isEmpty()) {
-			logger.warn("Service: No data found for BRRS_M_FAS report. Returning empty result.");
+			logger.warn("Service: No data found for BRRS_Q_FAS report. Returning empty result.");
 			return new byte[0];
 		}
 
@@ -3771,7 +3769,7 @@ public class BRRS_M_FAS_ReportService {
 
 			if (!dataList.isEmpty()) {
 				for (int i = 0; i < dataList.size(); i++) {
-					M_FAS_Archival_Summary_Entity record = dataList.get(i);
+					Q_FAS_Archival_Summary_Entity record = dataList.get(i);
 					System.out.println("rownumber=" + startRow + i);
 					Row row = sheet.getRow(startRow + i);
 					if (row == null) {
@@ -4386,15 +4384,15 @@ public class BRRS_M_FAS_ReportService {
 			if (attrs != null) {
 				HttpServletRequest request = attrs.getRequest();
 				String userid = (String) request.getSession().getAttribute("USERID");
-				auditService.createBusinessAudit(userid, "DOWNLOAD", "M_FAS EMAIL ARCHIVAL SUMMARY", null,
-						"M_FAS_ARCHIVALTABLE_SUMMARY");
+				auditService.createBusinessAudit(userid, "DOWNLOAD", "Q_FAS EMAIL ARCHIVAL SUMMARY", null,
+						"Q_FAS_ARCHIVALTABLE_SUMMARY");
 			}
 			return out.toByteArray();
 		}
 	}
 
 //	// Resub Format excel
-//	public byte[] BRRS_M_FASResubExcel(String filename, String reportId, String fromdate, String todate,
+//	public byte[] BRRS_Q_FASResubExcel(String filename, String reportId, String fromdate, String todate,
 //			String currency, String dtltype, String type, String format, BigDecimal version) throws Exception {
 //
 //		logger.info("Service: Starting Excel generation process in memory for RESUB (Format) Excel.");
@@ -4404,7 +4402,7 @@ public class BRRS_M_FAS_ReportService {
 //
 //			try {
 //				// ✅ Redirecting to Resub Excel
-//				return BRRS_M_FASResubEmailExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
+//				return BRRS_Q_FASResubEmailExcel(filename, reportId, fromdate, todate, currency, dtltype, type,
 //						version);
 //
 //			} catch (ParseException e) {
@@ -4413,11 +4411,11 @@ public class BRRS_M_FAS_ReportService {
 //			}
 //		}
 //
-//		List<M_FAS_Resub_Summary_Entity> dataList = brrs_M_FAS_resub_summary_repo
+//		List<Q_FAS_Resub_Summary_Entity> dataList = brrs_Q_FAS_resub_summary_repo
 //				.getdatabydateListarchival(dateformat.parse(todate), version);
 //
 //		if (dataList.isEmpty()) {
-//			logger.warn("Service: No data found for M_FAS report. Returning empty result.");
+//			logger.warn("Service: No data found for Q_FAS report. Returning empty result.");
 //			return new byte[0];
 //		}
 //
@@ -4482,7 +4480,7 @@ public class BRRS_M_FAS_ReportService {
 //			if (!dataList.isEmpty()) {
 //				for (int i = 0; i < dataList.size(); i++) {
 //
-//					M_FAS_Resub_Summary_Entity record = dataList.get(i);
+//					Q_FAS_Resub_Summary_Entity record = dataList.get(i);
 //					System.out.println("rownumber=" + startRow + i);
 //					System.out.println("rownumber=" + startRow + i);
 //					Row row = sheet.getRow(startRow + i);
@@ -5083,16 +5081,16 @@ public class BRRS_M_FAS_ReportService {
 //	}
 //
 //	// Resub Email Excel
-//	public byte[] BRRS_M_FASResubEmailExcel(String filename, String reportId, String fromdate, String todate,
+//	public byte[] BRRS_Q_FASResubEmailExcel(String filename, String reportId, String fromdate, String todate,
 //			String currency, String dtltype, String type, BigDecimal version) throws Exception {
 //
 //		logger.info("Service: Starting Archival Email Excel generation process in memory.");
 //
-//		List<M_FAS_Resub_Summary_Entity> dataList = brrs_M_FAS_resub_summary_repo
+//		List<Q_FAS_Resub_Summary_Entity> dataList = brrs_Q_FAS_resub_summary_repo
 //				.getdatabydateListarchival(dateformat.parse(todate), version);
 //
 //		if (dataList.isEmpty()) {
-//			logger.warn("Service: No data found for BRRS_M_FAS report. Returning empty result.");
+//			logger.warn("Service: No data found for BRRS_Q_FAS report. Returning empty result.");
 //			return new byte[0];
 //		}
 //
@@ -5156,7 +5154,7 @@ public class BRRS_M_FAS_ReportService {
 //
 //			if (!dataList.isEmpty()) {
 //				for (int i = 0; i < dataList.size(); i++) {
-//					M_FAS_Resub_Summary_Entity record = dataList.get(i);
+//					Q_FAS_Resub_Summary_Entity record = dataList.get(i);
 //					System.out.println("rownumber=" + startRow + i);
 //					Row row = sheet.getRow(startRow + i);
 //					if (row == null) {
@@ -5811,17 +5809,17 @@ public class BRRS_M_FAS_ReportService {
 //		}
 //	}
 
-	public static class M_FAS_PK implements Serializable {
+	public static class Q_FAS_PK implements Serializable {
 
 		private Date reportDate;
 		private BigDecimal reportVersion;
 
 		// default constructor
-		public M_FAS_PK() {
+		public Q_FAS_PK() {
 		}
 
 		// parameterized constructor
-		public M_FAS_PK(Date reportDate, BigDecimal reportVersion) {
+		public Q_FAS_PK(Date reportDate, BigDecimal reportVersion) {
 			this.reportDate = reportDate;
 			this.reportVersion = reportVersion;
 		}
@@ -5831,9 +5829,9 @@ public class BRRS_M_FAS_ReportService {
 		public boolean equals(Object o) {
 			if (this == o)
 				return true;
-			if (!(o instanceof M_FAS_PK))
+			if (!(o instanceof Q_FAS_PK))
 				return false;
-			M_FAS_PK that = (M_FAS_PK) o;
+			Q_FAS_PK that = (Q_FAS_PK) o;
 			return Objects.equals(reportDate, that.reportDate) && Objects.equals(reportVersion, that.reportVersion);
 		}
 
@@ -5860,7 +5858,7 @@ public class BRRS_M_FAS_ReportService {
 		}
 	}
 
-	public static class M_FAS_Summary_Entity {
+	public static class Q_FAS_Summary_Entity {
 		private String r10_fix_ass;
 		private BigDecimal r10_cost;
 		private BigDecimal r10_add;
@@ -6763,13 +6761,13 @@ public class BRRS_M_FAS_ReportService {
 			this.del_flg = del_flg;
 		}
 
-		public M_FAS_Summary_Entity() {
+		public Q_FAS_Summary_Entity() {
 			super();
 		}
 
 	}
 
-	public static class M_FAS_Detail_Entity {
+	public static class Q_FAS_Detail_Entity {
 
 		@Column(name = "CUST_ID")
 		private String custId;
@@ -6847,7 +6845,7 @@ public class BRRS_M_FAS_ReportService {
 		@Column(name = "CREDIT_EQUIVALENT", precision = 18, scale = 2)
 		private BigDecimal creditEquivalent;
 
-		public M_FAS_Detail_Entity() {
+		public Q_FAS_Detail_Entity() {
 		}
 
 		// ------ GETTERS & SETTERS BELOW ------
@@ -7053,7 +7051,7 @@ public class BRRS_M_FAS_ReportService {
 		}
 	}
 
-	public static class M_FAS_Archival_Summary_Entity {
+	public static class Q_FAS_Archival_Summary_Entity {
 		private String r10_fix_ass;
 		private BigDecimal r10_cost;
 		private BigDecimal r10_add;
@@ -7969,13 +7967,13 @@ public class BRRS_M_FAS_ReportService {
 			this.reportResubDate = reportResubDate;
 		}
 
-		public M_FAS_Archival_Summary_Entity() {
+		public Q_FAS_Archival_Summary_Entity() {
 			super();
 		}
 
 	}
 
-	public static class M_FAS_Archival_Detail_Entity {
+	public static class Q_FAS_Archival_Detail_Entity {
 
 		@Column(name = "CUST_ID")
 		private String custId;
@@ -8053,7 +8051,7 @@ public class BRRS_M_FAS_ReportService {
 		@Column(name = "CREDIT_EQUIVALENT", precision = 18, scale = 2)
 		private BigDecimal creditEquivalent;
 
-		public M_FAS_Archival_Detail_Entity() {
+		public Q_FAS_Archival_Detail_Entity() {
 		}
 
 		// ------ GETTERS & SETTERS BELOW ------
@@ -8260,7 +8258,7 @@ public class BRRS_M_FAS_ReportService {
 
 	}
 
-	public static class M_FAS_Manual_Summary_Entity {
+	public static class Q_FAS_Manual_Summary_Entity {
 
 		/* ------------------- R12 --------------------- */
 		@Column(name = "R12_FIX_ASS")
@@ -8441,7 +8439,7 @@ public class BRRS_M_FAS_ReportService {
 		@Column(name = "DEL_FLG")
 		private String del_flg;
 
-		public M_FAS_Manual_Summary_Entity() {
+		public Q_FAS_Manual_Summary_Entity() {
 			super();
 		}
 
@@ -8895,7 +8893,7 @@ public class BRRS_M_FAS_ReportService {
 
 	}
 
-	public static class M_FAS_Manual_Archival_Summary_Entity {
+	public static class Q_FAS_Manual_Archival_Summary_Entity {
 
 		/* ------------------- R12 --------------------- */
 		@Column(name = "R12_FIX_ASS")
@@ -9076,7 +9074,7 @@ public class BRRS_M_FAS_ReportService {
 		@Column(name = "DEL_FLG")
 		private String del_flg;
 
-		public M_FAS_Manual_Archival_Summary_Entity() {
+		public Q_FAS_Manual_Archival_Summary_Entity() {
 			super();
 		}
 
@@ -9529,5 +9527,31 @@ public class BRRS_M_FAS_ReportService {
 		}
 
 	}
+	public Map<String, Object> checkDuplicateAcct(String acctNo, String asondate, String type) {
+	    Map<String, Object> res = new HashMap<>();
+	    Date d = null;
+	    if (asondate != null && !asondate.isEmpty()) {
+	        try { d = new SimpleDateFormat("dd-MM-yyyy").parse(asondate); }
+	        catch (ParseException e) {
+	            try { d = new SimpleDateFormat("dd/MM/yyyy").parse(asondate); }
+	            catch (ParseException ignored) { }
+	        }
+	    }
+	    boolean archival = "RESUB".equals(type) || "ARCHIVAL".equals(type);
+	    String table = archival ? "BRRS_M_FAS_ARCHIVALTABLE_DETAIL" : "BRRS_M_FAS_DETAILTABLE";
 
+	    String sql = "SELECT COUNT(*) FROM " + table + " WHERE ACCT_NUMBER = ?";
+	    Object[] args = { acctNo };
+	    if (d != null) {
+	        sql += " AND TRUNC(REPORT_DATE) = TRUNC(?)";
+	        args = new Object[] { acctNo, d };
+	    }
+	    Integer count = jdbcTemplate.queryForObject(sql, args, Integer.class);
+	    int c = count == null ? 0 : count;
+
+	    res.put("duplicate", c > 1);
+	    res.put("count", c);
+	    res.put("acctNo", acctNo);
+	    return res;
+	}
 }

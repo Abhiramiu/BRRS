@@ -65,13 +65,7 @@ PURPOSE		: BWRBRREPORT
 			border-color: #0c0c0c;
 		}
 
-		.btn-primary:not (:disabled):not (.disabled).active,
-		.btn-primary:not (:disabled):not (.disabled):active,
-		.show>.btn-primary.dropdown-toggle {
-			color: #fff;
-			background-color: #cc000000;
-			border-color: #161617;
-		}
+		
 
 		#finusertb {
 			width: 460px;
@@ -201,13 +195,7 @@ PURPOSE		: BWRBRREPORT
 			transition: 0.3s ease;
 		}
 
-		/* When input or select is focused or has a value, move the label up */
-		.form-control:focus~.form-legend,
-		.form-control:not (:placeholder-shown)~.form-legend {
-			top: -8px;
-			font-size: 1rem;
-			color: #007bff;
-		}
+	
 
 		/* Hover effect when the input/select is focused */
 		.form-control:focus:hover~.form-legend {
@@ -215,11 +203,7 @@ PURPOSE		: BWRBRREPORT
 			/* Darker shade of blue on hover */
 		}
 
-		/* Ensure the label returns to the normal color after focus or hover is removed */
-		.form-control:not (:focus)~.form-legend {
-			color: #aaa;
-			/* Normal label color */
-		}
+		
 	</style>
 	<style>
 		/* Red border for invalid inputs */
@@ -349,7 +333,7 @@ PURPOSE		: BWRBRREPORT
 			        type=${type},
 			        asondate=${asondate},
 			        version=${version}
-			    )}]]*/;
+			    )}]]*/
 			location.href = Callurl;
 
 		}
@@ -357,7 +341,7 @@ PURPOSE		: BWRBRREPORT
 
 		function showsummary() {
 			$('#loader').modal('show');
-			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/;
+			var Callurl = /*[[@{'/Reports/' + ${reportid} (dtltype='report', fromdate=${fromdate}, todate=${todate}, type=${type}, asondate=${asondate}, version=${version})}]]*/
 			location.href = Callurl;
 		}
 
@@ -2167,7 +2151,7 @@ setTimeout(function () {
 			//Select API endpoint dynamically
 			let apiUrl = './SECupdateAll'; // normal update
 			if (type && type.toUpperCase() === 'RESUB') {
-				apiUrl = './UpdateM_SEC_ReSub'; // Resubmission endpoint
+				apiUrl = './UpdateQ_SEC_ReSub'; // Resubmission endpoint
 			}
 			// ✅ Single AJAX call with type info
 			$.ajax({
@@ -2721,7 +2705,7 @@ setTimeout(function () {
 
 </head>
 
-<title>M_SEC</title>
+<title>Q_SEC</title>
 
 <body>
 	<div class="container-fluid" style="padding-left: 0px; padding-right: 0px">
@@ -2744,7 +2728,7 @@ setTimeout(function () {
 						<!-- Title -->
 						<h5
 							style="font-family: arial; font-size: 20px; font-weight: bold; color: white; margin-right: 10px; margin: 0 10px;">
-							(49)MONTHLY SCHEDULE: Q-SEC - ANALYSIS OF SECURITES BY MATURITY </h5>
+							(11) QUARTERLY SCHEDULE: Q-SEC - ANALYSIS OF SECURITES BY MATURITY </h5>
 					</div>
 					<!-- Moving bus-board text -->
 					<div class="boards">
@@ -2790,7 +2774,7 @@ setTimeout(function () {
                    data-todate=${todate},
                    data-currency=${currency}, 
                    data-dtltype=${dtltype},
-                   data-filename='M_SEC.xlsx',
+                   data-filename='Q_SEC.xlsx',
                    data-type=${type},
                    data-version=${version != null ? version : ''}" style="font-family: Arial;font-weight: bold;">
 							<i class="fa fa-download"></i> Format
@@ -2805,7 +2789,7 @@ setTimeout(function () {
             data-todate=${todate},
             data-currency=${currency}, 
             data-dtltype=${dtltype},
-            data-filename='EMAIL_M_SEC.xlsx',
+            data-filename='EMAIL_Q_SEC.xlsx',
             data-type=${type},
             data-format='email',
             data-version=${version != null ? version : ''}" style="font-family: Arial;font-weight: bold;">
@@ -2851,27 +2835,27 @@ setTimeout(function () {
 
 				<h1 th:if="${displaymode == 'summary' and type == 'ARCHIVAL' and displaymode != 'detail'}"
 					style="text-align: left; font-family: arial;   font-weight: bold; color: white;  font-size: 20px;  
-				background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px;padding-top: 10px; padding-bottom: 10px; ">Archival Summary View - M_SEC</h1>
+				background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px;padding-top: 10px; padding-bottom: 10px; ">Archival Summary View - Q_SEC</h1>
 
 				<h1 th:if="${displaymode == 'detail' and type == 'ARCHIVAL' and displaymode != 'summary'}"
 					style="text-align: left; font-family: arial;   font-weight: bold; color: white;  font-size: 20px;  
-				background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px;padding-top: 10px; padding-bottom: 10px; ">Archival Detail View - M_SEC</h1>
+				background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px;padding-top: 10px; padding-bottom: 10px; ">Archival Detail View - Q_SEC</h1>
 
 				<h1 th:if="${displaymode == 'summary'and type != 'ARCHIVAL'}"
 					style="text-align: left; font-family: arial;   font-weight: bold; color: white;  font-size: 20px;  
-				background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px;padding-top: 10px; padding-bottom: 10px; ">Summary View - M_SEC </h1>
+				background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px;padding-top: 10px; padding-bottom: 10px; ">Summary View - Q_SEC </h1>
 				<h1 th:if="${displaymode == 'detail' and type != 'ARCHIVAL'}"
 					style="text-align: left;   font-family: arial; font-weight: bold;  color: white; font-size: 20px; 
-			 background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px; padding-top: 10px; padding-bottom: 10px;  ">Detail View - M_SEC</h1>
+			 background-color: rgb(107, 122, 143); margin-top:10px; margin-bottom:10px; padding-top: 10px; padding-bottom: 10px;  ">Detail View - Q_SEC</h1>
 
 
 				<h1 th:if="${displaymode == 'resub' and type == 'RESUB' and dtltype ne 'detail' }"
 					style="text-align: left; font-family: arial; font-weight: bold; color: white; font-size: 20px; background-color: rgb(107, 122, 143); margin-top: 10px; margin-bottom: 10px; padding-top: 10px; padding-bottom: 10px;">
-					Resubmission Summary View - M_SEC</h1>
+					Resubmission Summary View - Q_SEC</h1>
 
 				<h1 th:if="${displaymode == 'resub' and type == 'RESUB' and dtltype ne 'report' }"
 					style="text-align: left; font-family: arial; font-weight: bold; color: white; font-size: 20px; background-color: rgb(107, 122, 143); margin-top: 10px; margin-bottom: 10px; padding-top: 10px; padding-bottom: 10px;">
-					Resubmission Detail View - M_SEC</h1>
+					Resubmission Detail View - Q_SEC</h1>
 
 				<div th:if="${displaymode == 'summary' or displaymode == 'detail' or displaymode == 'resub'}">
 
