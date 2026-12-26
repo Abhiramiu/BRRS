@@ -2819,6 +2819,18 @@ public class BRRS_M_CA2_ReportService {
 							cell4.setCellStyle(originalStyle);
 
 // ===== Row 46 / Col D =====
+							// ===== C46: 1.25% of credit risk-weighted assets =====
+							if (record.getR46_amount_1() != null)
+								sheet.getRow(45).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+										.setCellValue(record.getR46_amount_1().doubleValue());
+							else
+								sheet.getRow(45).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue("");
+
+							// ===== Line 15 label (financial year follows the reporting date) =====
+							if (record.getR15_product() != null)
+								sheet.getRow(14).getCell(1, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+										.setCellValue(record.getR15_product());
+
 							row = sheet.getRow(45);
 							cell4 = row.getCell(3);
 							if (cell4 == null)
@@ -3279,6 +3291,18 @@ public class BRRS_M_CA2_ReportService {
 //ROW R44 = General provisions / general loan-loss reserves eligible for inclusion in Tier 2, limited to a maximum of 1.25 percentage points of credit risk-weighted risk assets calculated under the standardised approach
 
 // ===== Row 46 / Col D =====
+						// ===== C44: 1.25% of credit risk-weighted assets =====
+						if (record.getR46_amount_1() != null)
+							sheet.getRow(43).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+									.setCellValue(record.getR46_amount_1().doubleValue());
+						else
+							sheet.getRow(43).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue("");
+
+						// ===== Line 15 label (financial year follows the reporting date) =====
+						if (record.getR15_product() != null)
+							sheet.getRow(14).getCell(1, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+									.setCellValue(record.getR15_product());
+
 						row = sheet.getRow(43);
 						cell4 = row.getCell(3);
 						if (cell4 == null)
@@ -3713,6 +3737,18 @@ public class BRRS_M_CA2_ReportService {
 					cell4.setCellStyle(originalStyle);
 
 // ===== Row 46 / Col D =====
+					// ===== C46: 1.25% of credit risk-weighted assets =====
+					if (record.getR46_amount_1() != null)
+						sheet.getRow(45).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR46_amount_1().doubleValue());
+					else
+						sheet.getRow(45).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue("");
+
+					// ===== Line 15 label (financial year follows the reporting date) =====
+					if (record.getR15_product() != null)
+						sheet.getRow(14).getCell(1, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR15_product());
+
 					row = sheet.getRow(45);
 					cell4 = row.getCell(3);
 					if (cell4 == null)
@@ -4150,6 +4186,18 @@ public class BRRS_M_CA2_ReportService {
 //ROW R44 = General provisions / general loan-loss reserves eligible for inclusion in Tier 2, limited to a maximum of 1.25 percentage points of credit risk-weighted risk assets calculated under the standardised approach
 
 // ===== Row 46 / Col D =====
+					// ===== C44: 1.25% of credit risk-weighted assets =====
+					if (record.getR46_amount_1() != null)
+						sheet.getRow(43).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR46_amount_1().doubleValue());
+					else
+						sheet.getRow(43).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue("");
+
+					// ===== Line 15 label (financial year follows the reporting date) =====
+					if (record.getR15_product() != null)
+						sheet.getRow(14).getCell(1, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR15_product());
+
 					row = sheet.getRow(43);
 					cell4 = row.getCell(3);
 					if (cell4 == null)
@@ -4586,6 +4634,18 @@ public class BRRS_M_CA2_ReportService {
 					cell4.setCellStyle(originalStyle);
 
 // ===== Row 46 / Col D =====
+					// ===== C46: 1.25% of credit risk-weighted assets =====
+					if (record.getR46_amount_1() != null)
+						sheet.getRow(45).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR46_amount_1().doubleValue());
+					else
+						sheet.getRow(45).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue("");
+
+					// ===== Line 15 label (financial year follows the reporting date) =====
+					if (record.getR15_product() != null)
+						sheet.getRow(14).getCell(1, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR15_product());
+
 					row = sheet.getRow(45);
 					cell4 = row.getCell(3);
 					if (cell4 == null)
@@ -5022,6 +5082,18 @@ public class BRRS_M_CA2_ReportService {
 //ROW R44 = General provisions / general loan-loss reserves eligible for inclusion in Tier 2, limited to a maximum of 1.25 percentage points of credit risk-weighted risk assets calculated under the standardised approach
 
 // ===== Row 46 / Col D =====
+					// ===== C44: 1.25% of credit risk-weighted assets =====
+					if (record.getR46_amount_1() != null)
+						sheet.getRow(43).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR46_amount_1().doubleValue());
+					else
+						sheet.getRow(43).getCell(2, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue("");
+
+					// ===== Line 15 label (financial year follows the reporting date) =====
+					if (record.getR15_product() != null)
+						sheet.getRow(14).getCell(1, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)
+								.setCellValue(record.getR15_product());
+
 					row = sheet.getRow(43);
 					cell4 = row.getCell(3);
 					if (cell4 == null)
