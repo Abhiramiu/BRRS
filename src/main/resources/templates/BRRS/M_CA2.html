@@ -1925,7 +1925,7 @@ PURPOSE		: BRRS_M_CA2REPORT
 
 												<td th:each="report: ${reportsummary}" id="R15"
 													style="text-align: right; width: 250px;  padding-left:10px; ">
-													<input class="display-input Show_input " type="text"
+													<input class="display-input Show_input nonEditable " type="text"
 														th:value="${report.r15_amount_1 != null ? #numbers.formatDecimal(report.r15_amount_1, 1, 'COMMA', 0, 'POINT') : '0'}"
 														id="r15_amount_1" name="r15_amount_1"
 														style="background-color: #FFFFFF; width: 250px; height: 28px; border-color: transparent; text-align: right; "
@@ -2359,12 +2359,13 @@ PURPOSE		: BRRS_M_CA2REPORT
 														th:text="'1.25' + ${#strings.substringAfter(report.r46_product, '1.25')}">
 													</div>
 												</td>
-												<td th:attr="reportLable='R46', reportAddlCriteria1='C2'"
-													style="text-align: left;background-color :#C0C0C0;"></td>
+												<td th:each="report: ${reportsummary}" id="R46_C2"
+													th:text="${report.r46_amount_1 != null ? #numbers.formatDecimal(report.r46_amount_1, 1, 'COMMA', 0, 'POINT') : ''}"
+													style="text-align: right; vertical-align: middle;"></td>
 												<!-- <td th:each="report: ${reportsummary}" th:text="${#numbers.formatDecimal(report.r46_amount_2, 1, 'COMMA', 0, 'POINT')}" th:attr="reportLable='R46', reportAddlCriteria1='C3'" onclick="showdetailsbyRowAndColumn(this)" style="vertical-align: middle; text-align: right;"></td> -->
 												<td th:each="report: ${reportsummary}" id="R46"
 													style="text-align: right; width: 250px;  padding-left:10px; ">
-													<input class="display-input Show_input " type="text"
+													<input class="display-input Show_input nonEditable " type="text"
 														th:value="${report.r46_amount_2 != null ? #numbers.formatDecimal(report.r46_amount_2, 1, 'COMMA', 0, 'POINT') : '0'}"
 														id="r46_amount_2" name="r46_amount_2"
 														style="background-color: #FFFFFF; width: 250px; height: 50px; border-color: transparent; text-align: right; "
